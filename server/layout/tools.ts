@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { roomOf } from '@shared/layout/geometry';
+import { appendRoomOutlines, roomAssignments, roomOutline } from './roomOutlines';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
 import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
@@ -61,14 +61,10 @@ registerTool({
     const section = args.section ?? 'floors';
     const rows: { id: string }[] = { floors, devices, rooms, cables, files }[section];
     const result = page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args);
-    const roomAssignments = section === 'devices' ? (result.items as Device[]).map(device => {
-      const room = roomOf(device, rooms);
-      return { deviceId: device.id, roomId: room?.id ?? null, roomName: room?.name ?? null };
-    }) : undefined;
     return {
       ...header, title, section,
       counts: { floors: floors.length, devices: devices.length, rooms: rooms.length, cables: cables.length, files: files.length },
-      ...result, roomAssignments,
+      ...result, roomAssignments: section === 'devices' ? roomAssignments(result.items as Device[], rooms) : undefined,
     };
   },
 });
@@ -118,7 +114,7 @@ function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
 async function editableDoc(db: Db, planId: string, expectedVersion: number, expectedCoreProjectId?: string) {
   const plan = await livePlan(db, planId);
   if (expectedCoreProjectId && plan.coreProjectId !== expectedCoreProjectId) {
-    throw conflict('The plan belongs to a different job. Check the job before editing devices.');
+    throw conflict('The plan belongs to a different job. Check the job before editing the plan.');
   }
   if (plan.version !== expectedVersion) {
     throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
@@ -128,6 +124,34 @@ async function editableDoc(db: Db, planId: string, expectedVersion: number, expe
   if (!isDeepStrictEqual(doc, plan.doc)) throw conflict('Unsupported drawing fields. Review this plan in the editor.');
   return doc;
 }
+
+registerTool({
+  name: 'layout_apply_rooms', module: 'layout', access: 'write', strictInput: true,
+  description: 'Preview or append 1–100 verified room outlines. Read job.id, version, floors and rooms via layout_get_plan. Supply each perimeter as [x,y] pairs in displayed PDF points from top left, without repeating the first point. Use preview=true to inspect proposed roomAssignments (temporary new IDs), then preview=false to save. Preserves existing rooms, devices, labels and wire codes. Skips matching outlines. Read back after saving or on conflict. Scan PDFs in the editor.',
+  input: {
+    planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
+    preview: z.boolean(), rooms: z.array(roomOutline).min(1).max(100),
+  },
+  async handler({ planId, expectedVersion, expectedCoreProjectId, rooms, preview }, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const doc = await editableDoc(tx, planId, expectedVersion, expectedCoreProjectId);
+      const count = doc.rooms.length;
+      const createdIds = appendRoomOutlines(doc, rooms);
+      const result = {
+        planId, preview, createdIds, skipped: rooms.length - createdIds.length,
+        roomAssignments: roomAssignments(doc.devices, doc.rooms),
+      };
+      if (preview || !createdIds.length) return { ...result, version: expectedVersion };
+      const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.rooms_added', entity: 'layout_plan', entityId: planId,
+        before: { version: expectedVersion, count },
+        after: { version: saved.version, jobId: expectedCoreProjectId, count: doc.rooms.length, createdIds },
+      });
+      return { ...result, ...saved };
+    });
+  },
+});
 
 const placement = z.strictObject({
   floorId: itemId,

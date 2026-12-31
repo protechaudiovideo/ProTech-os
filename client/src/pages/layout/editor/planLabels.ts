@@ -98,6 +98,11 @@ export function parsePlanSheet(page: PDFPageProxy, floor: Pick<Floor, 'widthPt' 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
       if (!/[a-z]/i.test(line.text)) continue;
+      // A stacked sheet title such as BASEMENT / PLAN can look like a
+      // rectangular room when the title block is boxed in.
+      if (lines.some(next => /^(?:floor )?plan$/i.test(next.text.trim()) &&
+          line.y > next.y && line.y - next.y < line.height * 2.2 &&
+          Math.min(Math.abs(mid(line) - mid(next)), Math.abs(line.left - next.left)) < line.height)) continue;
       let name = roomName(line.text);
       // Two-line room stamps, e.g. PRIMARY above BEDROOM.
       for (let j = i + 1; j < lines.length; j++) {
