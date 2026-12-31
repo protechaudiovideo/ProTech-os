@@ -53,7 +53,7 @@ registerTool({
 
 registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Room names remain available here even when too large to display inside their outline. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
   async handler(args, { db }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);

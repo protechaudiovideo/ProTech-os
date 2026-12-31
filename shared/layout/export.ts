@@ -6,7 +6,8 @@ import {
   pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib';
 import { DEVICE_MAP, baseIconPt } from './devices';
-import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
+import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
+import { fitRoomName, roomBoxes } from './roomLabel';
 import type { PlanDoc } from './types';
 
 export interface ExportOptions {
@@ -173,8 +174,13 @@ export async function exportPlanPdf(
     if (opts.roomNames) {
       for (const r of rooms) {
         if (r.printedName === r.name) continue;
-        const c = centroid(r.points);
-        drawPrims(page, font, [{ k: 'text', x: c[0], y: c[1], text: r.name, size: unitPt * 0.45, color: '#2563c9', anchor: 'middle' }], flip);
+        const size = unitPt * 0.45;
+        const label = fitRoomName(roomBoxes(r.points), r.name, size, line => font.widthOfTextAtSize(printable(font, line), size));
+        if (!label) continue;
+        const { x, y, lines, leading } = label;
+        drawPrims(page, font, lines.map((text, i) => ({
+          k: 'text', x, y: y + (i - (lines.length - 1) / 2) * leading, text, size, color: '#2563c9', anchor: 'middle',
+        })), flip);
       }
     }
     if (opts.cables) {

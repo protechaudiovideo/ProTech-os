@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_ZONE } from '@/shell/AppsPanel';
 import { Check, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fitRoomName, roomBoxes } from '@shared/layout/roomLabel';
 import { DEVICE_MAP, baseIconPt, shapeSize } from '@shared/layout/devices';
-import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
+import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
 import { ed, getState, useEditor, type Selection, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
@@ -32,25 +33,6 @@ type Drag =
 const BLUE = '#2563c9';
 
 export function fitPlan() { window.dispatchEvent(new Event('layout-fit')); }
-/** A room name on the plan: its size (page units) and lines. It shrinks to fit its room, going onto one line per word
- *  when that reads larger ("Primary / bedroom" in a narrow room), and is hidden when it would still be smaller than
- *  8 screen pixels (zoomed far out on a phone), so neighbouring names never run into each other. The selected room
- *  always shows its name. The export PDF draws room names itself (shared/layout/export.ts) and is unchanged. */
-function roomLabel(points: Pt[], name: string, want: number, s: number): { size: number; lines: string[] } | null {
-  if (!points.length || !name.trim()) return null;
-  const xs = points.map((q) => q[0]);
-  const ys = points.map((q) => q[1]);
-  const rw = (Math.max(...xs) - Math.min(...xs)) * 1.05;
-  const rh = (Math.max(...ys) - Math.min(...ys)) * 0.8;
-  const EM = 0.62; // average width of a semibold character, in ems
-  const fit = (lines: string[]) => Math.min(want, rw / (EM * Math.max(1, ...lines.map((l) => l.length))), rh / (1.2 * lines.length));
-  const one = [name];
-  const words = name.trim().split(/\s+/);
-  const best = words.length > 1 && fit(words) > fit(one) ? words : one;
-  const size = fit(best);
-  return size * s >= 8 ? { size, lines: best } : null;
-}
-
 export function zoomPlan(f: number) { window.dispatchEvent(new CustomEvent('layout-zoom', { detail: f })); }
 
 export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor: Floor; reserveDrawerEdge?: boolean }) {
@@ -511,6 +493,18 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   // ------------------------------------------------------------ render
   const s = view.s;
   const hpx = (n: number) => n / s; // n screen pixels in page units
+  // Use one screen size even on selection. Zoom reveals names in smaller spaces.
+  const roomSize = hpx(11);
+  const boxes = useMemo(() => floorRooms.map(r => roomBoxes(r.points)), [floorRooms]);
+  const roomLabels = useMemo(() => {
+    if (!layers.rooms || !layers.roomNames) return [];
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return [];
+    ctx.font = 'bold 100px Arial, sans-serif';
+    const measure = (line: string) => ctx.measureText(line).width * roomSize / 100;
+    const markers = floorDevices.map(d => ({ x: d.x, y: d.y, radius: deviceExtent(doc, W, d) }));
+    return floorRooms.map((r, i) => r.printedName === r.name ? null : fitRoomName(boxes[i], r.name, roomSize, measure, markers));
+  }, [floorRooms, boxes, roomSize, layers.rooms, layers.roomNames, floorDevices, doc, W]);
   const single = sel.devices.length === 1 ? floorDevices.find((d) => d.id === sel.devices[0]) : undefined;
   const hoverDev = hover ? floorDevices.find((d) => d.id === hover.id) : undefined;
   const cursorClass = drag?.kind === 'pan' || drag?.kind === 'rotate' ? 'cursor-grabbing'
@@ -530,19 +524,23 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
           {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" pointerEvents="none" />}
 
           {/* rooms */}
-          {layers.rooms && floorRooms.map((r) => {
+          {layers.rooms && floorRooms.map((r, index) => {
             const isSel = sel.room === r.id;
-            const c = centroid(r.points);
-            const label = isSel ? { size: Math.max(hpx(11), W / 160), lines: [r.name] } : roomLabel(r.points, r.name, Math.max(hpx(11), W / 160), s);
+            const label = roomLabels[index];
             return (
               <g key={r.id} data-testid="plan-room">
                 <polygon data-plan-space="" points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
                   stroke={isSel ? BLUE : 'rgba(37,99,201,0.55)'} strokeWidth={hpx(isSel ? 2 : 1.2)} strokeDasharray={`${hpx(6)} ${hpx(4)}`} />
-                {layers.roomNames && r.printedName !== r.name && label && (
-                  <text x={c[0]} y={c[1] - ((label.lines.length - 1) * label.size * 1.2) / 2} fontSize={label.size} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
-                    data-room-label={r.id} className={tool.kind === 'place' ? 'cursor-pointer' : undefined} opacity={0.85}>
-                    {label.lines.length === 1 ? r.name : label.lines.map((l, i) => <tspan key={i} x={c[0]} dy={i ? label.size * 1.2 : 0}>{l}</tspan>)}
-                  </text>
+                {label && (
+                  <g>
+                    <rect x={label.x - label.w / 2} y={label.y - label.h / 2} width={label.w} height={label.h}
+                      rx={roomSize * 0.22} fill="#fff" fillOpacity={0.95} pointerEvents="none" />
+                    <text x={label.x} y={label.y + roomSize * 0.35 - (label.lines.length - 1) * label.leading / 2} fontSize={roomSize} fontFamily="Arial, sans-serif"
+                      textAnchor="middle" fontWeight={700} fill={BLUE}
+                      data-room-label={r.id} className={tool.kind === 'place' ? 'cursor-pointer' : undefined} opacity={0.85}>
+                      {label.lines.map((line, i) => <tspan key={i} x={label.x} dy={i ? label.leading : 0}>{line}</tspan>)}
+                    </text>
+                  </g>
                 )}
                 {isSel && tool.kind === 'select' && !readOnly && r.points.map((q, i) => (
                   <rect key={i} data-handle="vertex" data-room={r.id} data-index={i} x={q[0] - hpx(7)} y={q[1] - hpx(7)} width={hpx(14)} height={hpx(14)}
