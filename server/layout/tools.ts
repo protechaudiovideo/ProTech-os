@@ -1,10 +1,13 @@
 // Use the same project picker, live plans and versioned save as the editor.
-// PDF transfer, page alignment and visual placement are separate from these edits.
+// PDF transfer and page alignment remain in the editor.
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc } from '@shared/layout/doc';
 import type { PlanDoc } from '@shared/layout/types';
 import { audit } from '../core/audit';
+import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { searchJobs } from '../rackbuilder/lib/job-link';
@@ -88,22 +91,71 @@ function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
   }
 }
 
+async function editableDoc(db: Db, planId: string, expectedVersion: number, expectedCoreProjectId?: string) {
+  const plan = await livePlan(db, planId);
+  if (expectedCoreProjectId && plan.coreProjectId !== expectedCoreProjectId) {
+    throw conflict('The plan belongs to a different job. Check the job before placing devices.');
+  }
+  if (plan.version !== expectedVersion) {
+    throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
+  }
+  // A newer editor may have stored fields this server does not know how to round-trip.
+  const doc = parsePlanDoc(plan.doc);
+  if (!isDeepStrictEqual(doc, plan.doc)) throw conflict('Unsupported drawing fields. Review this plan in the editor.');
+  return doc;
+}
+
+const placement = z.strictObject({
+  floorId: itemId,
+  type: z.enum(DEVICES.map(device => device.type)),
+  x: z.number().nonnegative(),
+  y: z.number().nonnegative(),
+  label: z.string().trim().min(1).max(80),
+  size: z.number().positive().max(10).optional(),
+  rot: z.number().min(0).lt(360).optional(),
+  note: z.string().trim().max(2000).optional(),
+});
+
+registerTool({
+  name: 'layout_add_devices', module: 'layout', access: 'write', strictInput: true,
+  description: 'Add 1–25 labeled, planned devices together. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
+  input: {
+    planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
+    devices: z.array(placement).min(1).max(25),
+  },
+  async handler({ planId, expectedVersion, expectedCoreProjectId, devices }, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const doc = await editableDoc(tx, planId, expectedVersion, expectedCoreProjectId);
+      const previousCount = doc.devices.length;
+      const createdIds = devices.map(({ size = 1, rot = 0, ...device }) => {
+        const floor = doc.floors.find(f => f.id === device.floorId);
+        if (!floor) throw badRequest('Choose a floor from this plan.');
+        if (device.x > floor.widthPt || device.y > floor.heightPt) throw badRequest('The device center must be on the floor sheet.');
+        const id = randomUUID();
+        doc.devices.push({ ...device, id, size, rot, status: 'planned' });
+        return id;
+      });
+      const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.devices_added', entity: 'layout_plan', entityId: planId,
+        before: { version: expectedVersion, count: previousCount },
+        after: { version: saved.version, count: doc.devices.length, jobId: expectedCoreProjectId, createdIds },
+      });
+      return { planId, ...saved, createdIds };
+    });
+  },
+});
+
 registerTool({
   name: 'layout_edit_item', module: 'layout', access: 'write', strictInput: true,
   description: 'Change one floor or room name, cable label, or device label, note, status or flag. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
   input: { planId, itemId, expectedVersion: z.number().int().min(1), edit },
   async handler({ planId, itemId, expectedVersion, edit }, { db, principal, req }) {
     return db.transaction(async tx => {
-      const plan = await livePlan(tx, planId);
-      if (plan.version !== expectedVersion) {
-        throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
-      }
-      // A newer editor may have stored fields this server does not know how to round-trip.
-      const doc = parsePlanDoc(plan.doc);
-      if (!isDeepStrictEqual(doc, plan.doc)) throw conflict('Unsupported drawing fields. Review this plan in the editor.');
+      const doc = await editableDoc(tx, planId, expectedVersion);
       const previous = changeItem(doc, itemId, edit);
       const target = { itemId, field: edit.field };
-      if (previous === edit.value) return { planId, ...target, version: plan.version, value: previous, changed: false };
+      if (previous === edit.value) return { planId, ...target, version: expectedVersion, value: previous, changed: false };
       const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
       await audit(tx, req, {
         module: 'layout', action: 'layout.item_updated', entity: 'layout_plan', entityId: planId,
