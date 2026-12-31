@@ -207,6 +207,7 @@ export const items = pgTable(
     itemDescription: text("item_description"), // Short description
     
     // Per-unit estimates. Null means unknown, zero means no labor of this type.
+    prewireHoursPerUnit: doublePrecision("prewire_hours_per_unit"),
     installHoursPerUnit: doublePrecision("install_hours_per_unit"),
     programmingHoursPerUnit: doublePrecision("programming_hours_per_unit"),
 
@@ -293,6 +294,7 @@ export const itemsRelations = relations(items, ({ one, many }) => ({
 
 const hoursPerUnit = z.number().finite().min(0).max(1_000_000).nullable().optional();
 export const projectLaborFields = {
+  prewireHoursPerUnit: hoursPerUnit,
   installHoursPerUnit: hoursPerUnit,
   programmingHoursPerUnit: hoursPerUnit,
 };

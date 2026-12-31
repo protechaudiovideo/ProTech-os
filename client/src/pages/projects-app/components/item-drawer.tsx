@@ -57,6 +57,7 @@ const itemFormSchema = z.object({
   itemName: z.string().optional(),
   itemDescription: z.string().optional(),
   brand: z.string().optional(),
+  prewireHoursPerUnit: z.number().min(0).max(1000000).nullable().optional(),
   installHoursPerUnit: z.number().min(0).max(1000000).nullable().optional(),
   programmingHoursPerUnit: z.number().min(0).max(1000000).nullable().optional(),
   qtyRequired: z.coerce.number().min(0).optional(),
@@ -263,6 +264,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
       itemDescription: "",
       brand: "",
       qtyRequired: 0,
+      prewireHoursPerUnit: null,
       installHoursPerUnit: null,
       programmingHoursPerUnit: null,
       qtyOrdered: 0,
@@ -304,6 +306,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
         itemDescription: "",
         brand: "",
         qtyRequired: 1,
+        prewireHoursPerUnit: null,
         installHoursPerUnit: null,
         programmingHoursPerUnit: null,
         qtyOrdered: 0,
@@ -341,6 +344,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
         itemDescription: (item as any).itemDescription || "",
         brand: item.brand || "",
         qtyRequired: item.qtyRequired || 0,
+        prewireHoursPerUnit: item.prewireHoursPerUnit ?? null,
         installHoursPerUnit: item.installHoursPerUnit ?? null,
         programmingHoursPerUnit: item.programmingHoursPerUnit ?? null,
         qtyOrdered: item.qtyOrdered || 0,
@@ -451,6 +455,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
     if (!osAdmin || !dirtyFields.costPerUnit) delete data.costPerUnit;
     if (!osAdmin || !dirtyFields.discount) delete data.discount;
     if (!isCreateMode) {
+      if (!dirtyFields.prewireHoursPerUnit) delete data.prewireHoursPerUnit;
       if (!dirtyFields.installHoursPerUnit) delete data.installHoursPerUnit;
       if (!dirtyFields.programmingHoursPerUnit) delete data.programmingHoursPerUnit;
     }
@@ -770,11 +775,11 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
 
                     <div className="space-y-3 border-t-2 pt-3">
                       <h4 className="text-sm font-semibold">Estimated hours per unit</h4>
-                      <div className="grid grid-cols-2 gap-2 md:gap-4">
-                        {(["installHoursPerUnit", "programmingHoursPerUnit"] as const).map(name => (
+                      <div className="grid grid-cols-3 gap-2 md:gap-4">
+                        {(["prewireHoursPerUnit", "installHoursPerUnit", "programmingHoursPerUnit"] as const).map(name => (
                           <FormField key={name} control={form.control} name={name} render={({ field }) => (
                             <FormItem>
-                              <FormLabel>{name === "installHoursPerUnit" ? "Install" : "Programming"}</FormLabel>
+                              <FormLabel>{name === "prewireHoursPerUnit" ? "Prewire" : name === "installHoursPerUnit" ? "Install" : "Programming"}</FormLabel>
                               <FormControl>
                                 {readOnly ? (
                                   <span className="block text-body font-medium tabular-nums" data-testid={name}>{hours(field.value ?? null)}</span>

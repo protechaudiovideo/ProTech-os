@@ -22,6 +22,7 @@ export function hours(value: number | null) {
 
 export function ProjectLabor({ items, planned, allowance, onChange }: Scope & { allowance?: import("@shared/projects/labor").AllowanceLabor; onChange: (planned: boolean) => void }) {
   const summary = planned ? plannedLaborSummary(items, allowance) : laborSummary(items);
+  const hasPrewire = summary.prewireHours != null;
   return (
     <section aria-label="Estimated labor" className="min-w-0 tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 md:gap-x-4">
@@ -29,8 +30,8 @@ export function ProjectLabor({ items, planned, allowance, onChange }: Scope & { 
           <DropdownMenuTrigger asChild>
             <Button type="button" surface="cell" className="flex items-center" data-testid="project-labor">
               <span className="flex items-center gap-1 py-1 text-small font-medium md:gap-2 md:text-control">
-                <Clock3 aria-hidden className="size-icon text-brand max-[390px]:hidden" />
-                {planned ? 'Planned labor' : 'Installed labor'}{' '}
+                <Clock3 aria-hidden className={hasPrewire ? "size-icon text-brand max-[440px]:hidden" : "size-icon text-brand max-[390px]:hidden"} />
+                <span>{planned ? 'Planned' : 'Installed'}<span className={hasPrewire ? 'max-[440px]:sr-only' : undefined}> labor</span></span>
                 <strong className="whitespace-nowrap text-body-strong md:text-pane-title">{hours(summary.totalHours)}</strong>
                 <ChevronDown aria-hidden className="size-icon text-ink-muted" />
               </span>
@@ -44,7 +45,7 @@ export function ProjectLabor({ items, planned, allowance, onChange }: Scope & { 
           </DropdownMenuContent>
         </DropdownMenu>
         <dl className="flex items-start gap-3 text-label text-ink-muted md:gap-4 md:text-small">
-          {([['Install', summary.installHours], ['Programming', summary.programmingHours]] as const).map(([label, value]) => (
+          {([['Prewire', summary.prewireHours], ['Install', summary.installHours], ['Programming', summary.programmingHours]] as const).map(([label, value]) => value !== undefined && (
             <div key={label} className="flex flex-col md:flex-row md:items-center md:gap-1">
               <dt>{label}</dt>
               <dd className="whitespace-nowrap font-medium text-ink">{hours(value)}</dd>
@@ -73,6 +74,7 @@ export function LaborLine({ items, planned, product = false }: Scope & { product
   const details = (
     <div className="space-y-1 text-left tabular-nums">
       <div className="font-semibold">{basis}{count !== null && count > 1 && ` · ${count} ${planned ? 'required' : 'installed'}`}</div>
+      {summary.prewireHours != null && <div className="flex justify-between gap-4">Prewire <span>{hours(summary.prewireHours)}</span></div>}
       <div className="flex justify-between gap-4">Install <span>{hours(summary.installHours)}</span></div>
       <div className="flex justify-between gap-4">Programming <span>{hours(summary.programmingHours)}</span></div>
       {summary.totalHours === null ? <div>Hours not set</div> : partial && <div>* Known hours only</div>}

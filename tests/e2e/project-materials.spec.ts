@@ -442,7 +442,8 @@ test('phone room and project strips scroll independently without changing select
     }
     const sizes = await shortcuts.locator('a,button').evaluateAll(elements=>elements.map(el=>el.getBoundingClientRect().width));
     await expect(shortcuts.getByRole('button', { name: 'Notes', exact: true })).toBeVisible();
-    expect(sizes.length).toBe(6);
+    await expect(shortcuts.getByTestId('link-project-proposal')).toHaveAccessibleName('Proposals');
+    expect(sizes.length).toBe(7);
     expect(Math.max(...sizes)-Math.min(...sizes)).toBeLessThanOrEqual(1);
     await expect(page.getByTestId('button-toggle-wifi-details')).toHaveAccessibleName('Passwords');
     await roomNav.getByRole('button',{name:/^Rack/}).click();
@@ -507,4 +508,20 @@ test('room buttons show at most two lines and filter by the full subroom path', 
       await expect(rows).toContainText(['Speaker ' + i]);
     }
   }
+});
+
+test('prewire appears separately in the project, room and product estimates', async ({ page }) => {
+  const cable = { ...projectItem(), qtyRequired: 3, prewireHoursPerUnit: 5, installHoursPerUnit: 0, programmingHoursPerUnit: 0 };
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json: [cable] }));
+  await page.route(url => url.pathname === '/api/projects/items/ap', route => route.fulfill({ json: cable }));
+  await page.goto('/jobs/projects/qa');
+  await expect(page.getByTestId('project-labor')).toContainText('15h');
+  await expect(page.getByRole('region', { name: 'Estimated labor' })).toContainText('Prewire15h');
+  const room = page.locator('[data-material-room="Third Floor"]');
+  await expect(room.getByTestId('labor-line').first()).toHaveText('15h');
+  await room.getByTestId('row-item-ap').filter({ visible: true }).getByTestId('labor-line').click();
+  await expect(page.getByTestId('labor-breakdown').filter({ visible: true }).first()).toContainText('Prewire 15h');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('button-view-ap').filter({ visible: true }).click();
+  await expect(page.getByTestId('prewireHoursPerUnit')).toHaveText('5h');
 });
