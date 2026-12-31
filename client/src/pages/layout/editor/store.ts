@@ -11,7 +11,7 @@ export type Tool =
   | { kind: 'select' }
   | { kind: 'pan' }
   | { kind: 'place'; type: string }
-  | { kind: 'room' }
+  | { kind: 'room'; outlineId?: string }
   | { kind: 'cable' }
   | { kind: 'calibrate' };
 
@@ -171,6 +171,14 @@ export const ed = {
     return id;
   },
   addRoom(points: Pt[]) {
+    const tool = state.tool;
+    const pending = tool.kind === 'room' && tool.outlineId && state.doc?.rooms.find(r =>
+      r.id === tool.outlineId && r.floorId === state.floorId && r.points.length < 3);
+    if (pending) {
+      ed.change(d => { d.rooms.find(r => r.id === pending.id)!.points = points; });
+      ed.setTool({ kind: 'select' });
+      return pending.id;
+    }
     const id = newId();
     const floorId = state.floorId!;
     ed.change((d) => {

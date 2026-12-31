@@ -1,3 +1,4 @@
+import type { PDFPageProxy } from 'pdfjs-dist';
 import type { Floor } from '@shared/layout/types';
 import { detectLevel } from './floorInfo';
 import { printedScale } from './planScale';
@@ -19,10 +20,14 @@ const names = [
   'Foyer', 'Entry', 'Entry Hall', 'Vestibule', 'Hall', 'Hallway', 'Stair Hall', 'Landing', 'Stairs',
   'Mudroom', 'Garage', 'Basement', 'Mechanical Room', 'Utility Room', 'Storage Room', 'Equipment Room',
   'Deck', 'Patio', 'Rear Patio', 'Portico', 'Front Stoop', 'Stoop', 'Entrance', 'Terrace', 'Porch', 'Front Porch', 'Rear Porch', 'Covered Porch', 'Covered Patio',
+  'Closet', 'Walk In Closet', 'Linen Closet', 'Coat Closet', 'Dressing Room', 'Bathroom', 'Guest Bath',
+  'Butler Pantry', 'Scullery', 'Wine Cellar', 'Wine Room', 'Bar', 'Wet Bar', 'Billiard Room', 'Craft Room',
+  'Workshop', 'Storage', 'Mechanical', 'Laundry Room', 'Sauna', 'Pool Bath', 'Nursery', 'Music Room',
   'Screened Porch', 'Outdoor Kitchen', 'Outdoor Living', 'Pool House', 'Loft',
 ];
 const lookup = new Map(names.map(name => [name.toUpperCase().replaceAll(' ', ''), name]));
 for (const [short, name] of Object.entries({
+  WIC: 'Walk In Closet', CL: 'Closet', CLO: 'Closet', LIN: 'Linen Closet',
   OPENTOBEL: 'Open to Below', OPENBELOW: 'Open to Below', OTB: 'Open to Below',
   KIT: 'Kitchen', DINING: 'Dining Room', DININGRM: 'Dining Room', LIVING: 'Living Room',
   LIVINGRM: 'Living Room', FAMILY: 'Family Room', FAMILYRM: 'Family Room', FAMRM: 'Family Room',
@@ -42,7 +47,7 @@ for (const [short, name] of Object.entries({
   EQUIPMENT: 'Equipment Room', EQUIPRM: 'Equipment Room', MECHRM: 'Mechanical Room',
 })) lookup.set(short, name);
 
-function roomName(text: string) {
+export function roomName(text: string) {
   // Keep the full stamp's position, but never include a person's name in suggestions.
   const stamp = text.trim().toUpperCase().replaceAll('’', "'");
   if (/^\p{L}+(?:[-']\p{L}+)*'S\s*OFFICE$/u.test(stamp)) return 'Office';
@@ -65,8 +70,12 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
 export async function readPlanSheet(planId: string, floor: Floor) {
   const pdf = await openPdf(planId, floor.fileId);
   const page = await pdf.getPage(floor.pageIndex + 1);
+  return parsePlanSheet(page, floor, await sheetLines(page));
+}
+
+export function parsePlanSheet(page: PDFPageProxy, floor: Pick<Floor, 'widthPt' | 'heightPt' | 'name'>,
+  groups: Awaited<ReturnType<typeof sheetLines>>) {
   const viewport = page.getViewport({ scale: 1 });
-  const groups = await sheetLines(page);
   const titles: string[] = [];
   const labels: (PlanLabel & { fontSize: number })[] = [];
   for (const [angle, lines] of groups) {

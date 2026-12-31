@@ -42,7 +42,15 @@ export interface Device {
   flagged?: boolean;
 }
 
-export interface Room { id: string; floorId: string; name: string; points: Pt[] }
+export interface Room {
+  id: string;
+  floorId: string;
+  name: string;
+  /** Original stamp on the PDF. Avoid drawing a second copy over it. */
+  printedName?: string;
+  /** A recognized name without a reliable enclosure awaits a manual outline. */
+  points: Pt[];
+}
 
 export interface Cable { id: string; floorId: string; points: Pt[]; color: string; label?: string }
 

@@ -4,7 +4,7 @@ import { revealCrmControl } from './crm-sections';
 // and exports the PDF; everything is still there after a reload. Technicians open plans read-only; a save that
 // meets someone else's newer save shows the conflict bar instead of overwriting. Synthetic PDFs only.
 import pg from 'pg';
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, degrees, rgb } from 'pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
@@ -502,4 +502,59 @@ test('a save that meets a newer save shows the conflict bar; Keep mine saves on 
   await saved(page);
   const after = await (await page.request.get(`${API}/plans/${planId}`)).json();
   expect(after.doc.devices.map((d: { type: string }) => d.type)).toEqual(['doorbell']);
+});
+
+test('import stores room boundaries on each sheet and regroups a device across a wall', async ({ page }) => {
+  const pdf = await PDFDocument.create();
+  const main = pdf.addPage([800, 600]);
+  for (const [x, label] of [[80, 'KITCHEN'], [400, 'OFFICE']] as const) {
+    main.drawRectangle({ x, y: 100, width: 320, height: 400, borderColor: rgb(0, 0, 0), borderWidth: 4 });
+    main.drawText(label, { x: x + 120, y: 300, size: 14 });
+  }
+  main.drawText('PANTRY', { x: 150, y: 40, size: 12 });
+  const upper = pdf.addPage([600, 800]);
+  upper.setRotation(degrees(90));
+  upper.drawRectangle({ x: 100, y: 80, width: 330, height: 410, borderColor: rgb(0, 0, 0), borderWidth: 4 });
+  upper.drawText('BEDROOM 2', { x: 150, y: 200, size: 14 });
+  const j = await job(tag());
+  await login(page, 'pm@e2e.test');
+  const id = await newPlanFor(page, j);
+  const t = (s: string) => page.getByTestId(s);
+  await t('input-plan-pdf-empty').setInputFiles({ name: 'Home.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()) });
+  await expect(t('plan-room')).toHaveCount(2, { timeout: 15000 });
+  await saved(page);
+  const read = async () => (await (await page.request.get(`${API}/plans/${id}`)).json()).doc as import('../../shared/layout/types').PlanDoc;
+  const doc = await read();
+  expect(doc.rooms).toHaveLength(4);
+  const upperRoom = doc.rooms.find(r => r.floorId === doc.floors[1].id)!;
+  expect(upperRoom.name).toBe('Bedroom 2');
+  expect(upperRoom.points.length).toBeGreaterThanOrEqual(4);
+  expect(doc.rooms.find(r => r.name === 'Pantry')?.points).toEqual([]);
+  await page.reload();
+  await expect(t('plan-room')).toHaveCount(2);
+  if (phone()) await t('button-phone-add').click();
+  await t('palette-tv').click();
+  if (phone()) await expect(t('sheet-add')).toBeHidden();
+  const paper = t('plan-canvas').locator('image').first();
+  const box = (await paper.boundingBox())!;
+  const start = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.6 };
+  await page.mouse.click(start.x, start.y);
+  if (phone()) await t('bar-placing').getByRole('button', { name: 'Done' }).click();
+  else await t('tool-select').click();
+  await expect(t('plan-device')).toHaveCount(1);
+  await saved(page);
+  const { roomOf } = await import('../../shared/layout/geometry');
+  expect(roomOf((await read()).devices[0], doc.rooms)?.name).toBe('Kitchen');
+  // The placement bar closes on phones and the viewport refits the sheet.
+  const tv = (await t('plan-device').boundingBox())!;
+  const current = (await paper.boundingBox())!;
+  await page.mouse.move(tv.x + tv.width / 2, tv.y + tv.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(current.x + current.width * 0.7, current.y + current.height * 0.6, { steps: 8 });
+  await page.mouse.up();
+  await saved(page);
+  await expect.poll(async () => roomOf((await read()).devices[0], doc.rooms)?.name).toBe('Office');
+  if (phone()) await t('button-phone-floors').click();
+  await expect(t('room-item').filter({ has: page.locator('input[value="Office"]') })).toContainText('TV');
+  await expect(page.getByRole('button', { name: 'Outline Pantry' })).toBeVisible();
 });

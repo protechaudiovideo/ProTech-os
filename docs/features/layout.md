@@ -68,9 +68,15 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 
 In the plan list, open the three-dot menu for a plan. **Duplicate** creates an independent drawing in the same project. **Delete** requires management access and confirmation.
 
+## Room detection on import
+
+New PDF pages are read locally in the browser. The importer reads printed room labels and tries local English OCR when there are no usable room labels. It traces enclosed wall lines and lists the rooms under Floors. Select a room to adjust its corners. For open spaces or uncertain boundaries, choose **Outline** beside the detected name and trace the room. Unrecognized names can still be added with **Draw room**. Review the outlines before relying on them.
+
+The smallest enclosing room on the same floor determines membership from the device center. Moving the device or a boundary updates the grouping without rewriting saved names or wire codes. Reopening an existing plan preserves its rooms without scanning again.
+
 ## Filter devices
 
-Open **Filter devices** beside Labels. Choose **Only** to isolate one type or check several types. The filter applies across floors. The warning counts hidden devices across the whole plan, even with the legend off. The key retains its original counts and marks hidden types in red. **Show all** clears the filter. Opening the plan again starts with every type visible. Placing a hidden type reveals that type. Exports and saved drawings always include all devices.
+Open **Filter devices** beside Labels. Choose **Only** to isolate one type or check several types. The filter applies across floors. The warning counts hidden devices across the whole plan, even with the legend off. The key retains its original counts and marks hidden types in red. **Show all** clears the filter. Opening the plan again starts with every type visible. Placing a hidden type reveals that type. The saved drawing always includes all devices. Both export versions start with all devices. Choose **Apply device filter** to export only the visible types. The key retains its counts and marks hidden rows in red. When the key is off or clipped, a red warning identifies each affected sheet. Filtered downloads have “Filtered” in the filename.
 
 ## Wire naming
 

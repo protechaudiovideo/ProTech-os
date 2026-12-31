@@ -8,13 +8,15 @@ type Probe = ((x: number, y: number) => Hints) & { mask?: PlanMask };
 const noHints: Probe = () => ({});
 
 /** Read the displayed PDF once. Keep only a small ink mask while probing room labels. */
-export function wallHints(image: HTMLImageElement, floor: Page): Probe {
-  if (!image.naturalWidth || !image.naturalHeight) return noHints;
+export function wallHints(image: HTMLImageElement | HTMLCanvasElement, floor: Page): Probe {
+  const width = 'naturalWidth' in image ? image.naturalWidth : image.width;
+  const height = 'naturalHeight' in image ? image.naturalHeight : image.height;
+  if (!width || !height) return noHints;
   try {
     const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1300 / Math.max(image.naturalWidth, image.naturalHeight));
-    const w = canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    const h = canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const scale = Math.min(1, 1300 / Math.max(width, height));
+    const w = canvas.width = Math.max(1, Math.round(width * scale));
+    const h = canvas.height = Math.max(1, Math.round(height * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return noHints;
     ctx.fillStyle = '#fff';

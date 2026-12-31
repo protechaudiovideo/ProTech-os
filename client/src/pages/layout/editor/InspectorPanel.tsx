@@ -68,7 +68,10 @@ export function Inspector() {
         {readOnly ? <p className="mb-2 text-heading">{r.name}</p> : (
           <Input className="mb-2" value={r.name} aria-label="Room name" onChange={(e) => ed.mutate((p) => { const x = p.rooms.find((y) => y.id === r.id); if (x) x.name = e.target.value; })} />
         )}
-        <p className="mb-2 text-small text-ink-muted">{plural(inRoom.length, hiddenTypes.length ? 'visible device' : 'device')}{readOnly ? '' : ' · drag the square handles on the plan to change the outline.'}</p>
+        <p className="mb-2 text-small text-ink-muted">
+          {r.points.length < 3 ? 'This room needs an outline before devices can be grouped.'
+            : plural(inRoom.length, hiddenTypes.length ? 'visible device' : 'device') + (readOnly ? '' : ' · drag the square handles on the plan to change the outline.')}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={!inRoom.length} onClick={() => ed.setSel({ devices: inRoom.map((d) => d.id) })}>Select devices</Button>
           {!readOnly && <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-room"><Trash2 /> Delete room</Button>}

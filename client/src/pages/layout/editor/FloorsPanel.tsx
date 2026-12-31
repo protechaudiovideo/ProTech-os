@@ -30,11 +30,11 @@ export function useUploader() {
     const { session } = getState();
     try {
       for (const f of Array.from(files)) {
-        const { file, floors } = await uploadPlanPdf(planId, f, setStatus, getState().doc?.floors);
+        const { file, floors, rooms } = await uploadPlanPdf(planId, f, setStatus, getState().doc!, () => getState().session === session);
         if (getState().session !== session) return;
         ed.addFile(file);
         const hadFloors = (getState().doc?.floors.length ?? 0) > 0;
-        ed.change((d) => { d.floors.push(...floors); });
+        ed.change((d) => { d.floors.push(...floors); d.rooms.push(...rooms); });
         if (!hadFloors && floors[0]) ed.setFloor(floors[0].id);
       }
     } catch (e) {
@@ -157,7 +157,9 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
           {!rooms.length && !readOnly && <p className="mb-2 text-small text-ink-muted">Outline rooms so devices are grouped by room.</p>}
           <ul className="divide-y divide-line">
             {rooms.map((r) => (
-              <RoomItem key={r.id} id={r.id} name={r.name} selected={sel.room === r.id} autoFocus={focusRoom === r.id} devices={byRoom.get(r.id) || []} readOnly={readOnly} />
+              <RoomItem key={r.id} id={r.id} name={r.name}
+                pending={r.points.length < 3} onOutline={() => { ed.setTool({ kind: 'room', outlineId: r.id }); onPicked?.(); }}
+                selected={sel.room === r.id} autoFocus={focusRoom === r.id} devices={byRoom.get(r.id) || []} readOnly={readOnly} />
             ))}
             {(byRoom.get('_none')?.length ?? 0) > 0 && (
               <RoomItem id={null} name={rooms.length ? 'Not in a room' : 'Devices'} selected={false} devices={byRoom.get('_none')!} readOnly={readOnly} />
@@ -193,7 +195,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
   );
 }
 
-function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: string | null; name: string; selected: boolean; devices: Device[]; autoFocus?: boolean; readOnly: boolean }) {
+function RoomItem({ id, name, selected, devices, autoFocus, readOnly, pending, onOutline }: { pending?: boolean; onOutline?: () => void; id: string | null; name: string; selected: boolean; devices: Device[]; autoFocus?: boolean; readOnly: boolean }) {
   const sel = useEditor((s) => s.sel);
   const hidden = useEditor(s => s.hiddenTypes);
   const [open, setOpen] = useState(true);
@@ -215,7 +217,9 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
         ) : (
           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink-muted">{name}</span>
         )}
-        <span className="shrink-0 pr-1 text-label tabular-nums text-ink-muted">{devices.length}</span>
+        {pending ? readOnly ? <span className="text-label text-warn">No outline</span> : (
+          <Button size="sm" variant="ghost" tone="brand" onClick={onOutline} aria-label={`Outline ${name}`}>Outline</Button>
+        ) : <span className="shrink-0 pr-1 text-label tabular-nums text-ink-muted">{devices.length}</span>}
       </div>
       {open && devices.length > 0 && (
         <ul className="pb-1 pl-6">

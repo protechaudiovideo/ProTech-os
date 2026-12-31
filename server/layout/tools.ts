@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { roomOf } from '@shared/layout/geometry';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
 import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
@@ -52,17 +53,22 @@ registerTool({
 
 registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
   async handler(args, { db }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);
     const { floors, devices, rooms, cables, ...title } = doc;
     const section = args.section ?? 'floors';
     const rows: { id: string }[] = { floors, devices, rooms, cables, files }[section];
+    const result = page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args);
+    const roomAssignments = section === 'devices' ? (result.items as Device[]).map(device => {
+      const room = roomOf(device, rooms);
+      return { deviceId: device.id, roomId: room?.id ?? null, roomName: room?.name ?? null };
+    }) : undefined;
     return {
       ...header, title, section,
       counts: { floors: floors.length, devices: devices.length, rooms: rooms.length, cables: cables.length, files: files.length },
-      ...page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args),
+      ...result, roomAssignments,
     };
   },
 });

@@ -48,7 +48,7 @@ export function DeviceFilter() {
               );
             })}
           </div>
-          <p className="border-t border-line px-1 pt-2 text-label text-ink-muted">PDF exports include all devices.</p>
+          <p className="border-t border-line px-1 pt-2 text-label text-ink-muted">You can apply this filter when exporting.</p>
         </div>
       </PopoverContent>
     </Popover>

@@ -77,7 +77,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   const dragRef = useRef<Drag>(null);
   dragRef.current = drag;
   const [draftState, setDraftState] = useState<{ key: string; pts: Pt[] }>({ key: '', pts: [] });
-  const draftKey = `${tool.kind}:${floor.id}`;
+  const draftKey = `${tool.kind}:${floor.id}:${tool.kind === 'room' ? tool.outlineId ?? '' : ''}`;
   const draft = draftState.key === draftKey ? draftState.pts : [];
   const setDraft = (pts: Pt[]) => setDraftState({ key: draftKey, pts });
   const [scaleLine, setScaleLine] = useState<number | null>(null);
@@ -219,7 +219,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   // Filter the canvas and its hit targets only. The legend and wire numbering use the complete plan.
   const floorDevices = useMemo(() => doc.devices.filter(d => d.floorId === floor.id && !hiddenTypes.includes(d.type)),
     [doc.devices, floor.id, hiddenTypes]);
-  const floorRooms = useMemo(() => doc.rooms.filter((r) => r.floorId === floor.id), [doc.rooms, floor.id]);
+  const floorRooms = useMemo(() => doc.rooms.filter((r) => r.floorId === floor.id && r.points.length >= 3), [doc.rooms, floor.id]);
   const floorCables = useMemo(() => doc.cables.filter((c) => c.floorId === floor.id), [doc.cables, floor.id]);
   const labeledDevices = useMemo(() => {
     if (layers.labels !== 'wire') return floorDevices;
@@ -538,7 +538,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
               <g key={r.id} data-testid="plan-room">
                 <polygon data-plan-space="" points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
                   stroke={isSel ? BLUE : 'rgba(37,99,201,0.55)'} strokeWidth={hpx(isSel ? 2 : 1.2)} strokeDasharray={`${hpx(6)} ${hpx(4)}`} />
-                {layers.roomNames && label && (
+                {layers.roomNames && r.printedName !== r.name && label && (
                   <text x={c[0]} y={c[1] - ((label.lines.length - 1) * label.size * 1.2) / 2} fontSize={label.size} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
                     data-room-label={r.id} className={tool.kind === 'place' ? 'cursor-pointer' : undefined} opacity={0.85}>
                     {label.lines.length === 1 ? r.name : label.lines.map((l, i) => <tspan key={i} x={c[0]} dy={i ? label.size * 1.2 : 0}>{l}</tspan>)}
