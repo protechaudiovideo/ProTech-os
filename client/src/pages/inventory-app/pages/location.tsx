@@ -1095,7 +1095,7 @@ export default function LocationPage() {
         <Link hidden href={backPath} data-inventory-parent="" />
         {phone && <InventoryPath parts={parts} trailing={addFolder}
           currentTestId={folderId ? "text-folder-name" : "text-location-name"} />}
-        <div className="md:px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
+        <div className="@container/stock md:px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {(!phone || organizing) && <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 flex-1 min-w-0">
               <LayoutRow wrap={false}>
@@ -1305,7 +1305,7 @@ export default function LocationPage() {
 
           {/* Loading State */}
           {isLoading && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <Skeleton key={i} className="h-20" />
               ))}
@@ -1552,7 +1552,7 @@ export default function LocationPage() {
                 const name = stage ? { inventory: "Inventory", locker: "Locker", van: "Van", on_site: "On site" }[stage] : "Stage unconfirmed";
                 return <section key={stage ?? "unknown"}>
                   <h2 className="mb-1.5 px-1 text-sm font-semibold">{name} <span className="ml-1 text-xs font-normal text-muted-foreground">{lines.length}</span></h2>
-                  <div className="divide-y divide-border/60 rounded-xl bg-card px-1">
+                  <div className="inventory-rows @max-4xl/stock:divide-y divide-border/60 rounded-xl bg-card px-1">
                     {lines.map(item => <ItemRow key={item.id} item={item}
                       onEdit={handleEditItem} onDuplicate={handleDuplicateItem} onMove={handleMoveItem}
                       hideProjectStatus isHighlighted={highlightItemId === item.id} />)}
@@ -1727,7 +1727,7 @@ export default function LocationPage() {
                   <ToggleAllGroups keys={Array.from(groupedItems.keys())} groups={groups} />
                 </div>
                 <div
-                  className="rounded-xl bg-card divide-y divide-border/60 min-h-[44px]"
+                  className="inventory-rows rounded-xl bg-card @max-4xl/stock:divide-y divide-border/60 min-h-[44px]"
                   onDragOver={(e) => {
                     // Allow drop on blank space when dragging items/groups/sections
                     if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && organizing && !filtering && !sortAlphabetically) {
@@ -1829,7 +1829,7 @@ export default function LocationPage() {
                         } else if (entry.type === 'group') {
                           const { groupName, groupData } = entry;
                           return (
-                            <div key={`group-${groupName}`} className="px-1 py-1">
+                            <div key={`group-${groupName}`} className="col-span-full px-1 py-1">
                               <GroupedItemRow
                                 groupName={groupName}
                                 groupId={groupData.groupId}

@@ -153,7 +153,7 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
   }, [selectMode, onToggleSelection, onNavigate, locationSlug, folderSlug]);
 
   return (
-    <div className="py-0.5">
+    <div className="col-span-full py-0.5">
       <GroupedItemRow
         groupName={groupName}
         groupId={items[0]?.groupId || undefined}
@@ -338,7 +338,7 @@ export default function SearchPage() {
   return (
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
-        <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4">
+        <div className="@container/stock px-4 pt-3 pb-4 lg:p-6 space-y-4">
           {/* Search Header */}
           <div className="space-y-3">
             {searchSlot && createPortal(<div className="relative flex items-center">
@@ -470,7 +470,7 @@ export default function SearchPage() {
           {/* Results */}
           {error && <LoadError label="inventory results" error={error} retry={() => void refetch()} />}
           {isLoading && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <Skeleton key={i} className="h-32" />
               ))}
@@ -540,7 +540,7 @@ export default function SearchPage() {
                         )}
 
                         {/* Items within folder - using memoized wrapper components */}
-                        <div data-folder-card="" className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
+                        <div data-folder-card="" className="inventory-rows rounded-xl bg-card @max-4xl/stock:divide-y divide-border/60 px-1 py-0.5">
                           {/* Render groups first */}
                           {Array.from(folderGroup.groupedItems.entries()).map(([groupName, items]) => (
                             <SearchGroupedRow
@@ -606,7 +606,7 @@ export default function SearchPage() {
                           <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{quantity} reserved</span>
                           <ChevronRight className="size-4 shrink-0" aria-hidden />
                         </Link>
-                        <div className="divide-y divide-border/60">
+                        <div className="inventory-rows @max-4xl/stock:divide-y divide-border/60">
                           {items.map((item) => (
                             <ReservedItemRow key={item.id} item={item} compact inProjectFolder />
                           ))}

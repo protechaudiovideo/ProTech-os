@@ -14,3 +14,21 @@
     transform: translateX(var(--scroll-distance, -100px));
   }
 }
+
+/* Pair stock in reading order only when both columns have room for quantity controls.
+   Groups and section dividers span the list and start a fresh pair. */
+@container stock (width >= 56rem) {
+  .inventory-rows:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(var(--spacing) * 4);
+  }
+
+  /* Keep separators between groups, including after an odd run of loose items. */
+  .inventory-rows > .col-span-full:not(:last-child) {
+    border-bottom-width: 1px;
+  }
+  .inventory-rows > :not(.col-span-full) + .col-span-full {
+    border-top-width: 1px;
+  }
+}
