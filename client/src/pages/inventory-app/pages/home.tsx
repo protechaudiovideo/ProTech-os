@@ -104,8 +104,8 @@ export default function HomePage() {
   const recent = stats?.recentItems?.filter(inStockLocation) ?? [];
 
   return (
-    <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
-      <div className="mx-auto w-full max-w-3xl space-y-3 px-4 pb-4 pt-3 lg:p-6">
+    <div className="@container/stock flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
+      <div className="mx-auto w-full max-w-3xl @4xl/stock:max-w-7xl space-y-3 px-4 pb-4 pt-3 lg:p-6">
         {isLoading && (
           <div role="status" className="space-y-2">
             <span className="sr-only">Loading inventory</span>
@@ -118,43 +118,47 @@ export default function HomePage() {
             <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isRefetching}>Retry</Button>
           </div>
         )}
-        {locations.length > 0 && (
-          <ListGroup>
-            {locations.map(loc => <LocationRow key={loc.id} location={{ ...loc, lowStockCount: lowByLocation.get(loc.id) ?? 0 }} />)}
-          </ListGroup>
-        )}
-        {stats && locations.length === 0 && (
-          <EmptyState icon={Package} title="No stock locations yet" description="Stock locations will appear here when your team adds them." />
-        )}
-        <ReservationShortcut />
-        {lowStock.length > 0 && (
-          <section>
-            <div className="flex items-center justify-between gap-2 px-1">
-              <h2 className="text-sm font-semibold">Low stock <span className="ml-1 text-ink-muted">{Math.min(5, lowStock.length)} shown</span></h2>
-              <Link href="/low-stock" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-ink">
-                See all {lowStock.length}
-              </Link>
-            </div>
+        <div className="grid items-start gap-3 @4xl/stock:grid-cols-2 @4xl/stock:gap-4">
+          {locations.length > 0 && (
             <ListGroup>
-              {lowStock.slice(0, 5).map(item => (
-                <StockRow key={item.id} item={item} location={byId.get(item.locationId ?? "")} />
-              ))}
+              {locations.map(loc => <LocationRow key={loc.id} location={{ ...loc, lowStockCount: lowByLocation.get(loc.id) ?? 0 }} />)}
             </ListGroup>
-          </section>
-        )}
-        {recent.length > 0 && (
-          <details className="group">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              Recently updated
-              <ChevronDown aria-hidden className="size-4 text-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-            </summary>
-            <ListGroup>
-              {recent.map(item => (
-                <StockRow key={item.id} item={item} location={byId.get(item.locationId ?? "")} recent />
-              ))}
-            </ListGroup>
-          </details>
-        )}
+          )}
+          {stats && locations.length === 0 && (
+            <EmptyState icon={Package} title="No stock locations yet" description="Stock locations will appear here when your team adds them." />
+          )}
+          <div className="min-w-0 space-y-3">
+            <ReservationShortcut />
+            {lowStock.length > 0 && (
+              <section>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-sm font-semibold">Low stock <span className="ml-1 text-ink-muted">{Math.min(5, lowStock.length)} shown</span></h2>
+                  <Link href="/low-stock" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-ink">
+                    See all {lowStock.length}
+                  </Link>
+                </div>
+                <ListGroup>
+                  {lowStock.slice(0, 5).map(item => (
+                    <StockRow key={item.id} item={item} location={byId.get(item.locationId ?? "")} />
+                  ))}
+                </ListGroup>
+              </section>
+            )}
+            {recent.length > 0 && (
+              <details className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  Recently updated
+                  <ChevronDown aria-hidden className="size-4 text-ink-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                </summary>
+                <ListGroup>
+                  {recent.map(item => (
+                    <StockRow key={item.id} item={item} location={byId.get(item.locationId ?? "")} recent />
+                  ))}
+                </ListGroup>
+              </details>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ test.beforeEach(async ({ page }) => {
     { ...toggles, id: 'ties', name: 'Cable ties' },
     { ...stock, id: 'hdmi', name: 'HDMI cable', groupId: 'c', groupName: 'Cables' },
     { ...stock, id: 'tape', name: 'Tape', category: 'consumable', consumableStatus: 'good', sortOrder: 3 },
+    { ...stock, id: 'level', name: 'Level', sortOrder: 4 },
   ];
   const other = { ...toggles, id: 'anchors', name: 'Anchors', groupId: 'other', folderId: 'b', folderName: 'Spare', folderSlug: 'spare' };
   const fixtures: Record<string, unknown> = {
@@ -43,6 +44,42 @@ test.beforeEach(async ({ page }) => {
     }
     return route.fulfill({ json: fixtures[path] ?? [] });
   });
+});
+
+test('stock pairs left to right on desktop and stacks on small screens in search and folders', async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+  const checkPair = async (first: string, second: string, paired: boolean) => {
+    const left = page.getByTestId(first);
+    const right = page.getByTestId(second);
+    await expect(left).toBeVisible();
+    await expect(right).toBeVisible();
+    const a = (await left.boundingBox())!;
+    const b = (await right.boundingBox())!;
+    if (paired) {
+      expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+      expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+    } else {
+      expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+      expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
+    }
+  };
+
+  await page.goto('/inventory/inventory');
+  await checkPair('card-location-wh', 'reservation-shortcut', !isMobile);
+  for (const url of ['/inventory', '/inventory/location/warehouse/stock']) {
+    await page.goto(url);
+    if (url.endsWith('/stock')) await press(page.getByTestId('button-toggle-all-groups'));
+    await checkPair('row-item-toggles', 'row-item-ties', !isMobile);
+    await checkPair('row-item-tape', 'row-item-level', !isMobile);
+    await press(page.getByTestId('button-group-mount-supplies').first());
+    await expect(page.getByTestId('row-item-ties')).toBeHidden();
+    await expect(page.getByTestId('row-item-hdmi')).toBeVisible();
+  }
+  if (!isMobile) {
+    await page.setViewportSize({ width: 820, height: 800 });
+    await checkPair('row-item-tape', 'row-item-level', false);
+    await expect(page.getByTestId('row-item-ties')).toBeHidden();
+  }
 });
 
 test('Search groups with the same name are independent and the global toggle leaves ungrouped stock visible', async ({ page }) => {

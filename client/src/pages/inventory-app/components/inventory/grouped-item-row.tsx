@@ -357,9 +357,9 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
       </div>
 
       {(expanded || opened) && (
-        <div data-inventory-group={groupName} hidden={!expanded} className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
+        <div data-inventory-group={groupName} hidden={!expanded} className="inventory-rows">
           {safeItems.map((item) => (
-            <div key={item.id}>
+            <div key={item.id} className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
               <ItemRow
                 item={item}
                 onEdit={onEdit}
