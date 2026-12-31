@@ -27,6 +27,10 @@ Register the signed HTTPS endpoint `/api/webhooks/stripe` on the direct account.
 4. Only a signed-in administrator can approve a pending agreement and issue a private link. Save the unsent email or copy the link before leaving. Handle the file as a private link. A replacement link revokes its predecessor. The link expires after seven days and cannot start an overdue term. An email export is local and does not send a message. Send only with explicit permission.
 5. The invited payer signs with a typed name, confirms the invited email and separately agrees to automatic billing. The record retains the reviewed plan, terms edition, acceptance and payment permission. The customer can print the signed agreement and download the full terms. Stripe verification, settlement and service activation are separate steps. Confirm them independently before reporting success.
 
+After the payment method is verified, members can save the 24/7 support number and email. The contact card opens when the first payment is confirmed against a paid receipt and active coverage. The signed page also offers **24/7 support** to reopen it. The desktop QR and downloadable vCard contain the same business details. Keep these separate from personal numbers, customer information and invitation links.
+
+For an owner-only practice run use [the private sample workflow](../mcp.md). Stripe test checkout can return to a sample of the contact card. This preview has no signature submission, subscription, live payment or effect on coverage.
+
 Keep the v4.0 PDF, its reading view and the signed document fingerprint together. Publish a new version for changed terms and preserve existing versions. For verification run the service invitation tests, email rendering tests and Priority invitation browser specification with disposable fixtures only.
 
 ## How a term is collected

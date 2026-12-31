@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -16,6 +16,8 @@ import {
   Tags,
   Timer,
 } from 'lucide-react';
+import { support } from '@shared/support-contact';
+import { SupportContact } from './SupportContact';
 import { priorityBenefits, type MembershipPlan } from '@shared/service-membership';
 import { Button } from '@/components/ui/button';
 import {
@@ -90,7 +92,7 @@ function HowItWorks({ sports }: { sports: boolean }) {
             <div>
               <h3>Get in touch</h3>
               <p>
-                Call or text (267) 214-6664.{' '}
+                Call or text {support.phone}.{' '}
                 {sports
                   ? 'Tell us which TVs are stuck and ask us to mark it urgent.'
                   : 'Tell us what’s happening and whether it’s urgent.'}
@@ -179,7 +181,7 @@ function Questions({ plan }: { plan: MembershipPlan }) {
     {
       title: 'How quickly will someone follow up?',
       paras: [
-        'Call or text (267) 214-6664 or email support@protechaudiovideo.com.',
+        'Call or text ' + support.phone + ' or email ' + support.email + '.',
         'Our remote support team responds within 30 minutes, 24 hours a day. If we need to bring in Advanced Support, the following times apply to coordinating next steps. All times are Eastern.',
         'For a routine issue escalated before 3 p.m. on a weekday, expect follow-up that business day. Later requests and weekend escalations receive a response by noon the next business day. We schedule routine technical work based on availability.',
         'For an urgent issue, tell us it’s urgent. If we escalate it between 9 a.m. and 8 p.m., expect follow-up within two hours. For overnight escalations, the terms specify 11 a.m. the next day. An urgent on-site appointment is available within five days.',
@@ -232,13 +234,39 @@ function Questions({ plan }: { plan: MembershipPlan }) {
 export function Membership({
   plan,
   live,
+  sample,
   children,
 }: {
   plan: MembershipPlan;
   live?: Enrollment;
+  sample?: { checkoutUrl: string | null; returned: boolean };
   children?: ReactNode;
 }) {
-  const [panel, setPanel] = useState<'terms' | 'review' | 'contact' | null>(null);
+  const [panel, setPanel] = useState<'terms' | 'review' | 'contact' | 'support' | null>(
+    sample?.returned ? 'support' : null,
+  );
+  const seen = useRef('');
+  const signed = !!live?.accepted || !!sample?.returned;
+  const supportStatus = live?.paid ? 'paid' : live?.verified ? 'verified' : 'manual';
+  const receiptKey =
+    signed && live && supportStatus !== 'manual' ? 'protech:support:' + live.agreement + ':' + supportStatus : '';
+  useEffect(() => {
+    if (
+      !receiptKey ||
+      live?.payment ||
+      (panel && panel !== 'review' && panel !== 'support') ||
+      seen.current === receiptKey
+    )
+      return;
+    seen.current = receiptKey;
+    try {
+      if (localStorage.getItem(receiptKey)) return;
+      localStorage.setItem(receiptKey, '1');
+    } catch {
+      /* Private browsing can disable storage. Use the in-memory marker. */
+    }
+    setPanel('support');
+  }, [receiptKey, panel, live?.payment]);
   const [reviewNumber, nextReview] = useState(0);
   const benefits = useRef<HTMLElement>(null);
   const pricing = useRef<HTMLElement>(null);
@@ -251,12 +279,19 @@ export function Membership({
   const annual = plan.cadence === 'annual';
   const manage = live?.accepted && (live.verified || !live.consent) && !live.payment;
   function review() {
+    if (sample?.returned) return setPanel('support');
     if (manage) return jump(management.current);
     // Start afresh even if reopened during the previous dismissal animation.
     nextReview((value) => value + 1);
     setPanel('review');
   }
-  const action = manage ? 'View details' : live?.payment || live?.accepted ? 'Set up payment' : 'Review and sign';
+  const action = sample?.returned
+    ? 'Save support contact'
+    : manage
+      ? 'View details'
+      : live?.payment || live?.accepted
+        ? 'Set up payment'
+        : 'Review and sign';
 
   return (
     <>
@@ -280,8 +315,16 @@ export function Membership({
                 <Button type="button" surface="document" onClick={() => setPanel('terms')}>
                   Terms <ArrowUpRight size={15} />
                 </Button>
-                <Button type="button" variant="media" onClick={() => setPanel('contact')}>
-                  <MessageSquareText size={16} /> Ask Ben
+                <Button type="button" variant="media" onClick={() => setPanel(signed ? 'support' : 'contact')}>
+                  {signed ? (
+                    <>
+                      <Headset size={16} /> 24/7 support
+                    </>
+                  ) : (
+                    <>
+                      <MessageSquareText size={16} /> Ask Ben
+                    </>
+                  )}
                 </Button>
               </nav>
             </div>
@@ -316,10 +359,12 @@ export function Membership({
             <div>
               <strong>Agreement signed{plan.signed ? ' by ' + plan.signed.name : ''}</strong>
               <p>
-                {live.result ||
-                  (live.verified
-                    ? 'Your payment method is verified. Check your coverage and receipts below.'
-                    : 'Payment method verification is incomplete. Bank verification may take several days. Check your status before trying again.')}
+                {live.paid
+                  ? 'First payment received. Your receipt is below.'
+                  : live.result ||
+                    (live.verified
+                      ? 'Your payment method is verified. Check your coverage and receipts below.'
+                      : 'Payment method verification is incomplete. Bank verification may take several days. Check your status before trying again.')}
               </p>
             </div>
             <Button type="button" variant="secondary" onClick={() => jump(management.current)}>
@@ -372,9 +417,7 @@ export function Membership({
         <section className="closing-panel">
           <div className="bounds flex-end">
             <div>
-              <h2>
-                {live?.accepted ? 'Your membership' : plan.replacesBilling ? 'Ready to switch?' : 'Ready to join?'}
-              </h2>
+              <h2>{signed ? 'Your membership' : plan.replacesBilling ? 'Ready to switch?' : 'Ready to join?'}</h2>
               <p>
                 Priority Support for {plan.property} · {dollars(plan.amount)} per {annual ? 'year' : 'month'}
                 {plan.tax === 'unresolved' ? ', plus applicable tax' : ''}.
@@ -387,8 +430,8 @@ export function Membership({
         </section>
         <footer className="bounds fine">
           <img src="/brand/protech-logo-trim.png" alt={brand} />
-          <Button type="button" surface="document" onClick={() => setPanel('contact')}>
-            Questions? Contact Ben <ArrowUpRight size={15} />
+          <Button type="button" surface="document" onClick={() => setPanel(signed ? 'support' : 'contact')}>
+            {signed ? 'Contact support' : 'Questions? Contact Ben'} <ArrowUpRight size={15} />
           </Button>
         </footer>
       </div>
@@ -399,13 +442,19 @@ export function Membership({
       )}
       <Terms open={panel === 'terms'} onOpenChange={(open) => setPanel(open ? 'terms' : null)} />
       <Dialog
-        open={panel === 'contact' || panel === 'review'}
+        open={panel === 'contact' || panel === 'review' || panel === 'support'}
         onOpenChange={(open) => {
           if (!open) setPanel(null);
         }}
       >
         <DialogContent closeFirst inset="compact" className="[overflow-wrap:anywhere]">
-          {panel === 'contact' ? <Contact preview={!live} /> : <Review key={reviewNumber} plan={plan} live={live} />}
+          {panel === 'support' ? (
+            <SupportContact state={sample ? 'sample' : supportStatus} />
+          ) : panel === 'contact' ? (
+            <Contact preview={!live} />
+          ) : (
+            <Review key={reviewNumber} plan={plan} live={live} sample={sample} />
+          )}
         </DialogContent>
       </Dialog>
     </>

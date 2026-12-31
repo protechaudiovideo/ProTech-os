@@ -17,13 +17,13 @@ Server-generated files, emails, third-party frames and manual download error res
 | Staff | 180 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
 | Editor | 1 | Staff shell with a tablet immersive mode. Drawing tools and canvas remain unobstructed. |
 | Portal | 2 | Private portal navigation. Keep transaction controls and customer data solid. |
-| Standalone | 20 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
+| Standalone | 21 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
 | Mount | 18 | Nested route family. See the child router for individual destinations. |
 | Redirect | 40 | No independent visual surface. Check its destination. |
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 474 of 483 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 476 of 485 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`
@@ -40,6 +40,7 @@ Following local static and literal dynamic imports and re-exports from `main.tsx
 | --- | --- | --- |
 | `/c/:token` | `CustomerLinkPage` | Standalone |
 | `/i/:token` | `IntakeClientPage` | Standalone |
+| `/service-access/sample` | `MembershipSample` | Standalone |
 | `/service-access/:token` | `ServicePortal` | Standalone |
 | `/job-access` | `PrivateJobAccess` | Standalone |
 | `/pay/:token` | `PayPage` | Standalone |

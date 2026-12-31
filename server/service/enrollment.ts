@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import Stripe from 'stripe';
 import type { Invoice } from '@shared/schema';
+import { supportCard } from '@shared/support-contact';
 import { priorityDocument, priorityConsent, type MembershipPlan } from '@shared/service-membership';
 import { localDate } from '../lifecycle/store';
 import { cancelInstructions } from '@shared/proposals/service-plans';
@@ -15,6 +16,7 @@ import { payGateway, stripeState, type StripeState } from '../money/stripe';
 import { STRIPE_API_VERSION, STRIPE_TIMEOUT_MS } from '../proposals/services/payments/gateway';
 import { enrollmentEnabled } from './service-choices';
 import { serviceWebhookReady } from './billing-provider';
+import { previewMembershipSample } from './membership-sample';
 import { cancellationReview } from './billing-rules';
 import { alertTeam, safetyPattern } from './operations';
 import { createTicket } from './tickets';
@@ -219,11 +221,27 @@ export function enrollmentRoutes(db:Db) {
     await rateLimit(db,'service-access:'+clientIp(req),80,15*60_000);
     next();
   });
+  // @mcp skip Static public business contact. Never put service link data into the card.
+  router.get('/support.vcf',(_req,res)=>{
+    res.set({'Content-Type':'text/vcard; charset=utf-8','Content-Disposition':'attachment; filename="ProTech-24-7-Support.vcf"'});
+    res.send(supportCard);
+  });
+  // @mcp skip Private sample redemption requires an expiring bearer token. Issuance is owner-only.
+  router.post('/sample/preview',previewMembershipSample);
   // @mcp skip Private versioned service link for a single client contact.
   router.get('/:token',async(req,res)=>{
     const c=await access(db,req);
-    const receipts=(await db.execute(sql`select period_start,period_end,status,paid_cents,refund_cents,paid_at from core.service_ledger
-      where contract_id=${c.id} and site_id=${c.site_id} order by period_start desc`)).rows;
+    // Setup confirms a payment method only. The first-paid date survives a later
+    // refund or ACH return, so check the reconciled invoice in the same read.
+    const rows=(await db.execute(sql`select l.period_start,l.period_end,l.status,l.paid_cents,l.refund_cents,l.paid_at,
+      (w.first_paid=l.period_start and w.authorized_version=${c.version} and w.livemode=l.livemode
+       and l.subscription_ref=${c.stripe_subscription} and l.status='paid' and l.paid_at is not null
+       and l.paid_cents>0 and l.paid_cents=l.due_cents and l.refund_cents=0) as first_payment
+      from core.service_ledger l left join core.service_billing_work w on w.contract_id=l.contract_id
+      where l.contract_id=${c.id} and l.site_id=${c.site_id} order by l.period_start desc`)).rows;
+    const firstPaymentConfirmed=!!c.terms.membership && c.family==='support' && c.tier==='priority' &&
+      c.billing_owner==='stripe' && c.acceptance==='accepted' && c.coverage==='active' && rows.some(r=>r.first_payment===true);
+    const receipts=rows.map(({first_payment,...receipt})=>receipt);
     const tickets=(await db.execute(sql`select t.number,t.status,t.scheduled_for,
       coalesce((select jsonb_agg(jsonb_build_object('body',i.body,'at',i.created_at) order by i.created_at)
       from core.service_interactions i where i.ticket_id=t.id and i.visible),'[]') as updates
@@ -239,7 +257,7 @@ export function enrollmentRoutes(db:Db) {
       select details->>'signer' as name,created_at as at,details->>'consent' as consent from core.service_actions
       where contract_id=${c.id} and action='accept' and details->>'version'=${String(c.version)} order by id desc limit 1`)).rows:[];
     const membership=plan?{...plan,signed}:undefined;
-    res.json({membership,name:name||nameOf(c),benefits,terms,coverageDetails,cancellation,noticeDays,renewal,number:c.number,version:c.version,address:c.address,
+    res.json({membership,firstPaymentConfirmed,name:name||nameOf(c),benefits,terms,coverageDetails,cancellation,noticeDays,renewal,number:c.number,version:c.version,address:c.address,
       amount:c.amount_cents,cadence:c.cadence,starts:c.starts,ends:c.ends,paidThrough:c.paid_through,coverage:c.coverage,
       nextBill:c.next_bill,method:c.method_summary,acceptance:c.acceptance,cancelOn:c.cancel_on,authorization:c.authorization,
       offer:canSetUp(c)?offer(c):null,receipts,tickets,proof});
