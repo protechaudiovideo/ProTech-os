@@ -28,7 +28,7 @@ async function fixture() {
   }).returning();
   const planId = plan!.id;
   await db.insert(layoutPlanFiles).values({ planId, id: fileId, name: 'Base.pdf', storageKey: 'never-return-this', size: 123, status: 'ready' });
-  return { planId, doc, jobId: job!.id, pm, rw: await token(pm.id, 'layout:write'),
+  return { planId, doc, jobId: job!.id, admin, token, pm, rw: await token(pm.id, 'layout:write'),
     ro: await token(pm.id, 'layout:read'), view: await token(tech.id, 'layout:write') };
 }
 
@@ -37,10 +37,10 @@ const rpc = async (token: string, method: string, params = {}) => (await request
   .send({ jsonrpc: '2.0', id: 1, method, params }).expect(200)).body.result;
 const call = (token: string, name: string, args: object) => request(app).post('/api/agent/tools/' + name)
   .set('Authorization', 'Bearer ' + token).send(args);
+const names = async (t: string) => (await rpc(t, 'tools/list')).tools.map((tool: {name: string}) => tool.name);
 
 it('discovers a plan, pages through devices, edits one field through MCP, verifies audit and rejects stale retries', async () => {
   const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
-  const names = async (t: string) => (await rpc(t, 'tools/list')).tools.map((tool: {name: string}) => tool.name);
   expect(await names(rw)).toEqual(expect.arrayContaining(['layout_find_jobs', 'layout_list_plans', 'layout_get_plan', 'layout_edit_item']));
   expect(await names(ro)).not.toContain('layout_edit_item');
   expect(await names(view)).not.toContain('layout_edit_item');
@@ -72,6 +72,50 @@ it('discovers a plan, pages through devices, edits one field through MCP, verifi
   await db.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, planId));
   await call(ro, 'layout_get_plan', { planId }).expect(404);
   await call(rw, 'layout_edit_item', { ...args, expectedVersion: 2 }).expect(404);
+});
+
+it('moves an intact plan between jobs only for an admin with write scope and the current job and version', async () => {
+  const { planId, jobId, doc, admin, token, rw, ro, view } = await fixture();
+  const write = await token(admin.id, 'layout:write');
+  const read = await token(admin.id, 'layout:read');
+  const [customer] = await db.insert(customers).values({ displayName: 'Other customer' }).returning();
+  const [destination] = await db.insert(projects).values({ name: 'Other theater', customerId: customer!.id }).returning();
+  const coreProjectId = destination!.id;
+  const args = { planId, expectedVersion: 2, expectedCoreProjectId: jobId, coreProjectId };
+  const move = (values: object) => call(write, 'layout_move_plan', values);
+  const files = () => db.select().from(layoutPlanFiles).where(eq(layoutPlanFiles.planId, planId));
+  const before = await files();
+  await call(rw, 'layout_edit_item', {
+    planId, expectedVersion: 1, itemId: 'a', edit: { field: 'deviceLabel', value: 'Gym TV' },
+  }).expect(200);
+  doc.devices[0]!.label = 'Gym TV';
+  expect(await names(write)).toContain('layout_move_plan');
+  for (const denied of [read, rw, view]) {
+    expect(await names(denied)).not.toContain('layout_move_plan');
+    await call(denied, 'layout_move_plan', args).expect(403);
+  }
+  await move({ ...args, doc: {} }).expect(400);
+  await move({ ...args, coreProjectId: jobId }).expect(400);
+  await move({ ...args, coreProjectId: randomUUID() }).expect(404);
+  await move({ ...args, expectedCoreProjectId: randomUUID() }).expect(409);
+  await move({ ...args, expectedVersion: 1 }).expect(409);
+
+  const result = await rpc(write, 'tools/call', { name: 'layout_move_plan', arguments: args });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({ id: planId, coreProjectId, version: 3, floors: 1, devices: 2 });
+  await move(args).expect(409);
+  const list = async (id: string) => (await call(ro, 'layout_list_plans', { coreProjectId: id }).expect(200)).body.result;
+  expect(await list(jobId)).toMatchObject({ total: 0, items: [] });
+  expect(await list(coreProjectId)).toMatchObject({ total: 1, items: [{ id: planId, job: { id: coreProjectId } }] });
+  const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
+  expect(row!.doc).toEqual(doc);
+  expect(await files()).toEqual(before);
+  const log = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.plan_moved'));
+  expect(log).toMatchObject([{
+    actorKind: 'bot', actorUserId: admin.id, entityId: planId,
+    before: { jobId, version: 2 }, after: { jobId: coreProjectId, version: 3 },
+  }]);
+  await db.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, planId));
+  await move({ planId, expectedVersion: 3, expectedCoreProjectId: coreProjectId, coreProjectId: jobId }).expect(404);
 });
 
 it('creates exactly once across concurrent requests and version-checks agent and browser renames', async () => {

@@ -8,7 +8,7 @@ import { audit } from '../core/audit';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { searchJobs } from '../rackbuilder/lib/job-link';
-import { home, inspectPlan, livePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
+import { home, inspectPlan, livePlan, movePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
 
 const q = z.string().trim().min(1).max(100).optional();
 const planId = z.string().uuid();
@@ -111,6 +111,27 @@ registerTool({
         after: { ...target, version: saved.version, value: edit.value },
       });
       return { planId, ...target, ...saved, value: edit.value, changed: true };
+    });
+  },
+});
+
+registerTool({
+  name: 'layout_move_plan', module: 'layout', access: 'write', strictInput: true,
+  permitted: p => p.isAdmin,
+  description: 'Admin only. Move one plan to a different job on explicit request. Verify the PDF and both jobs first. Use job.id and version from layout_get_plan as expectedCoreProjectId and expectedVersion, and the destination job ID as coreProjectId. Keeps the plan ID, drawing, title block and files. Read back both jobs after moving or on conflict.',
+  input: {
+    planId, expectedVersion: z.number().int().min(1),
+    expectedCoreProjectId: z.string().uuid().toLowerCase(), coreProjectId: z.string().uuid().toLowerCase(),
+  },
+  async handler(args, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const plan = await movePlan(tx, principal, args);
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.plan_moved', entity: 'layout_plan', entityId: plan.id,
+        before: { jobId: args.expectedCoreProjectId, version: args.expectedVersion },
+        after: { jobId: plan.coreProjectId, version: plan.version },
+      });
+      return plan;
     });
   },
 });

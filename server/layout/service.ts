@@ -3,6 +3,7 @@
 // functions check that what they touch belongs to the plan.
 import type { Response } from 'express';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { projects } from '@shared/schema/core';
 import { layoutPlanFiles, layoutPlans, type LayoutPlan, type LayoutPlanFile } from '@shared/schema/layout';
 import { parsePlanDoc } from '@shared/layout/doc';
 import {
@@ -13,7 +14,7 @@ import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { getStorage, storedSize, type FileStorage } from '../platform/files';
 import { randomToken, sha256 } from '../lib/crypto';
-import { badRequest, conflict, HttpError, notFound } from '../lib/http';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/http';
 import { getJob, jobsByIds, normalize } from '../rackbuilder/lib/job-link';
 
 const DAY = 86_400_000;
@@ -187,6 +188,27 @@ export async function renamePlan(db: Db, p: Principal, id: string, name: string,
     throw new StaleSaveError({ version: now.version, updatedAt: iso(now.updatedAt), updatedByName: now.updatedByName });
   }
   return summary(row);
+}
+
+/** Correct a filing error without copying files or rewriting the drawing or its title block. */
+export async function movePlan(db: Db, p: Principal, input: {
+  planId: string; expectedVersion: number; expectedCoreProjectId: string; coreProjectId: string;
+}) {
+  if (!p.isAdmin) throw forbidden();
+  const { planId, expectedVersion, expectedCoreProjectId, coreProjectId } = input;
+  if (expectedCoreProjectId === coreProjectId) throw badRequest('Choose a different job.');
+  const [job] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, coreProjectId)).for('key share');
+  if (!job) throw notFound('Destination job not found.');
+  const [moved] = await db.update(layoutPlans).set({
+    coreProjectId, version: sql`${layoutPlans.version} + 1`,
+    updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
+  }).where(and(eq(layoutPlans.id, planId), isNull(layoutPlans.deletedAt),
+    eq(layoutPlans.coreProjectId, expectedCoreProjectId), eq(layoutPlans.version, expectedVersion))).returning();
+  if (!moved) {
+    await livePlan(db, planId);
+    throw conflict('The plan or its job changed. Check the current plan before moving it.');
+  }
+  return summary(moved);
 }
 
 /** Deleting hides the plan (kept for a later restore by an admin); its PDFs stay in storage. */
