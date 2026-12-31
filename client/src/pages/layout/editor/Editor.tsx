@@ -7,7 +7,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
   ChevronDown, ChevronLeft, Download, Eye, Hand, Layers as LayersIcon, Minus, MousePointer2, MoreHorizontal, PanelLeft, PanelRight, PenLine, Plus, Redo2,
-  RotateCw, Ruler, Scan, Spline, SquareDashed, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
+  RotateCw, Ruler, Scan, Spline, SquareDashed, Tag, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,7 +15,7 @@ import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useSidebar } from '@/components/ui/sidebar';
 import { NoGlass } from '@/components/ui/glass';
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { BottomSheet, useIsPhone } from '@/components/ds';
 import { cn } from '@/lib/utils';
@@ -130,6 +130,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             </span>
           </Button>
           <SaveBadge state={saveState} readOnly={readOnly} compact />
+          {floor && <LabelToggle />}
           <Button type="button" variant="ghost" size="icon" tone="brand" aria-label="Export PDF"
             disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export">
             <Download />
@@ -199,6 +200,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 <div className="mx-1 h-5 w-px bg-line" />
               </>}
               <Button type="button" surface="tool-icon" title="Fit the plan" aria-label="Fit the plan" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
+              {floor && <LabelToggle />}
               {layersMenu(<Button type="button" surface="tool-icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
               <Button type="button" surface="tool-icon" title="Details and devices" aria-label="Details and devices" aria-pressed={right} onClick={() => setSheet(right ? null : 'details')} data-testid="button-toggle-details"><PanelRight /></Button>
               <Button type="button" surface="tool-icon" title="Full screen" aria-label="Full screen" onClick={() => { close(); setFullScreen(true); }} data-testid="button-fullscreen"><Maximize2 /></Button>
@@ -210,7 +212,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <main className="relative min-h-0 flex-1" data-glass-off="">
           {floor ? <PlanCanvas key={floor.id} floor={floor} reserveDrawerEdge /> : <EmptyPlan readOnly={readOnly} />}
           {fullScreen ? (
-            <div className="absolute right-3 top-3 z-20 flex rounded-surface border border-line bg-surface shadow-sheet">
+            <div className="absolute right-3 top-3 z-20 flex items-center rounded-surface border border-line bg-surface shadow-sheet">
+              {floor && <LabelToggle />}
               <Button type="button" surface="tool-icon" aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools"><Minimize2 /></Button>
             </div>
           ) : (
@@ -266,9 +269,9 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   // ------------------------------------------------------------ desktop
   return (
     <div className="flex h-full flex-col" data-testid="layout-editor" data-layout={leftDocked ? 'desktop' : 'tablet'}>
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-surface px-2" data-glass-off="">
+      <header className="flex h-12 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2 lg:gap-1" data-glass-off="">
         <Link href={backHref} className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-small text-ink-muted hover:bg-surface-sunk hover:text-ink" data-testid="link-editor-back">
-          <ChevronLeft className="size-4" /> Plans
+          <ChevronLeft className="size-4" /><span className="max-lg:sr-only">Plans</span>
         </Link>
         {!leftDocked && (
           <Button type="button" surface="tool" title="Floors and rooms" aria-label="Floors and rooms" aria-pressed={leftOpen} onClick={() => setLeftOpen((o) => !o)} data-testid="button-toggle-floors"><PanelLeft /></Button>
@@ -277,7 +280,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           <div className="truncate text-[14px] font-semibold leading-5 text-ink" title={planName} data-testid="text-plan-name">{planName}</div>
           {jobName && <div className="truncate text-label text-ink-muted">{jobName}</div>}
         </div>
-        <SaveBadge state={saveState} readOnly={readOnly} />
+        <SaveBadge state={saveState} readOnly={readOnly} compact={!mid && !readOnly} />
         <div className="mx-1 h-5 w-px shrink-0 bg-line" />
         <nav className="flex shrink-0 items-center gap-0.5" aria-label="Tools">
           {toolBtn({ kind: 'select' }, 'Select', MousePointer2, 'V', readOnly ? 'Look at a device (V)' : 'Select (V) · Drag the background to pan · Shift-drag to select multiple devices')}
@@ -297,6 +300,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <Button type="button" surface="tool" title="Zoom out" aria-label="Zoom out" onClick={() => zoomPlan(1 / 1.25)}><Minus /></Button>
         <Button type="button" surface="tool" title="Fit the plan (F)" aria-label="Fit the plan (F)" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
         <Button type="button" surface="tool" title="Zoom in" aria-label="Zoom in" onClick={() => zoomPlan(1.25)}><Plus /></Button>
+        {floor && <LabelToggle />}
         {layersMenu(
           <Button surface="tool" type="button" aria-label="Layers" className="gap-1" data-testid="button-layers">
             <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
@@ -305,7 +309,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         {!rightDocked && (
           <Button type="button" surface="tool" title="Details and devices" aria-label="Details and devices" aria-pressed={rightOpen} onClick={() => setRightOpen((o) => !o)} data-testid="button-toggle-details"><PanelRight /></Button>
         )}
-        <Button size="sm" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download /> Export PDF</Button>
+        <Button size={mid ? 'sm' : 'icon'} aria-label="Export PDF" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download />{mid && 'Export PDF'}</Button>
       </header>
       {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
       {readOnly && (
@@ -356,25 +360,31 @@ function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExp
   );
 }
 
+const LABEL_MODES = {
+  off: { caption: 'Labels', description: 'Labels off. Show full names', next: 'full' },
+  full: { caption: 'Names', description: 'Full names. Show wire codes', next: 'wire' },
+  wire: { caption: 'Wires', description: 'Wires shown. Hide labels', next: 'off' },
+} as const;
+
+function LabelToggle() {
+  const mode = useEditor(s => s.layers.labels);
+  const { caption, description, next } = LABEL_MODES[mode];
+  return (
+    <Button type="button" surface="tool" className="shrink-0 gap-1"
+      data-testid="button-labels" aria-pressed={mode !== 'off'} aria-label={description} title={description}
+      onClick={() => ed.setLayers({ labels: next })}>
+      <Tag /><span className="w-11 text-center">{caption}</span>
+    </Button>
+  );
+}
+
 function LayerItems() {
   const layers = useEditor((s) => s.layers);
-  return (
-    <>
-      {LAYERS.map(([k, label]) => (
-        <DropdownMenuCheckboxItem key={k} checked={layers[k]} onSelect={(e) => e.preventDefault()} onCheckedChange={(v) => ed.setLayers({ [k]: v === true })} data-testid={`layer-${k}`}>
-          {label}
-        </DropdownMenuCheckboxItem>
-      ))}
-      <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-small text-ink-muted">Device labels</DropdownMenuLabel>
-      <DropdownMenuRadioGroup aria-label="Device labels" value={layers.labels}
-        onValueChange={value => ed.setLayers({ labels: value as Layers['labels'] })}>
-        <DropdownMenuRadioItem value="off" data-testid="layer-off" onSelect={e => e.preventDefault()}>Off</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="full" data-testid="layer-labels" onSelect={e => e.preventDefault()}>Full names</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="wire" data-testid="layer-wire" onSelect={e => e.preventDefault()}>Wire codes</DropdownMenuRadioItem>
-      </DropdownMenuRadioGroup>
-    </>
-  );
+  return LAYERS.map(([k, label]) => (
+    <DropdownMenuCheckboxItem key={k} checked={layers[k]} onSelect={(e) => e.preventDefault()} onCheckedChange={(v) => ed.setLayers({ [k]: v === true })} data-testid={`layer-${k}`}>
+      {label}
+    </DropdownMenuCheckboxItem>
+  ));
 }
 
 function SaveBadge({ state, readOnly, compact }: { state: SaveState; readOnly: boolean; compact?: boolean }) {

@@ -323,6 +323,7 @@ test('iPad keeps the canvas full width, with optional panels and swipe back', as
     await expect(page.locator('[data-shell-header], [data-shell-bar]')).toHaveCount(0);
     await expect(byId('sidebar')).toHaveCount(0);
     await expect(byId('tablet-toolbar')).toBeInViewport({ ratio: 1 });
+    await expect(byId('button-labels')).toBeInViewport({ ratio: 1 });
     await expect(byId('button-tablet-more')).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => (await canvas.boundingBox())?.width).toBe(size.width);
   }
@@ -349,6 +350,12 @@ test('iPad keeps the canvas full width, with optional panels and swipe back', as
   await byId('button-fullscreen').tap();
   await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
   await expect(byId('tablet-toolbar')).toBeHidden();
+  await byId('button-labels').tap();
+  await expect(byId('button-labels')).toHaveText('Names');
+  await byId('button-labels').tap();
+  await expect(byId('button-labels')).toHaveText('Wires');
+  await byId('button-labels').tap();
+  await expect(byId('button-labels')).toHaveText('Labels');
   if (browserName === 'chromium') {
     const session = await page.context().newCDPSession(page);
     const planId = page.url().split('/').pop()!;
@@ -396,7 +403,7 @@ test('technicians open plans read-only; virtual assistants have no Layout', asyn
   const up = await (await pm.request.post(`${API}/plans/${plan.id}/files`, { data: { name: 'Plan.pdf', size: bytes.length, contentType: 'application/pdf', pageCount: 2 } })).json();
   const file = await (await pm.request.put(up.url, { data: bytes, headers: { 'Content-Type': 'application/octet-stream' } })).json();
   const doc = { ...plan.doc, floors: [{ id: 'f1', name: 'First floor', fileId: file.id, pageIndex: 0, widthPt: 2592, heightPt: 1728, rotation: 0, legend: { x: 1990, y: 38, scale: 1, visible: true } }],
-    devices: [{ id: 'd1', floorId: 'f1', type: 'ap', x: 1296, y: 864, rot: 0, size: 1.5, label: 'AP-1', note: 'Above the hall closet' }] };
+    devices: [{ id: 'd1', floorId: 'f1', type: 'ap', x: 1296, y: 864, rot: 0, size: 1.5, label: 'AP - Gym', wireLabel: 'GYM-AP1', note: 'Above the hall closet' }] };
   expect((await pm.request.put(`${API}/plans/${plan.id}`, { data: { expectedVersion: plan.version, doc } })).status()).toBe(200);
   await pmCtx.close();
 
@@ -404,6 +411,13 @@ test('technicians open plans read-only; virtual assistants have no Layout', asyn
   await page.goto(`/layout/plans/${plan.id}`);
   await expect(page.getByTestId('plan-device')).toHaveCount(1);
   await expect(page.getByTestId('palette-tv')).toHaveCount(0);
+  const labels = page.getByTestId('button-labels');
+  await labels.click();
+  await expect(page.locator('[data-plan-label]')).toHaveText('AP - Gym');
+  await labels.click();
+  await expect(page.locator('[data-plan-label]')).toHaveText('GYM-AP1');
+  await labels.click();
+  await expect(page.locator('[data-plan-label]')).toHaveCount(0);
   if (phone()) {
     await expect(page.getByTestId('button-phone-add')).toHaveCount(0);
     await checkToolCaptions(page, 3);
