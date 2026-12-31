@@ -423,6 +423,7 @@ export async function countRows(db: DB, table: string, tenantId: string): Promis
 // Products (catalog store; separate from the workspace snapshot)
 // ---------------------------------------------------------------------------
 export interface ProductRow {
+  manufacturer_specs?: Product['manufacturerSpecs'];
   is_active: boolean;
   id: string;
   name: string;
@@ -445,6 +446,7 @@ export interface ProductRow {
   updated_at: string;
 }
 export const mapProduct = (r: ProductRow): Product => ({
+  ...(r.manufacturer_specs && { manufacturerSpecs: r.manufacturer_specs }),
   id: r.id,
   name: r.name,
   sku: r.sku,

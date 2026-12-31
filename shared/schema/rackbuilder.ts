@@ -34,6 +34,7 @@ export const devices = rackbuilder.table('devices', {
   msrp: doublePrecision('msrp'),
   dealerCost: doublePrecision('dealer_cost'),
   productUrl: text('product_url'),
+  manufacturerSpecs: jsonb('manufacturer_specs').$type<import('../catalog-specs').ManufacturerSpecs>(),
   artworkUrl: text('artwork_url'),
   artworkProvenance: text('artwork_provenance'),
   notes: text('notes'),

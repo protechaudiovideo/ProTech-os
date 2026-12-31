@@ -161,3 +161,19 @@ it('shares power defaults across catalog and rack reads without saving an inferr
   expect((await list({ powerPendingOnly: true })).body.result[0]).toMatchObject({ watts: null, power: { needsReview: true } });
   await call(await mint('inventory:read'), 'rackbuilder_list_devices', { powerPendingOnly: true }).expect(403);
 });
+
+it('limits the manufacturer preview to admin CRM reads and filters lookup status before paging', async () => {
+  const {session,mint}=await setup();
+  const reader=await mint('crm:read');
+  const input={brand:'Acme',model:'NONE-1'};
+  const preview='crm_preview_product_specs';
+  await call(await mint('inventory:read'),preview,input).expect(403);
+  await call(reader,preview,{...input,url:'https://example.org'}).expect(400);
+  expect((await call(reader,preview,input).expect(200)).body.result.status).toBe('review');
+  expect((await call(reader,'crm_search_catalog',{specStatus:'pending'})).body.result.total).toBe(0);
+  await db.insert(products).values([{...input,name:'Standalone'}]);
+  expect((await call(reader,'crm_search_catalog',{specStatus:'pending'})).body.result.total).toBe(1);
+  await session.post('/api/proposals/catalog').send({products:[{manufacturer:'Acme',sku:'ZZZ-12',name:'Catalog test'}]}).expect(200);
+  const listed=(await call(await mint('proposals:read'),'proposals_catalog',{query:'ZZZ-12',specStatus:'pending'}).expect(200)).body.result;
+  expect(listed.products[0].manufacturerSpecs.status).toBe('pending');
+});

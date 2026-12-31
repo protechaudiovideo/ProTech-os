@@ -727,6 +727,14 @@ The optional `planning` fields from `proposals_handoff` respect separate Project
 Rack Builder and Purchasing permissions. Check work release and deposit clearance
 again at execution. Draft plans and shortages do not authorize an order.
 
+### Manufacturer specifications
+
+New active CRM, proposal and Rack Builder products automatically queue an exact-model lookup, including imports and estimator additions. The production engineering job runs every five minutes and takes up to two records from each catalog. The worker uses approved manufacturer hosts, public model codes and public product links. It does not use customer data, project media, paid AI calls or third-party search. No existing products are queued just by deploying this change.
+
+- Check `manufacturerSpecs` on `proposals_catalog_product`, `crm_catalog_product` or `rackbuilder_list_devices`. The lookup keeps the page and optional sheet link, time checked, technical fields, input-power condition and supported rack defaults. Saved and reviewed values take precedence.
+- Filter `proposals_catalog` or `crm_search_catalog` by `specStatus` before pagination. A pending product is queued or retrying. Review means the model, source or operating wattage needs checking. Available technical fields stay visible even when power is missing. Ready means technical fields and operating wattage were found. Correcting an identifier or product link starts a fresh check. Stale responses cannot follow a model change.
+- Administrators with CRM read access can run `crm_preview_product_specs` with a public brand and model to test automatic discovery without a write. An unfamiliar site, a family page without a matching variant, a blocked request or an unreadable dynamic page may require manual research. An extracted port count never establishes connector position or an actual connection.
+
 ### Rack power
 
 Use `rackbuilder_list_devices({powerPendingOnly:true})` to find active devices without operating input. Read `power.basis`, `power.note` and `power.url` before using a number. The same evidence is available in catalog, proposal and inventory readouts for recognized equipment. Unrelated items can return null. Check every new model against its [product documentation](../client/src/pages/rackbuilder/rack-art.md#power-at-product-intake).

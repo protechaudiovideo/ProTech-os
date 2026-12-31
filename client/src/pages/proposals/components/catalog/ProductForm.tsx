@@ -6,7 +6,10 @@ import { equipmentRates, isPricePerQuote, isClientSupplied, PER_QUOTE, CLIENT_SU
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
 import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
-import type { Product, ProductInput } from '@shared/proposals/schemas';
+import { isSafeHttpsUrl, type Product, type ProductInput } from '@shared/proposals/schemas';
+import type { ManufacturerSpecs } from '@shared/catalog-specs';
+import { formatInstant } from '@shared/proposals/dates';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { errorMessage, ApiError } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
 import { Button as KitButton } from '@/components/ui/button';
@@ -15,6 +18,46 @@ import { CatalogManuals } from './CatalogManuals';
 import { EquipmentIntelligence } from '../../pages/engineering/EquipmentIntelligence';
 import { productLabor } from './productLabor';
 import { ImageUpload } from './ImageUpload';
+
+function ManufacturerDetails({ specs }: { specs: ManufacturerSpecs }) {
+  const { status, power, reason, fields, url, dataSheetUrl, checkedAt } = specs;
+  const entries = Object.entries(fields);
+  const labels = { maximum: 'max', rated: 'rated', typical: 'typical', base: 'base', supply: 'supply', standby: 'standby',
+    poe: 'PoE', stored: '', reference: '', passive: 'passive', unknown: '' };
+  const summary = status === 'pending' ? 'Pending' : status === 'review' ? 'Review'
+    : power?.watts != null ? `${power.watts} W ${labels[power.basis]}`.trim()
+      : entries.length === 1 ? '1 spec' : `${entries.length} specs`;
+  const checked = formatInstant(checkedAt, { dateStyle: 'medium' });
+  return (
+    <details className="min-w-0 [overflow-wrap:anywhere]">
+      <DisclosureSummary data-testid="manufacturer-specs" contentClassName="flex flex-wrap items-baseline justify-between gap-x-2">
+        Manufacturer specs
+        <span className="text-xs font-normal text-muted-foreground">{summary}</span>
+      </DisclosureSummary>
+      <div className="space-y-2 pb-3 text-sm">
+        {status === 'pending' && <p className="muted">Checking the manufacturer’s site. Reopen this product later for results.</p>}
+        {reason && <p className="muted">{reason}</p>}
+        {entries.length > 0 && (
+          <dl className="divide-y">
+            {entries.map(([key, value]) => (
+              <div key={key} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-3 py-1.5">
+                <dt className="text-muted-foreground">{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+          {url && isSafeHttpsUrl(url) && <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand">Product page ↗</a>}
+          {dataSheetUrl && dataSheetUrl !== url && isSafeHttpsUrl(dataSheetUrl) && (
+            <a href={dataSheetUrl} target="_blank" rel="noopener noreferrer" className="text-brand">Data sheet ↗</a>
+          )}
+          {checked && <span className="text-muted-foreground">Checked {checked}</span>}
+        </div>
+      </div>
+    </details>
+  );
+}
 
 interface FormState {
   name: string;
@@ -309,8 +352,16 @@ export function ProductForm({
         <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
         <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
         <Field label="Product page (HTTPS)">{(p) => <Input {...p} type="url" value={form.sourceUrl} onChange={text('sourceUrl')} />}</Field>
-        {product && <CatalogManuals product={product} />}
-        {product && <EquipmentIntelligence key={product.id} productId={product.id} />}
+        {product && (
+          <div key={product.id} className="min-w-0 divide-y">
+            {product.manufacturerSpecs && product.sku === form.sku && product.model === form.model &&
+              product.manufacturer === form.manufacturer && product.sourceUrl === form.sourceUrl && (
+                <ManufacturerDetails specs={product.manufacturerSpecs} />
+              )}
+            <CatalogManuals product={product} />
+            <EquipmentIntelligence productId={product.id} />
+          </div>
+        )}
         {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}
         <KitButton type="submit" hidden className="hidden" />
       </form>

@@ -39,6 +39,10 @@ Follow [Estimating and engineering · Product links and manuals](https://app.not
 - The [Just Add Power MC-TX1-RACK spec sheet](https://www.justaddpower.com/wp-content/uploads/2025/08/MC-TX1_Rack_Spec.pdf#page=2) shows three PoE feeds. Track A, B and C separately. Count only the control LAN port on the [OREI UHD48 matrix](https://www.orei.com/products/ultrahd-4k-60hz-over-single-cat6-7-cable-with-hdr-switcher). Its four CAT outputs connect directly to receivers.
 - A generic stock label can describe more than one chassis. Check the model number before matching a Roku Ultra, Xfinity X1 box, recorder, patch panel or shelf. A rack illustration alone does not place a desktop device in every project.
 
+### Automatic product lookup
+
+Check [manufacturer specifications](../../../../docs/mcp.md#manufacturer-specifications) after adding a catalog product. In Proposals, reopen the product and expand **Manufacturer specs** to see the source and technical fields. If the status asks for review, check the exact brand, model and manufacturer URL. A family page may be useful for reference but cannot establish a variant without an exact match.
+
 ### Power at product intake
 
 For every powered model, check the exact manufacturer's page and linked electrical specifications. Record input watts, the operating condition, and a direct source under `shared/power-data`. Keep zero for passive hardware. When the manufacturer omits consumption, record what is missing and the page checked. A generic description stays pending until the model is identified. Product identification and power research use product documentation.

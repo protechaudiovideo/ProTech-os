@@ -167,6 +167,7 @@ export const productInputSchema = z.object({
 });
 export type ProductInput = z.infer<typeof productInputSchema>;
 export interface Product {
+  manufacturerSpecs?: import('../catalog-specs').ManufacturerSpecs | null;
   id: string;
   name: string;
   sku: string;

@@ -32,7 +32,12 @@ it('isolates the tenant, skips retries, previews without changes and excludes pr
   const db = {
     transaction: (fn: () => Promise<unknown>) => fn(),
     prepare: (sql: string) => ({
-      get(tenant: string) {
+      get(tenant: string | Record<string,unknown>) {
+        if (typeof tenant !== 'string') {
+          assert.match(sql, /RETURNING manufacturer_specs/);
+          this.run(tenant);
+          return { manufacturer_specs: {status:'pending'} };
+        }
         assert.equal(tenant, 'protech');
         if (sql.includes('FROM tenants')) return { ok: 1 };
         if (sql.includes('COUNT')) return { n: saved ? 1 : 0 };

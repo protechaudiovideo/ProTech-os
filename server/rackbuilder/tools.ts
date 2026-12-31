@@ -175,7 +175,7 @@ registerTool({
   name: 'rackbuilder_list_devices',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Active device specifications and your favorites. Filter by exact deviceId, category, favorite or brand/model search. artworkPendingOnly lists unresolved illustrations. powerPendingOnly lists missing operating input. power reports the condition, source and any standby, supply or PoE figure separately from AC watts. Match the exact manufacturer product page and both views before adding artwork. No prices.',
+  description: 'Active device specifications and your favorites. manufacturerSpecs includes public model details, source and lookup status. Filter by exact deviceId, category, favorite or brand/model search. artworkPendingOnly lists unresolved illustrations. powerPendingOnly lists missing operating input. power reports the condition, source and any standby, supply or PoE figure separately from AC watts. Match the exact manufacturer product page and both views before adding artwork. No prices.',
   input: { q: z.string().max(100).optional(), deviceId: z.string().guid().optional(),
     category: z.string().trim().min(1).max(60).optional(), favorite: z.boolean().optional(), artworkPendingOnly: z.boolean().optional(), powerPendingOnly: z.boolean().optional() },
   async handler({ q, deviceId, category, favorite, artworkPendingOnly, powerPendingOnly }, { principal }) {
@@ -186,7 +186,7 @@ registerTool({
     const term = q?.trim().toLowerCase();
     return rows.filter(d => favorite === undefined || selected.has(d.id) === favorite).filter((d) => !term || `${d.manufacturer} ${d.model} ${d.aliases.join(' ')}`.toLowerCase().includes(term))
       .map((d) => ({ id: d.id, favorite: selected.has(d.id), networkPorts: d.networkPorts, rackMountable: d.rackMountable, powerCapacityW: d.powerCapacityW, brand: d.manufacturer, model: d.model, category: d.category, ru: d.ru, width: d.width ?? 'full',
-        depthIn: d.depthIn, ...powerFields(d), weightLb: d.weightLb, poeBudgetW: d.poeBudgetW, poeDrawW: d.poeDrawW, outlets: d.outletCount,
+        depthIn: d.depthIn, ...powerFields(d), manufacturerSpecs: d.manufacturerSpecs, weightLb: d.weightLb, poeBudgetW: d.poeBudgetW, poeDrawW: d.poeDrawW, outlets: d.outletCount,
         rackArtwork: rackArtwork({ ...d, isRackItem: true }) }))
       .filter(d => !powerPendingOnly || d.power.needsReview)
       .filter(d => !artworkPendingOnly || d.rackArtwork.status === 'pending');
