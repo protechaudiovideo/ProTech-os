@@ -3,6 +3,7 @@
 //  - jobsByIds()/searchJobs(): job, customer and address for headers, the home list and the job picker;
 //  - jobEquipment(): the job's equipment lines from the Projects module, matched to Rack Builder devices.
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { originSpeakerSpecs } from '@shared/schema/origin';
 import { customers, projects as coreProjects } from '@shared/schema';
 import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
 import { projectSiteAddress } from '../../crm/project-search';
@@ -154,6 +155,12 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
   if (!rows.length) return result;
   const catalog = await db.select({ id: devices.id, manufacturer: devices.manufacturer, model: devices.model, aliases: devices.aliases,
     category: devices.category, ru: devices.ru, archived: devices.archived, rackMountable: devices.rackMountable, poeDrawW: devices.poeDrawW }).from(devices);
+  // Read only the technical columns from the Origin speaker library. The rack
+  // can suggest a load type, but does not program a tap or an amplifier.
+  const speakerRows = rows.some(r => /^(?:origin(?: acoustics)?|ambisonic(?: systems)?)$/i.test(r.brand?.trim() ?? ''))
+    ? await db.select({ name:originSpeakerSpecs.name, brand:originSpeakerSpecs.manufacturer,
+      impedance:originSpeakerSpecs.impedanceRaw, low:originSpeakerSpecs.hasLowZ, distributed:originSpeakerSpecs.hasHiZ,
+      taps:originSpeakerSpecs.hiZTaps, sub:originSpeakerSpecs.isSubwoofer }).from(originSpeakerSpecs) : [];
   const products = await catalogProducts();
   for (const r of rows) {
     if (!r.qty || r.qty < 1 || /^(labor|service|programming)$/i.test(r.kind ?? '')) continue;
@@ -171,7 +178,8 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
     const d = library ?? product;
     if (!d || d.rackMountable === false) result.unmatched++;
     const rack = d && d.rackMountable !== false;
-    if (!rack && /\b(?:cable|wire|bracket|mount|license|labor|connector|balun|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
+    const extender = /\b(?:baluns?|extenders?|hdbaset|eARC|HDMI|IR emitter|HDBase-T)\b/i.test(text) && !/\b(?:wire|cable|prewire|cord)\b/i.test(name);
+    if (!rack && !extender && /\b(?:cable|wire|bracket|mount|license|labor|connector|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
     // Portable power and extender pairs can live at either end of a run.
     // Keep them on the wiring review without assuming a rack position.
     const remote = /^(?:WB-250-IPW-2|B-540-EXT-70-SLIM)$/i.test(r.model?.trim() ?? '');
@@ -179,10 +187,17 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
       result.review.push('Confirm rack model and height for ' + name);
     if (rack && /^(?:Mini PC|X1 TV Box|ClickShare C-10)$/i.test(d.model))
       result.review.push('Confirm shelf location and chassis size for ' + name + (r.location ? ' – ' + r.location : ''));
+    const speakerMatches = !rack && r.model && r.brand ? speakerRows.filter(s =>
+      normalize(s.name) === normalize(r.model) && normalize(s.brand).replace(/^origin$/, 'originacoustics') === normalize(r.brand).replace(/^origin$/, 'originacoustics')) : [];
+    const speaker = speakerMatches.length === 1 ? speakerMatches[0] : undefined;
     const qty = Math.min(r.qty, rack ? 300 : 500, 2000 - result.endpoints.length);
     if (qty < r.qty) result.review.push('Review the quantity of ' + name + ' (' + r.qty + ').');
     for (let i=0; i<qty; i++) result.endpoints.push({
-      sourceKey: unitKey(r.id, i), name, location: r.location, system: r.system,
+      ...(speaker && { speaker: { impedance:speaker.impedance, low:speaker.low, distributed:speaker.distributed,
+        sub:speaker.sub || /sub(?:woofer)?/i.test(speaker.name), taps:(Array.isArray(speaker.taps) ? speaker.taps : [])
+          .filter(t => t && Number.isFinite(t.wattage) && typeof t.voltage === 'string')
+          .map(t=>t.voltage + ' ' + t.wattage + ' W') } }),
+      sourceKey: unitKey(r.id, i), sku:r.model || '', name, location: r.location, system: r.system,
       model: d?.model || r.model || name, category: r.category || d?.category || null,
       manufacturer: r.brand || d?.manufacturer || null, poeDrawW: product?.poeDrawW ?? catalog.find(c => c.id === d?.id)?.poeDrawW ?? null,
     });

@@ -10,7 +10,7 @@ const ink = '#090b0e', edge = '#4a505a', shell = '#22252b', silver = '#c6c7ca', 
 const each = (count: number, fn: (i: number) => ReactNode) => Array.from({ length: count }, (_, i) => fn(i));
 
 const receivers = {
-  'avr-x3900h': { viewHeight: 385, inputs: 6, outputs: 3, terminals: 11 },
+  'avr-x3900h': { viewHeight: 385, inputs: 6, outputs: 2, terminals: 11 },
   'avr-x6800h': { viewHeight: 385, inputs: 7, outputs: 3, terminals: 13 },
   'cinema-50': { viewHeight: 374, inputs: 6, outputs: 3, terminals: 11 },
   'stereo-70s': { viewHeight: 247, inputs: 6, outputs: 1, terminals: 4 },

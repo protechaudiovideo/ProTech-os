@@ -1,3 +1,5 @@
+import { changeSignals, planSignals } from './signals';
+import type { SignalChange } from '@shared/signal-types';
 import { powerFields } from '@shared/rack-power';
 // Racks (D-42, plan 5.10): create from a job, autosave with automatic version history, restore, lock for install.
 // Used by the HTTP routes and the bot tools, so both follow the same rules.
@@ -60,7 +62,7 @@ export const wiringLabelSchema = z.object({
 // A human autosave can change the document and connections without advancing the version.
 // Compare the reviewed wiring and rack under the same row lock used by the editor.
 export function wiringRevision(doc: RackDoc, wiring: WiringPlan) {
-  return createHash('sha256').update(JSON.stringify([doc, wiring.panels])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([doc, wiring.panels, wiring.signals])).digest('hex');
 }
 
 export const rackDocSchema = z.object({
@@ -162,6 +164,7 @@ export interface RackView {
   doc: RackDoc;
   specs: Snapshot[];
   wiring: WiringPlan;
+  wiringRevision: string;
   equipment?: JobEquipment;
   totals: Totals;
   checks: Check[];
@@ -253,7 +256,7 @@ export async function getRack(id: string, version?: number): Promise<RackView> {
   const frozen = shown !== current || locked;
   const wiring = frozen ? shown.wiring ?? planWiring(doc, map, []) : wiringFor(doc, map, equipment, shown.wiring);
   return {
-    id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment,
+    id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment, wiringRevision:wiringRevision(doc,wiring),
     totals: rackTotals(doc, map, wiring, settings), checks: rackChecks(doc, map, settings), settings,
     locked: lockOf(rack, current, names),
     ...(shown === current && { lockRevision: lockRevision(rack, project, current, specs, wiring, settings) }),
@@ -320,7 +323,10 @@ function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipm
   const { placements, remaining } = reconcileInventory(lines, doc.devices);
   const missing = new Set([...remaining.values()].flat());
   const plan = planWiring({ ...doc, devices: placements }, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous ?? undefined);
+  plan.signals = planSignals(placements, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous?.signals);
   const review = [...(job?.review ?? [])];
+  const broken = plan.signals.links.filter(l => l.issue).length;
+  if (broken) review.push('Check ' + broken + ' signal connections in Schematic before installation.');
   for (const id of new Set(placements.map(p => p.modelId))) {
     const d = specs.get(id);
     if (d && rackArtwork({ ...d, isRackItem: true }).status === 'pending')
@@ -412,7 +418,7 @@ async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit, expectedWiringRevision?: string) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | SignalChange, expectedWiringRevision?: string) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
@@ -425,10 +431,17 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     const generated = wiringFor(doc, specMap(specs), equipment, v.wiring);
     if (expectedWiringRevision !== undefined &&
-        (JSON.stringify(v.doc) !== JSON.stringify(doc) || wiringRevision(doc, generated) !== expectedWiringRevision)) {
+        (JSON.stringify(rackDocSchema.parse(v.doc)) !== JSON.stringify(rackDocSchema.parse(doc)) ||
+          wiringRevision(v.doc as RackDoc, generated) !== expectedWiringRevision)) {
       throw new InputError('The rack or wiring changed. Read the current wiring before editing.', 409);
     }
-    const wiring = !change ? generated : 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
+    let wiring: WiringPlan | null = generated;
+    if (change && ('terminal' in change || 'fieldPort' in change)) {
+      if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
+      const signals = generated.signals && changeSignals(generated.signals,change);
+      if (!signals) throw new InputError('Check the port label, direction, available channels and existing connections.',409);
+      wiring = wiringFor(doc, specMap(specs), equipment, { ...generated, signals });
+    } else if (change) wiring = 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
     if (!wiring) throw new InputError(change && 'label' in change
       ? 'That outlet or port is no longer available.'
       : 'That connection cannot be moved to the selected socket.', 409);

@@ -5,6 +5,7 @@ import { Router, type Request } from 'express';
 import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { env } from '../../env';
+import { signalSchema } from '../lib/signals';
 import { db, devices } from '../db';
 import { requireRole, type AuthedRequest } from '../lib/auth';
 import { InputError, id, parse } from '../lib/proposal-common';
@@ -56,8 +57,10 @@ router.get('/racks/:id', requireRole('view'), async (req, res) => {
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
     swap: wiringSwapSchema.optional(), labelEdit: wiringLabelSchema.optional(),
-  }).strict().refine(b => !(b.swap && b.labelEdit), 'Move or rename one connection at a time'), req.body);
-  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit));
+    signalEdit:signalSchema.optional(), expectedWiringRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).strict().refine(b => [b.swap,b.labelEdit,b.signalEdit].filter(Boolean).length <= 1 && (!b.signalEdit || b.expectedWiringRevision),
+    'Edit one connection at a time using the current wiring revision'), req.body);
+  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit ?? body.signalEdit, body.expectedWiringRevision));
 });
 // @mcp rackbuilder_rack_history
 router.get('/racks/:id/versions', requireRole('view'), async (req, res) => {

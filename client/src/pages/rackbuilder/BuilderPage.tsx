@@ -157,10 +157,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
   const updateWiring = useMutation({
-    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit }) => {
+    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange }) => {
       await flush();
       if (pending.current) throw new Error('Save the rack before changing connections.');
-      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit });
+      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit, ...('signalEdit' in edit && {expectedWiringRevision:server?.wiringRevision}) });
     },
     onSuccess: adopt,
     onError: async (e: Error) => {
@@ -329,6 +329,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     const panel = server.wiring.panels.find(p => p.deviceId === id || p.deviceId === item?.groupId);
     setSelected(selected === id ? null : id);
     if (panel) showWiring(panel.deviceId);
+    else {
+      const signal = server.wiring.signals?.units.find(u => u.placementId === id && u.ports.length);
+      if (signal) showWiring(signal.id);
+    }
   };
 
   const devicePanel = (
@@ -462,7 +466,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
-            <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
+            <SheetDescription>{doc.rack.name}</SheetDescription>
           </SheetHeader>
           {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
           {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}

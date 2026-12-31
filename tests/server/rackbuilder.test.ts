@@ -408,6 +408,52 @@ describe('Rack Builder API', () => {
       expect(restored.body.doc.rack.name).toBe('Main rack');
       expect(restored.body.doc.devices[0].uBottom).toBe(5);
     });
+    it('links room endpoints and kit parts with rack ports, protects edits, prints and freezes the same schematic', async () => {
+      const j = await job({lines:[
+        {name:'HDMI balun kit',brand:'Binary',model:'B-540-EXT-70-SLIM',qty:1},
+        {name:'OLED TV',brand:'LG',model:'OLED65C4PUA',qty:1},
+        {name:'Ceiling speaker',brand:'Origin Acoustics',model:'D65',qty:2},
+      ]});
+      const amp = await device({manufacturer:'Sonos',model:'Amp Multi',category:'amplification',ru:2});
+      const r = (await pm.post(API+'/jobs/'+j.id+'/racks').send({heightU:24,depthIn:24,type:'floor'}).expect(201)).body;
+      const url = API+'/racks/'+r.id;
+      const doc = {...r.doc,devices:[{id:'amp',modelId:amp.id,name:'Sonos',uBottom:4}]};
+      const view = (await pm.put(url).send({expectedVersion:1,doc}).expect(200)).body;
+      const units = view.wiring.signals.units;
+      const get = (part: string) => units.find((u:any)=>u.part===part);
+      expect(get('tx').id).not.toBe(get('rx').id);
+      const terminal = {unit:units.find((u:any)=>u.placementId==='amp').id,port:'out7'};
+      const speakers = units.filter((u:any)=>u.name.startsWith('Ceiling speaker'));
+      expect(speakers).toHaveLength(2);
+      const signalEdit = {terminal,connect:{unit:speakers[0].id,port:'speaker'},label:'Kitchen left'};
+      const params = {doc,expectedVersion:view.version,signalEdit,expectedWiringRevision:view.wiringRevision};
+      await tech.put(url).send(params).expect(403);
+      await pm.put(url).send({...params,expectedWiringRevision:undefined}).expect(400);
+      await pm.put(url).send({...params,signalEdit:{terminal,connect:{unit:get('rx').id,port:'hdmi-out-1'}}}).expect(409);
+      const saved = (await pm.put(url).send(params).expect(200)).body;
+      await pm.put(url).send(params).expect(409);
+      expect(saved.wiring.signals.links[0]).toMatchObject({from:terminal,to:signalEdit.connect,label:'Kitchen left'});
+      const bot = await createUser({ email:'signal@example.com',role:'project_manager' });
+      const token = (await admin.post('/api/admin/tokens').send({name:'Signal test',userId:bot.id,scopes:['rackbuilder:read','rackbuilder:write']}).expect(201)).body.token;
+      const call = (name:string,body:object)=>request(app).post('/api/agent/tools/'+name).set('Authorization','Bearer '+token).send(body);
+      const lookup = await call('rackbuilder_signal_ports',{brand:'Control4',model:'CORE 3'}).expect(200);
+      expect(lookup.body.result.profiles[0].ports).toContainEqual(expect.objectContaining({id:'ir-1'}));
+      const change = {terminal:{unit:get('tx').id,port:'cat-out-1'},connect:{unit:get('rx').id,port:'cat-in-1'},label:'TV run'};
+      const args = {rackId:r.id,expectedVersion:saved.version,expectedWiringRevision:saved.wiringRevision,change};
+      const edited = (await call('rackbuilder_rack_edit_wiring',args).expect(200)).body.result;
+      expect(edited.wiring.signals.links).toHaveLength(2);
+      const printed = await tech.get(url+'/print.pdf').buffer(true).parse((res,cb)=>{
+        const parts:Buffer[]=[];res.on('data',(c:Buffer)=>parts.push(c));res.on('end',()=>cb(null,Buffer.concat(parts)));
+      }).expect(200);
+      const text = (await pdfText(printed.body)).body;
+      expect(text).toContain('Signal wiring');
+      expect(text).toContain('Kitchen left');
+      expect(text).toContain('TV run');
+      await pm.post(url+'/lock').send({expectedVersion:edited.version}).expect(200);
+      const locked = (await tech.get(url).expect(200)).body;
+      expect(locked.wiring.signals.links).toEqual(edited.wiring.signals.links);
+      await call('rackbuilder_rack_edit_wiring',{...args,expectedVersion:edited.version,expectedWiringRevision:locked.wiringRevision}).expect(409);
+    });
     it('the bot edits one reviewed port, protecting human autosaves, locks and version history', async () => {
       const j = await job();
       const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });
@@ -646,7 +692,7 @@ describe('Rack Builder API', () => {
       expect(names.sort()).toEqual([
         'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_network_plan', 'rackbuilder_rack_create_from_job',
         'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job', 'rackbuilder_rack_lock',
-        'rackbuilder_search', 'rackbuilder_settings',
+        'rackbuilder_search', 'rackbuilder_settings', 'rackbuilder_signal_ports',
       ]);
     });
   });

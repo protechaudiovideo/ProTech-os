@@ -1,3 +1,4 @@
+import { SignalPanel, Schematic } from './SignalPanel';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Cable, Pencil } from 'lucide-react';
@@ -16,7 +17,7 @@ interface Props {
   plan: WiringPlan;
   initialDeviceId?: string;
   busy: boolean;
-  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit }) => Promise<unknown>;
+  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange }) => Promise<unknown>;
 }
 
 function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
@@ -222,31 +223,52 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
 export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
   const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
-  const panel = plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
+  const [map,setMap] = useState(false);
+  const [portId,setPort] = useState<string>();
+  const units = plan.signals?.units ?? [];
+  const unit = units.find(u=>u.id===deviceId) ?? (!plan.panels.length ? units[0] : undefined);
+  const panel = unit ? undefined : plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
+  const select = (id:string, port?:string) => {
+    setMap(false);setDeviceId(id);setPort(port);
+    document.querySelector('[data-testid="wiring"]')?.closest('[role="dialog"]')?.scrollTo(0,0);
+  };
+  const open = (t:import('@shared/signal-types').Terminal) => select(t.unit,t.port);
+  const edit = onUpdate && ((signalEdit:import('@shared/signal-types').SignalChange)=>onUpdate({signalEdit}));
   const editing = !!onUpdate && panel?.deviceId === editingPanel;
   return (
     <div data-testid="wiring" className="min-w-0 space-y-3">
-      {plan.panels.length > 1 ? (
-        <label className="relative block">
-          <ChoiceField disabled={editing || busy} value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
+      <div className="flex min-w-0 items-center justify-between gap-2">
+      {map ? <h3 className="font-semibold">Schematic</h3> : plan.panels.length + units.length > 1 ? (
+        <label className="relative block min-w-0 flex-1">
+          <ChoiceField disabled={editing || busy} value={unit?.id ?? panel?.deviceId} onChange={e => select(e.target.value)} aria-label="Wiring device"
             className="w-full truncate">
             {(['network','power'] as const).map(kind => plan.panels.some(p => p.kind === kind) &&
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
                 {plan.panels.filter(p => p.kind === kind).map(p => <option key={p.deviceId} value={p.deviceId}>{p.name}</option>)}
               </optgroup>)}
+            {(['Rack','Rooms','Verify ports'] as const).map(group=>{
+              const list = units.filter(u=>(!u.ports.length?'Verify ports':u.placementId?'Rack':'Rooms')===group);
+              return !!list.length && <optgroup key={group} label={group}>{list.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>;
+            })}
           </ChoiceField>
         </label>
-      ) : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
+      ) : unit ? <h3 className="font-medium">{unit.name}</h3> : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
         <div className="space-y-2 py-5 text-center text-sm text-muted-foreground">
           <Cable className="mx-auto size-7" />
           <p>Add a switch or PDU with a port or outlet count to see its connections.</p>
         </div>
       )}
-      {!!plan.warnings.length && <details className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+      {(!!units.length || !!plan.signals?.links.length || !!plan.panels.length) &&
+        <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(!map)}>{map?'Devices':'Schematic'}</Button>}
+      </div>
+      {!map && !unit && !!plan.warnings.length && <details className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {panel && <Panel key={panel.deviceId} plan={plan} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
+      {map ? <Schematic wiring={plan} open={open} panel={select} busy={busy} edit={edit}/> :
+        unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}
+          onEdit={edit} busy={busy} onOpen={open} portId={portId}/> :
+        panel && <Panel key={panel.deviceId} plan={plan} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
         setEditing={value => setEditingPanel(value ? panel.deviceId : null)} />}
     </div>
   );

@@ -407,3 +407,48 @@ test('WattBox and Araknis tap targets and wiring labels persist through a move, 
   await page.getByRole('button', { name: 'Reset label' }).click();
   await expect(page.getByTestId('socket-12')).toHaveAttribute('aria-label', original!.replace('Outlet 1,', 'Outlet 12,'));
 });
+
+test('a speaker assignment and an IR cable share the project schematic', async ({page})=>{
+  await login(page,'pm@e2e.test');
+  const job = await jobWithLines(tag(),[
+    {brand:'Binary',name:'HDMI balun',model:'B-540-EXT-70-SLIM',qty:1},
+    {brand:'Origin Acoustics',name:'Kitchen ceiling speaker',model:'D65',qty:2},
+  ]);
+  const catalog = await (await page.request.get(API+'/devices')).json() as {model:string;id:string}[];
+  const rack = await (await page.request.post(API+'/jobs/'+job+'/racks',{data:{
+    name:'Main rack',heightU:18,depthIn:18,type:'floor',
+  }})).json();
+  const devices = ['CORE 3','Amp Multi'].map((model,index)=>({
+    id:'rack-'+index,name:model,modelId:catalog.find(d=>d.model===model)!.id,uBottom:10-4*index,
+  }));
+  expect((await page.request.put(API+'/racks/'+rack.id,{data:{expectedVersion:rack.version,doc:{...rack.doc,devices}}})).ok()).toBe(true);
+  await page.goto('/rack-builder/racks/'+rack.id);
+  await page.getByTestId('rack-wiring').click();
+  const dialog = page.getByRole('dialog');
+  async function select(name:string, pattern:RegExp){
+    const control = dialog.getByLabel(name,{exact:true});
+    const option = control.locator('option').filter({hasText:pattern}).first();
+    await control.selectOption((await option.getAttribute('value'))!);
+  }
+  for (const [deviceName, button, destination, label] of [
+    [/Amp Multi/,'speaker-out7',/Kitchen ceiling speaker/i,'Kitchen left'],
+    [/CORE 3/,'core-ir-1',/Transmitter.*IR in/i,'Living room IR'],
+  ] as const) {
+    await select('Wiring device',deviceName);
+    await dialog.getByTestId(button).click();
+    await dialog.getByRole('button',{name:'Assign',exact:true}).click();
+    await select('Connect to',destination);
+    await dialog.getByLabel('Cable label (optional)').fill(label);
+    await dialog.getByRole('button',{name:'Save',exact:true}).click();
+    await expect(dialog.getByRole('button',{name:'Change',exact:true})).toBeVisible();
+  }
+  await expect(dialog.getByTestId('terminal-serial-1')).toContainText('In use');
+  await page.reload();
+  await page.getByTestId('rack-wiring').click();
+  await dialog.getByRole('button',{name:'Schematic',exact:true}).click();
+  const map = dialog.getByTestId('schematic');
+  await expect(map).toContainText('Living room IR');
+  await expect(map).toContainText('Kitchen left');
+  await map.getByRole('button').filter({hasText:'Output 7'}).click();
+  await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed','true');
+});

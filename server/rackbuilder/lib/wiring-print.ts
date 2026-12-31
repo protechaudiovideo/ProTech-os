@@ -36,6 +36,11 @@ export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
     labels.push({ title: 'ACC  |  ' + p.name, lines: [p.faceplate, 'Green PDU jack'], qr: false });
     if (p.layout === 'wb12') labels.push({ title: 'Accessory AC  |  ' + p.name, lines: [p.faceplate], qr: false });
   }
+  for (const link of plan.signals?.links ?? []) {
+    if (!link.description || link.issue) continue;
+    const text = printable(link.description.replace('→', 'to'));
+    labels.push({title:printable(link.label || 'Signal cable'),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
+  }
   return labels;
 }
 
@@ -116,6 +121,19 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       page!.drawText(socketName(p, s), { x: left + 6, y: y - 12, size: 9, font: bold, color: muted });
       lines.forEach((line, i) => page.drawText(line, { x: left + 76, y: y - 12 - i * 11, size: 9, font: regular, color: s.reserved ? amber : s.sourceKey ? dark : muted }));
       if (s.watts != null) page!.drawText(s.estimate && power ? 'Check load' : (s.estimate ? '~' : '') + s.watts + ' W', { x: left + 470, y: y - 12, size: 8, font: regular, color: s.estimate ? amber : muted });
+      y -= height;
+    }
+  }
+  if (plan.signals?.links.length) {
+    begin('Signal wiring');
+    for (const link of plan.signals.links) {
+      const text = printable((link.description || 'Check terminals').replace('→','to'));
+      const lines = wrap(text, width, 10, regular);
+      const height = 32 + lines.length * 12;
+      if (y < 48 + height) begin('Signal wiring (continued)');
+      page!.drawText(fit([link.issue,link.label].filter(Boolean).join(' | ') || 'Signal cable',width,10,bold),
+        { x:left, y:y-12, size:10,font:bold,color:link.issue ? amber : teal });
+      lines.forEach((line,i) => page.drawText(line,{ x:left,y:y-28-i*12,size:10,font:regular,color:dark }));
       y -= height;
     }
   }
