@@ -22,7 +22,7 @@ function add(file, path, screen, mode) {
 const exceptional = {
   'App.tsx': [
     ['/c/:token', 'CustomerLinkPage'], ['/i/:token', 'IntakeClientPage'],
-    ['/service-access/:token', 'ServicePortal'], ['/job-access', 'PrivateJobAccess'],
+    ['/service-access/sample', 'MembershipSample'], ['/service-access/:token', 'ServicePortal'], ['/job-access', 'PrivateJobAccess'],
     ['/pay/:token', 'PayPage'], ['/pay/:token/receipt/:paymentId', 'ReceiptPage'],
     ['/pay/:token/invoice', 'PrintableInvoice'], ['/portal/:token/*?', 'PortalApp', 'Mount'], ['/origin/shared/:token', 'OriginSharedApp'],
     ['/mission-control/device', 'MissionControlDeviceLink'], ['/mission-control', 'MissionControlScreen'],

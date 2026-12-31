@@ -23,6 +23,7 @@ const detailLabels={
 };
 type Page={
   membership?:MembershipPlan|null;
+  firstPaymentConfirmed?:boolean;
   coverageDetails:Partial<Record<keyof typeof detailLabels,string|number>>;
   name:string;address:string;number:number;version:number;terms?:string;benefits?:string[];amount:number;cadence:string;
   coverage:string;starts:string|null;ends:string|null;paidThrough:string|null;nextBill:string|null;method:string|null;
@@ -56,7 +57,18 @@ function SecureForm({finish}:{finish:(id:string)=>Promise<void>}){
 }
 export function ServicePortal({token}:{token:string}){
   const api='/api/service-access/'+token;
-  const {data:c,error,refetch}=useQuery<Page>({queryKey:[api],retry:false,refetchOnWindowFocus:false,staleTime:0,gcTime:0});
+  const {data:c,error,refetch}=useQuery<Page>({
+    queryKey:[api], retry:false, staleTime:0, gcTime:0,
+    refetchOnWindowFocus:query=>!!query.state.data?.membership && query.state.data.acceptance==='accepted',
+    // Billing is asynchronous. Stay below the service link rate limit and stop
+    // on error, inactivity, a confirmed receipt or after the first billing cycle check.
+    refetchInterval:query=>{
+      const page=query.state.data;
+      if(!page?.membership || query.state.error || page.acceptance!=='accepted' || page.firstPaymentConfirmed ||
+        query.state.dataUpdateCount>=28) return false;
+      return 30_000;
+    },
+  });
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [confirmation,setConfirmation]=useState('');
   const [setup,setSetup]=useState<Setup|null>(null);
@@ -181,6 +193,8 @@ export function ServicePortal({token}:{token:string}){
   if (!c.membership) return <main>{account}</main>;
   return <main>
     <Membership plan={c.membership} live={{
+      agreement:c.number+'.'+c.version,
+      paid:c.firstPaymentConfirmed===true,
       accepted:c.acceptance==='accepted',
       verified,
       consent:c.offer?.terms ?? null,

@@ -13,6 +13,8 @@ import { Terms } from './Terms';
 // Only the token-bound customer route supplies these capabilities. A staff preview
 // cannot sign an agreement or load the payment provider, even with both boxes checked.
 export type Enrollment = {
+  agreement: string;
+  paid: boolean;
   accepted: boolean;
   verified: boolean;
   consent: string | null;
@@ -22,7 +24,15 @@ export type Enrollment = {
 };
 export const dollars = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-export function Review({ plan, live }: { plan: MembershipPlan; live?: Enrollment }) {
+export function Review({
+  plan,
+  live,
+  sample: demo,
+}: {
+  plan: MembershipPlan;
+  live?: Enrollment;
+  sample?: { checkoutUrl: string | null };
+}) {
   const [terms, setTerms] = useState(false);
   const [sample, setSample] = useState(false);
   const [previewEnd, setPreviewEnd] = useState(false);
@@ -53,6 +63,38 @@ export function Review({ plan, live }: { plan: MembershipPlan; live?: Enrollment
       setBusy(false);
     }
   }
+
+  if (previewEnd && demo && !live)
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>{demo.checkoutUrl ? 'Try a $1 test payment' : 'Preview the support contact'}</DialogTitle>
+          <DialogDescription>Test only. No agreement, subscription or real charge.</DialogDescription>
+        </DialogHeader>
+        {demo.checkoutUrl && (
+          <LayoutStack space="related">
+            <p>Use Stripe’s test card. Never enter a real card here.</p>
+            <div className="rounded-surface bg-muted p-3">
+              <p className="text-heading font-semibold tabular-nums select-all">4242 4242 4242 4242</p>
+              <p className="text-control">Any future date · Any three-digit CVC</p>
+            </div>
+            <p className="text-control">After checkout, you’ll see the contact card customers can save.</p>
+          </LayoutStack>
+        )}
+        <LayoutStack space="related">
+          {demo.checkoutUrl && (
+            <Button asChild>
+              <a href={demo.checkoutUrl} rel="noreferrer">
+                Open $1 test checkout <ArrowRight />
+              </a>
+            </Button>
+          )}
+          <Button variant={demo.checkoutUrl ? 'secondary' : 'default'} asChild>
+            <a href="#support">Preview support contact</a>
+          </Button>
+        </LayoutStack>
+      </>
+    );
 
   if (previewEnd || live?.result || live?.payment)
     return (

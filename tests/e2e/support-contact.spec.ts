@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+import { samplePlan } from '../../shared/membership-sample';
+
+test('the support card distinguishes method setup from settlement and reopens after dismissal', async ({ page }) => {
+  const path = '/service-access/' + 'a'.repeat(43);
+  const data = {
+    membership: samplePlan,
+    name: 'Priority',
+    address: samplePlan.address,
+    number: 7,
+    version: 1,
+    receipts: [],
+    tickets: [],
+    amount: samplePlan.amount,
+    coverage: 'pending',
+    acceptance: 'accepted',
+    authorization: 'pending',
+    offer: null,
+    firstPaymentConfirmed: false,
+    coverageDetails: {},
+  };
+  await page.route('**/api' + path, (r) => r.fulfill({ json: data }));
+  await page.goto(path);
+  const card = page.getByRole('dialog', { name: 'ProTech 24/7 Support' });
+  const help = page.getByRole('button', { name: '24/7 support', exact: true });
+  await expect(help).toBeVisible();
+  await expect(card).toHaveCount(0);
+  data.authorization = 'valid';
+  await page.reload();
+  await expect(card).toContainText('Payment method verified');
+  await expect(card).not.toContainText('payment received');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(help).toBeVisible();
+  await expect(card).toHaveCount(0);
+  data.firstPaymentConfirmed = true;
+  data.coverage = 'active';
+  await page.reload();
+  await expect(card).toContainText('First payment received');
+  for (const [name, href] of [
+    ['Call', 'tel:+12672146664'],
+    ['Text', 'sms:+12672146664'],
+    ['Email', 'mailto:support@protechaudiovideo.com'],
+    ['Add to contacts', '/api/service-access/support.vcf'],
+  ]) {
+    await expect(card.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+  }
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    card.getByRole('link', { name: 'Add to contacts' }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe('ProTech-24-7-Support.vcf');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await help.click();
+  await expect(card).toBeVisible();
+});
+
+test('the private sample never submits a signature or starts live billing', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/api/')) writes.push(new URL(r.url()).pathname);
+  });
+  await page.route('**/api/service-access/sample/preview', (r) =>
+    r.fulfill({ json: { checkoutUrl: 'https://buy.stripe.com/test_AbC123' } }),
+  );
+  await page.goto('/service-access/sample#test-fixture');
+  await expect(page.getByText('Test preview', { exact: true })).toBeVisible();
+  await page.locator('#review').click();
+  await page.locator('#sample-sig').click();
+  for (const label of await page.locator('label.authorize').all()) await label.click();
+  await page.locator('#continue').click();
+  await expect(page.getByRole('link', { name: /Open \$1 test checkout/ })).toHaveAttribute(
+    'href',
+    'https://buy.stripe.com/test_AbC123',
+  );
+  await page.getByRole('link', { name: 'Preview support contact' }).click();
+  const card = page.getByRole('dialog', { name: 'ProTech 24/7 Support' });
+  await expect(card).toContainText('Test preview only');
+  await expect(card).not.toContainText('payment received');
+  expect(writes).toEqual(['/api/service-access/sample/preview']);
+});
