@@ -220,6 +220,7 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect(page.getByTestId('text-wifi-current-name')).toBeHidden();
   await wifi.click();
   await expect(page.getByTestId('text-wifi-current-name')).toHaveText('Smith-Net');
+  await expect(page.getByTestId('project-accounts')).toHaveCount(0);
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
   await expect(page.getByTestId('wifi-section-new')).toHaveCount(0); // no change requested, no new values
   await page.getByTestId('button-toggle-wifi-current-password').click();
@@ -796,4 +797,51 @@ test('selecting Inventory with Required set and zero Ordered shows Fulfilled wit
   } finally {
     if (added) await api(page, 'DELETE', `/api/projects/dropdown-options/${added.body.id}`);
   }
+});
+
+test('project accounts stay masked, retain passwords on edit and require removal confirmation', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/jobs');
+  const project = await makeProject(page, { name: 'E2E accounts ' + tagFor(info.project.name) });
+  await openProject(page, project);
+  const panel = page.getByTestId('project-accounts');
+  const accounts = page.getByTestId('button-toggle-wifi-details');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(panel).toHaveCount(0);
+  await accounts.click();
+  await expect(panel).toContainText('No accounts saved');
+  await button('Add account').click();
+  const save = button('Save account');
+  await expect(save).toBeDisabled();
+  await page.getByLabel('App or service', { exact: true }).fill('Music');
+  await page.getByLabel('Username or email', { exact: true }).fill('sample@example.invalid');
+  await page.locator('#account-password').fill(' fake-e2e-123! ');
+  await save.click();
+  await expect(panel).toContainText('sample@example.invalid');
+  await expect(panel).not.toContainText('fake-e2e-123');
+  await button('Copy login for Music').click();
+  await expect(page.getByRole('menuitem', { name: 'Copy username' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy password' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button('Show password for Music').click();
+  await expect(panel).toContainText('fake-e2e-123!');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await accounts.click();
+  await button('Edit Music').click();
+  await expect(page.locator('#account-password')).toHaveValue('');
+  await page.getByLabel('Username or email', { exact: true }).fill('updated@example.invalid');
+  await save.click();
+  await expect(panel).toContainText('updated@example.invalid');
+  await button('Show password for Music').click();
+  await expect(panel).toContainText('fake-e2e-123!');
+  await button('Hide password for Music').click();
+  await expect(panel).not.toContainText('fake-e2e-123');
+  await button('Edit Music').click();
+  await button('Remove').click();
+  await button('Cancel').click();
+  await button('Edit Music').click();
+  await button('Remove').click();
+  await button('Remove account').click();
+  await expect(panel).toContainText('No accounts saved');
 });

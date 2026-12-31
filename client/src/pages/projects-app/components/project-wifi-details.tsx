@@ -1,3 +1,4 @@
+import { ProjectAccounts } from "./project-accounts";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -84,7 +85,7 @@ function PasswordInput({ id, value, disabled, onChange, testId }: {
   );
 }
 
-export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithStats; onClose: () => void }) {
+export function ProjectWifiDetails({ project, onClose, isAdmin }: { isAdmin: boolean; project: ProjectWithStats; onClose: () => void }) {
   const { toast } = useToast();
   const { canEditProjects: canEdit } = useAuth();
   const [editRequested, setEditing] = useState(false);
@@ -133,18 +134,18 @@ export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithS
 
   return (
     <Dialog open onOpenChange={next => { if (!next && !saveWifi.isPending) onClose(); }}>
-      <DialogContent viewport="dynamic" className="min-w-0 max-w-2xl gap-3" data-testid="project-wifi-details">
+      <DialogContent viewport="dynamic" className="min-w-0 max-w-2xl gap-3 print:hidden" data-testid="project-wifi-details">
         <DialogHeader>
           <div className="flex min-w-0 items-center justify-between gap-2">
             <DialogTitle>Passwords</DialogTitle>
             {canEdit && !editing && (
               <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" onClick={beginEditing}
                 disabled={saveWifi.isPending} data-testid="button-edit-wifi-details">
-                <EditIcon /> Edit
+                <EditIcon /> Edit Wi-Fi
               </Button>
             )}
           </div>
-          <DialogDescription className="break-words">Wi-Fi for {project.name}</DialogDescription>
+          <DialogDescription className="break-words">{project.name}</DialogDescription>
         </DialogHeader>
         {canEdit ? (
           <div className="flex min-h-9 items-center justify-between gap-3">
@@ -246,6 +247,7 @@ export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithS
             ))}
           </div>
         )}
+        {isAdmin && !editing && <ProjectAccounts key={project.id} projectId={project.id} canEdit={canEdit} />}
       </DialogContent>
     </Dialog>
   );
