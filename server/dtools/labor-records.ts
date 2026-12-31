@@ -237,15 +237,20 @@ function uniqueWorkId(seen: Set<string>, id: unknown) {
 // A line can mix programming with installation. A component needs its own
 // labor type, never the first component's type, an inferred rate or a name
 // supplied on the product. Prewire is "other" in the source header totals.
-export function partRole(label: unknown): keyof RoleTimes | null {
+function componentRole(label: unknown): 'installation' | 'programming' | 'prewire' | null {
   if (rosterLength(label)) return 'installation';
   const name = words(label).replace(/\s+/g, ' ')
     .replace(/^(installation \(1 (?:technician|tech)\)) - \p{L}{2,31}$/u, '$1')
     .replace(/ \((?:[1-9]|1[0-2]) (?:techs?|technicians?)\)$/, '');
   if (/^install(?:ation)?$/.test(name)) return 'installation';
   if (/^program(?:ming)?(?: (?:&|and) configuration)?$/.test(name)) return 'programming';
-  if (/^pre[ -]?wire$/.test(name)) return 'other';
+  if (/^pre[ -]?wire$/.test(name)) return 'prewire';
   return null;
+}
+
+export function partRole(label: unknown): keyof RoleTimes | null {
+  const role = componentRole(label);
+  return role === 'prewire' ? 'other' : role;
 }
 
 // Cross-check visible components against every header role in the same
@@ -253,10 +258,10 @@ export function partRole(label: unknown): keyof RoleTimes | null {
 // never promoted to verified zero or used to certify a signed change.
 function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ignored: Set<unknown>) {
   if (!header || !Array.isArray(raw.items) || raw.items.length > 500 || !Array.isArray(raw.laborTypes)) return null;
-  const roles = new Map<number, keyof RoleTimes>();
+  const roles = new Map<number, NonNullable<ReturnType<typeof componentRole>>>();
   for (const type of raw.laborTypes) {
     if (!object(type) || !integer(type.totalTimeInSeconds) || type.totalTimeInSeconds < 0) return null;
-    const role = partRole(type.name);
+    const role = componentRole(type.name);
     if (!role || !integer(type.id)) {
       if (type.totalTimeInSeconds) return null;
       continue;
@@ -266,6 +271,8 @@ function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ig
   const sums: RoleTimes = { installation: 0, programming: 0, other: 0 };
   const added: RoleTimes = { installation: 0, programming: 0, other: 0 };
   const splits = new Map<Detail, RoleTimes>();
+  // Only an explicit prewire component qualifies. A header's "other" total alone never does.
+  const prewire = new Map<Detail, number>();
   const ids = new Set<string>();
   let addedUnits = 0, removedUnits = 0;
   for (const item of raw.items) {
@@ -294,8 +301,10 @@ function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ig
       if (!object(part) || !integer(part.laborTypeId) || !integer(part.time) || part.time < 0 || part.timePerLength)
         return null;
       if (!uniqueWorkId(partIds, part.id)) return null;
-      const role = roles.get(part.laborTypeId);
-      if (!role) return null;
+      const component = roles.get(part.laborTypeId);
+      if (!component) return null;
+      if (component === 'prewire') prewire.set(item, (prewire.get(item) ?? 0) + part.time);
+      const role = component === 'prewire' ? 'other' : component;
       split[role] += part.time;
       sums[role] += part.time * (removed ? -Math.abs(quantity) : quantity);
       if (!removed) added[role] += part.time * quantity;
@@ -313,15 +322,21 @@ function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ig
   if (!seconds && !minutes) return null;
   if (seconds && minutes && (addedUnits || removedUnits)) return null;
   if (minutes && (!integer(addedUnits * 60) || !integer(removedUnits * 60))) return null;
-  return { splits, unit: seconds && minutes ? 'zero' : seconds ? 'seconds' : 'minutes' };
+  return { splits, prewire, unit: seconds && minutes ? 'zero' : seconds ? 'seconds' : 'minutes' };
 }
+
+export type EquipmentRates = {
+  installHoursPerUnit: number;
+  programmingHoursPerUnit: number;
+  prewireHoursPerUnit?: number;
+};
 
 // Projects multiplies each rate by its own current quantity. Reconcile the
 // complete source first, before filtering materials or applying removals.
 // Keep the original object as the key: identical products may have different
 // estimates, even in the same room.
 export function verifiedEquipmentLabor(raw: unknown) {
-  const rates = new Map<object, { installHoursPerUnit: number; programmingHoursPerUnit: number }>();
+  const rates = new Map<object, EquipmentRates>();
   if (!object(raw) || !Array.isArray(raw.items)) return rates;
   const ignored = new Set(raw.items.filter(i => object(i) && i.isIgnorePackageItemLaborItems === true).map(i => i.id));
   const verified = verifiedPartTimes(raw, 'project', totals(raw.laborTypes)?.groups ?? null, ignored);
@@ -329,12 +344,15 @@ export function verifiedEquipmentLabor(raw: unknown) {
   const perHour = verified.unit === 'minutes' ? 60 : 3600;
   for (const [item, time] of verified.splits) {
     const type = words(item.type);
-    if (type === 'labor' || type.includes('allowance') || time.other ||
+    const prewire = verified.prewire.get(item);
+    if (type === 'labor' || type.includes('allowance') || time.other !== (prewire ?? 0) ||
         words(item.changeType) === 'removed' || (words(item.allowanceType) && words(item.allowanceType) !== 'none')) continue;
     const installHoursPerUnit = time.installation / perHour;
     const programmingHoursPerUnit = time.programming / perHour;
-    if (installHoursPerUnit > 1_000_000 || programmingHoursPerUnit > 1_000_000) continue;
-    rates.set(item, { installHoursPerUnit, programmingHoursPerUnit });
+    if (installHoursPerUnit > 1_000_000 || programmingHoursPerUnit > 1_000_000 ||
+        (prewire ?? 0) / perHour > 1_000_000) continue;
+    rates.set(item, { installHoursPerUnit, programmingHoursPerUnit,
+      ...(prewire != null ? { prewireHoursPerUnit: prewire / perHour } : {}) });
   }
   return rates;
 }

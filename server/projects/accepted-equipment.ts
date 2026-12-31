@@ -160,7 +160,7 @@ export async function acceptedEquipment(db: Db, target: Target, mode: 'preview' 
       rooms: [...new Set(body.lines.map(l => l.location || 'Unassigned'))], hasSite: !!job.site };
     if (mode === 'preview') return { ...summary, status: 'preview', lines: body.lines.map(l => ({
       id: l.dtoolsItemId, model: l.modelPartSku, quantity: l.qtyRequired, location: l.location, system: l.system,
-      clientSupplied: l.clientSupplied, install: l.installHoursPerUnit, programming: l.programmingHoursPerUnit,
+      clientSupplied: l.clientSupplied, install: l.installHoursPerUnit, programming: l.programmingHoursPerUnit, prewire: l.prewireHoursPerUnit,
     })) };
     const userId = req?.principal?.userId;
     const [list] = await tx.insert(projects).values({ name: job.name, clientName: job.display_name, siteAddress: job.site,

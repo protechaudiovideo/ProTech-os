@@ -87,7 +87,8 @@ test("transfers verified seconds by source object only and withholds ambiguous o
     { ...item(3, 1), laborItems: [{ laborTypeId: 2, time: 1200 }] },
     { ...device, id: 4, isOptional: true }, item(5, 1)];
   const verified = verifiedEquipmentLabor({ items, laborTypes });
-  assert.equal(verified.size, 1);
+  assert.equal(verified.size, 2);
+  assert.deepEqual(verified.get(items[2]), { installHoursPerUnit: 0, programmingHoursPerUnit: 0, prewireHoursPerUnit: 1 / 3 });
   assert.deepEqual(verified.get(device), { installHoursPerUnit: 0, programmingHoursPerUnit: 0.25 });
   assert.equal(verified.has({ ...device }), false);
   for (const raw of [null, { items }, { items, laborTypes, isIgnoreItemLaborItems: true },

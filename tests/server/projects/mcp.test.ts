@@ -240,7 +240,7 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     const systems = await callTool(read, "list_project_items", { projectId, laborGroupBy: "system" });
     assert.equal(systems.json.total, 1);
     assert.equal(systems.json.data[0].labor.planned.totalHours, 7);
-    const update = { id, body: { installHoursPerUnit: null, programmingHoursPerUnit: 0 } };
+    const update = { id, body: { installHoursPerUnit: null, programmingHoursPerUnit: 0, prewireHoursPerUnit: 5 } };
     assert.equal((await callTool(read, "update_item", update)).isError, true);
     assert.equal((await callTool(full, "update_item", { id, body: { installHoursPerUnit: -1 } })).isError, true);
     const edited = await callTool(full, "update_item", update);
@@ -248,6 +248,12 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     const saved = await callTool(read, "get_item", { id });
     assert.equal(saved.json.installHoursPerUnit, null);
     assert.equal(saved.json.programmingHoursPerUnit, 0);
+    assert.equal(saved.json.prewireHoursPerUnit, 5);
+    assert.equal(saved.json.labor.planned.prewireHours, 10);
+    assert.equal(saved.json.labor.installed.prewireHours, 5);
+    const totals = await callTool(read, "list_project_items", { projectId, laborGroupBy: "system" });
+    assert.equal(totals.json.projectLabor.planned.totalHours, 13.5);
+    assert.equal(totals.json.data[0].labor.planned.prewireHours, 10);
     const audits = await db.select().from(auditLog).where(eq(auditLog.module, "projects"));
     assert.ok(audits.some(a => a.action === "tool.projects_update_item"));
   });

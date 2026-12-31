@@ -5,6 +5,7 @@ import { items, projects } from '@shared/schema/projects';
 import { resetEnvCache } from '../../server/env';
 import { seal } from '../../server/lib/seal';
 import { resetProjectsApp } from '../../server/projects';
+import { verifiedEquipmentLabor } from '../../server/dtools/labor-records';
 import { resolvePendingLabor } from '../../server/projects/transfer-labor';
 import { createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -49,7 +50,7 @@ const saved = () => db.select().from(items).where(eq(items.projectId, projectId)
 const allowance = { installHours: 1, programmingHours: 0.5 };
 const planned = { installHours: 4.5, programmingHours: 1, totalHours: 5.5, missingItems: 1 };
 
-async function archive(id = sourceId) {
+async function archive(id = sourceId, withPrewire = false) {
   const [run] = (await db.execute<{ id: number }>(sql`
     insert into core.dt_sync_runs(actor,status) values ('transfer test','complete') returning id`)).rows;
   const base = { type: 'Product', brand: device.brand, partNumber: device.modelPartSku, quantity: 2 };
@@ -57,12 +58,15 @@ async function archive(id = sourceId) {
   const raw = {
     id, number, locations: [{ id: 1, name: 'Den' }, { id: 2, name: 'Hall' }],
     laborTypes: [{ id: 1, name: 'Installation', totalTimeInSeconds: 16200 },
-      { id: 2, name: 'Programming', totalTimeInSeconds: 3600 }],
+      { id: 2, name: 'Programming', totalTimeInSeconds: 3600 },
+      ...(withPrewire ? [{ id: 3, name: 'Pre-wire (2 Techs)', totalTimeInSeconds: 75600 }] : [])],
     items: [
-      { ...base, id: 32, locationId: 2, laborItems: [{ laborTypeId: 1, time: 60 }] },
+      { ...base, id: 32, locationId: 2, laborItems: [{ laborTypeId: 1, time: 60 },
+        ...(withPrewire ? [{ laborTypeId: 3, time: 450 }] : [])] },
       { ...base, id: 31, locationId: 1, laborItems: split },
       { ...base, id: 33, locationId: 1, isClientSupplied: true, laborItems: [{ laborTypeId: 1, time: 15 }] },
-      { ...base, id: 34, quantity: 1, partNumber: 'B-2' },
+      { ...base, id: 34, quantity: 1, partNumber: 'B-2',
+        ...(withPrewire ? { laborItems: [{ laborTypeId: 3, time: 360 }] } : {}) },
       { id: 35, type: 'Product', name: 'Extra Parts & Materials', quantity: 2, laborItems: split },
     ],
   };
@@ -136,4 +140,39 @@ it('requires admin and a pinned archive for repairs, previews without writing an
   const nextRun = await archive();
   await admin.post(repair).send({ ...args, runId: nextRun }).expect(409);
   expect(await saved()).toEqual(after);
+});
+
+it('fills only verified missing prewire on mixed and dedicated lines, and never multiplies by crew size', async () => {
+  await admin.post(load).send(importArgs()).expect(200);
+  const runId = await archive(sourceId, true);
+  const hall = (await saved()).find(i => i.location === 'Hall')!;
+  await db.update(items).set({ installHoursPerUnit: 1, programmingHoursPerUnit: 0 }).where(eq(items.id, hall.id));
+  const before = await saved();
+  const target = { projectId, sourceId, runId };
+  const preview = (await admin.post(repair).send({ ...target, mode: 'preview' }).expect(200)).body.result;
+  expect(preview).toMatchObject({ updated: 4, planned: { installHours: 4.5, programmingHours: 1,
+    prewireHours: 21, totalHours: 26.5, missingItems: 0 } });
+  expect(await saved()).toEqual(before);
+  const apply = { ...target, mode: 'apply', confirm: 'transfer_labor:' + projectId };
+  expect((await admin.post(repair).send(apply).expect(200)).body.result.planned).toEqual(preview.planned);
+  const after = await saved();
+  expect(after.find(i => i.id === hall.id)).toMatchObject({
+    installHoursPerUnit: 1, programmingHoursPerUnit: 0, prewireHoursPerUnit: 7.5 });
+  expect(after.find(i => i.itemName === 'Bracket')).toMatchObject({
+    installHoursPerUnit: 0, programmingHoursPerUnit: 0, prewireHoursPerUnit: 6 });
+  expect(after.filter(i => i.location === 'Den').every(i => i.prewireHoursPerUnit == null)).toBe(true);
+  expect((await admin.post(repair).send(apply).expect(200)).body.result.updated).toBe(0);
+  expect(await saved()).toEqual(after);
+});
+
+it('requires explicit prewire component evidence and reconciles seconds against the complete header', () => {
+  const cable = { type: 'Product', name: 'Wire', quantity: 3, laborItems: [{ laborTypeId: 3, time: 18000 }] };
+  const standalone = { type: 'Labor', laborTypeId: 3, quantity: 1, unitLaborTime: 3600 };
+  const from = (name: string, totalTimeInSeconds = 57600) => verifiedEquipmentLabor({
+    items: [cable, standalone, { ...cable, isOptional: true }], laborTypes: [{ id: 3, name, totalTimeInSeconds }] });
+  const rates = from('Prewire');
+  expect(rates.size).toBe(1);
+  expect(rates.get(cable)).toEqual({ installHoursPerUnit: 0, programmingHoursPerUnit: 0, prewireHoursPerUnit: 5 });
+  expect(from('Other').size).toBe(0);
+  expect(from('Prewire', 54000).size).toBe(0);
 });

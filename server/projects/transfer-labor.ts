@@ -3,12 +3,11 @@ import { items, projects } from '@shared/schema/projects';
 import { plannedLaborSummary } from '@shared/projects/labor';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
-import { verifiedEquipmentLabor } from '../dtools/labor-records';
+import { type EquipmentRates, verifiedEquipmentLabor } from '../dtools/labor-records';
 import { conflict } from '../lib/http';
 import { archivedProject, isPartsAllowance, matchingEquipment } from './archived-equipment';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-type Rates = { installHoursPerUnit: number; programmingHoursPerUnit: number };
 
 export async function allowanceLabor(db: Pick<Db, 'execute'>, projectId: string) {
   const [row] = (await db.execute<{ installHours: number; programmingHours: number }>(sql`
@@ -42,7 +41,7 @@ export async function transferLabor(tx: Tx, projectId: string, sourceId: string,
     return { projectId, status: 'unverified', updated: 0 };
   }
   const saved = await tx.select().from(items).where(eq(items.projectId, projectId)).for('update');
-  const planned = new Map<string, Rates>();
+  const planned = new Map<string, EquipmentRates>();
   const unresolved: string[] = [];
   const hasAllowance = saved.some(i => isPartsAllowance({name:i.itemName}) ||
     isPartsAllowance({brand:i.brand,model:i.modelPartSku}));
@@ -59,15 +58,17 @@ export async function transferLabor(tx: Tx, projectId: string, sourceId: string,
   const uses = new Map<object, number>();
   for (const { matches } of candidates) for (const p of matches) uses.set(p, (uses.get(p) ?? 0) + 1);
   for (const { item, matches } of candidates) {
-    if (item.installHoursPerUnit != null && item.programmingHoursPerUnit != null) continue;
+    if (item.installHoursPerUnit != null && item.programmingHoursPerUnit != null &&
+        (item.prewireHoursPerUnit != null || !matches.some(p => labor.get(p)?.prewireHoursPerUnit != null))) continue;
     const rate = matches[0] && labor.get(matches[0]);
     const consistent = rate && matches.every(p => {
       const r = labor.get(p);
       return uses.get(p)! <= matches.length && r?.installHoursPerUnit === rate.installHoursPerUnit &&
-        r.programmingHoursPerUnit === rate.programmingHoursPerUnit;
+        r.programmingHoursPerUnit === rate.programmingHoursPerUnit && r.prewireHoursPerUnit === rate.prewireHoursPerUnit;
     });
     if (!consistent || (item.installHoursPerUnit != null && item.installHoursPerUnit !== rate.installHoursPerUnit) ||
-        (item.programmingHoursPerUnit != null && item.programmingHoursPerUnit !== rate.programmingHoursPerUnit)) {
+        (item.programmingHoursPerUnit != null && item.programmingHoursPerUnit !== rate.programmingHoursPerUnit) ||
+        (item.prewireHoursPerUnit != null && rate.prewireHoursPerUnit != null && item.prewireHoursPerUnit !== rate.prewireHoursPerUnit)) {
       unresolved.push(item.id);
       continue;
     }
@@ -80,12 +81,14 @@ export async function transferLabor(tx: Tx, projectId: string, sourceId: string,
   };
   if (options.mode === 'preview') return result;
   if (planned.size) {
-    const values = [...planned].map(([id, rate]) => sql`(${id}::varchar,${rate.installHoursPerUnit}::float8,${rate.programmingHoursPerUnit}::float8)`);
+    const values = [...planned].map(([id, rate]) => sql`(${id}::varchar,${rate.installHoursPerUnit}::float8,
+      ${rate.programmingHoursPerUnit}::float8,${rate.prewireHoursPerUnit ?? null}::float8)`);
     await tx.execute(sql`update projects.items i set
       install_hours_per_unit=coalesce(i.install_hours_per_unit,v.install),
       programming_hours_per_unit=coalesce(i.programming_hours_per_unit,v.program),
+      prewire_hours_per_unit=coalesce(i.prewire_hours_per_unit,v.prewire),
       updated_at=now(), updated_by_user_id=coalesce(${options.userId ?? null},i.updated_by_user_id)
-      from (values ${sql.join(values,sql`,`)}) as v(id,install,program)
+      from (values ${sql.join(values,sql`,`)}) as v(id,install,program,prewire)
       where i.project_id=${projectId} and i.id=v.id`);
   }
   await tx.execute(sql`insert into projects.labor_transfers(project_id,source_id,run_id,allowance_install_hours,allowance_programming_hours)
