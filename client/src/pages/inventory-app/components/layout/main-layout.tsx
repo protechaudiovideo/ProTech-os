@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useInventoryExport } from "@/pages/inventory-app/hooks/use-inventory-export";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { ModuleTabs, type ModuleTab } from "@/components/page-chrome";
-import { Download, Boxes, Search, FileText, Settings, ListChecks, TrendingDown, Plus, FolderInput, Trash2, PackageCheck, ClipboardList } from "lucide-react";
+import { Download, Boxes, FolderCog, FileText, Settings, ListChecks, TrendingDown, Plus, FolderInput, Trash2, PackageCheck, ClipboardList } from "lucide-react";
 import { InventoryPathLayer } from "../inventory/inventory-path";
 import { AddLocationModal } from "@/pages/inventory-app/components/inventory/add-location-modal";
 import { MoveItemsModal } from "@/pages/inventory-app/components/inventory/move-items-modal";
@@ -107,7 +107,7 @@ function InventoryLayout({ children }: MainLayoutProps) {
   }, [hasSelection, selectMode, setSelectMode]);
 
   const sections: ModuleTab[] = [
-    { href: "/inventory", label: "Inventory", icon: Boxes, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
+    { href: "/", label: "Inventory", icon: Boxes, testId: "nav-search", active: location === "/" },
     { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock", active: location.startsWith("/low-stock") },
     { href: "/staging", label: "Staging", icon: PackageCheck, testId: "nav-staging" },
   ];
@@ -138,7 +138,7 @@ function InventoryLayout({ children }: MainLayoutProps) {
     <div className="flex flex-col bg-background">
       <ModuleTabs label="Inventory sections" moreLabel="More" tabs={sections} more={[
         { href: "/reservations", label: "Project reservations", icon: ClipboardList },
-        { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
+        { href: "/inventory", label: "Organize", icon: FolderCog, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
         { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },
         { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
         { href: "/settings", active: false, label: "Export inventory CSV", icon: Download,
@@ -151,10 +151,10 @@ function InventoryLayout({ children }: MainLayoutProps) {
       />}
       <main
         ref={scrollArea}
-        className="inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip md:overflow-x-hidden"
+        className={`inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip ${location === "/" ? "" : "md:overflow-x-hidden"}`}
       >
         <FolderSearchSlot.Provider value={folderSlot}>
-          <InventoryPathLayer enabled={phone && (location === "/" || location.startsWith("/location/"))} content={scrollArea}>
+          <InventoryPathLayer enabled={phone && location.startsWith("/location/")} content={scrollArea}>
             {children}
           </InventoryPathLayer>
         </FolderSearchSlot.Provider>

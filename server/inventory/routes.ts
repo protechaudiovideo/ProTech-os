@@ -10,6 +10,7 @@ import { getStorage } from "../platform/files";
 import { notify } from "../platform/notifications";
 import { getDb } from "../db";
 import { inventoryUser } from "./protech-auth";
+import { HttpError } from "../lib/http";
 import { pool } from "./db";
 import { registerProjectDeductionRoutes } from "./integrations/project-deduction-routes";
 import { auditRequestContext } from "./audit-source";
@@ -23,6 +24,8 @@ import {
   resetPasswordSchema,
   createUserSchema,
   insertItemSchema,
+  guardedQuantitySchema,
+  type QuantityGuards,
   insertFolderSchema,
   insertFolderGroupSchema,
   insertFolderSectionSchema,
@@ -38,7 +41,9 @@ import {
   type Item,
 } from "@shared/schema/inventory";
 import { z } from "zod";
-import { searchAndRank } from "./search-scoring";
+import { matchesInventoryText, searchAndRank } from "./search-scoring";
+import { inventoryBrowseFilters, inventoryCatalogInput } from "@shared/inventory-catalog";
+import { setInventoryCatalog, withInventoryCatalog } from "./catalog";
 import { generateSlug, generateUniqueSlug } from "./utils/slug";
 
 
@@ -318,6 +323,7 @@ export async function registerRoutes(
     res.json(location);
   });
 
+  // @mcp inventory_get_location_page
   app.get("/api/locations/:locationId/page-data", requireAuth, async (req, res) => {
     try {
       const location = await resolveLocation(req.params.locationId);
@@ -391,7 +397,9 @@ export async function registerRoutes(
         location,
         currentFolder: currentFolder || null,
         folders,
-        items: isProjectsLocation(location.name) ? await Promise.all(items.map(itemWithReservation)) : items,
+        items: await withInventoryCatalog(isProjectsLocation(location.name)
+          ? await Promise.all(items.map(itemWithReservation))
+          : items.map(item => ({ ...item, folderName: currentFolder!.name, locationName: location.name }))),
         folderGroups,
         folderSections,
         breadcrumbs,
@@ -794,35 +802,45 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/items", requireAuth, async (req, res) => {
-    const { folderId } = req.query;
-    if (!folderId) {
-      return res.status(400).json({ message: "folderId required" });
-    }
-    const items = await storage.getItemsByFolder(folderId as string);
-    
-    // Auto-create folder_groups for items that have groupName but no folder_group record
-    const existingGroups = await storage.getFolderGroupsByFolder(folderId as string);
-    const existingGroupNames = new Set(existingGroups.map(g => g.name));
-    const uniqueGroupNames = new Set<string>();
-    
-    items.forEach(item => {
-      if (item.groupName && !existingGroupNames.has(item.groupName)) {
-        uniqueGroupNames.add(item.groupName);
+  // @mcp inventory_list_items
+  app.get("/api/items", requireAuth, async (req, res, next) => {
+    try {
+      const { folderId } = req.query;
+      if (!folderId) {
+        return res.status(400).json({ message: "folderId required" });
       }
-    });
-    
-    // Create missing folder_groups
-    const groupNamesArray = Array.from(uniqueGroupNames);
-    for (let i = 0; i < groupNamesArray.length; i++) {
-      await storage.createFolderGroup({
-        folderId: folderId as string,
-        name: groupNamesArray[i],
-        sortOrder: existingGroups.length + i,
+      const items = await storage.getItemsByFolder(folderId as string);
+
+      // Auto-create folder_groups for items that have groupName but no folder_group record
+      const existingGroups = await storage.getFolderGroupsByFolder(folderId as string);
+      const existingGroupNames = new Set(existingGroups.map(g => g.name));
+      const uniqueGroupNames = new Set<string>();
+
+      items.forEach(item => {
+        if (item.groupName && !existingGroupNames.has(item.groupName)) {
+          uniqueGroupNames.add(item.groupName);
+        }
       });
+
+      // Create missing folder_groups
+      const groupNamesArray = Array.from(uniqueGroupNames);
+      for (let i = 0; i < groupNamesArray.length; i++) {
+        await storage.createFolderGroup({
+          folderId: folderId as string,
+          name: groupNamesArray[i],
+          sortOrder: existingGroups.length + i,
+        });
+      }
+
+      if (!items.length) return res.json([]);
+      const folder = await storage.getFolder(folderId as string);
+      const location = folder && await storage.getLocation(folder.locationId);
+      if (!folder || !location) return res.status(404).json({ message: "Folder not found" });
+      const rows = items.map(item => ({ ...item, folderName: folder.name, locationName: location.name }));
+      res.json((await withInventoryCatalog(rows)).map(withArtwork));
+    } catch (error) {
+      next(error instanceof HttpError ? error : new Error("Could not load inventory items"));
     }
-    
-    res.json(items.map(withArtwork));
   });
 
   // SPN-060: availability by product, counting stock in project folders and stock promised to jobs.
@@ -832,29 +850,36 @@ export async function registerRoutes(
     res.json(await availabilityFor(query.slice(0, 100)));
   });
 
-  app.get("/api/items/search", requireAuth, async (req, res) => {
-    const { q, category, locationId, folderId } = req.query;
-    const query = (q as string || "").trim();
-    const page = z.object({
-      offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
-      limit: z.coerce.number().int().min(1).max(100).optional(),
-    }).safeParse(req.query);
-    if (!page.success) return res.status(400).json({ message: "Invalid inventory page" });
-    
-    // Fetch items matching the query via database ILIKE (broad matching)
-    const items = await storage.searchItems(query, {
-      category: category as string,
-      locationId: locationId as string,
-      folderId: folderId as string,
-    });
-    
-    // Include items created by imports and project sync. Filter before the ranked limit.
-    const matches = items.map(withArtwork);
-    const selected = req.query.artworkPendingOnly === "true" || req.query.artworkPendingOnly === "1"
-      ? matches.filter(item => item.rackArtwork.status === "pending") : matches;
-    const { offset, limit } = page.data;
-    const end = offset + (limit ?? (query ? 50 : selected.length));
-    res.json((query ? searchAndRank(query, selected, end) : selected).slice(offset, end));
+  // @mcp inventory_search_items
+  app.get("/api/items/search", requireAuth, async (req, res, next) => {
+    try {
+      const page = z.object({
+        q: z.string().trim().default(""),
+        category: z.enum(["device", "equipment", "consumable", "wire"]).optional(),
+        locationId: z.string().optional(), folderId: z.string().optional(),
+        ...inventoryBrowseFilters,
+        offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      }).safeParse(req.query);
+      if (!page.success) return res.status(400).json({ message: "Invalid inventory page" });
+      const { q, area, productGroup, catalogStatus, offset, limit, ...filters } = page.data;
+
+      // Resolve the catalog before text matching so original and current names both
+      // find the same stock. Filters and ranking operate on the complete result set.
+      const stock = await withInventoryCatalog(await storage.searchItems("", filters));
+      const matches = stock.filter(item =>
+        (!area || item.area === area) &&
+        (!productGroup || item.productGroup === productGroup) &&
+        (!catalogStatus || (item.catalog?.status ?? "unmatched") === catalogStatus) &&
+        (!q || matchesInventoryText(q, item))
+      ).map(withArtwork);
+      const selected = req.query.artworkPendingOnly === "true" || req.query.artworkPendingOnly === "1"
+        ? matches.filter(item => item.rackArtwork.status === "pending") : matches;
+      const end = offset + (limit ?? (q ? 50 : selected.length));
+      res.json((q ? searchAndRank(q, selected, end) : selected).slice(offset, end));
+    } catch (error) {
+      next(error instanceof HttpError ? error : new Error("Could not load inventory items"));
+    }
   });
 
   app.get("/api/items/export", requireAuth, async (req, res) => {
@@ -1087,12 +1112,29 @@ export async function registerRoutes(
     res.json({ item, folder, location });
   });
 
-  app.get("/api/items/:id", requireAuth, async (req, res) => {
-    const item = await storage.getItem(req.params.id);
-    if (!item) {
-      return res.status(404).json({ message: "Item not found" });
+  // @mcp inventory_get_item
+  app.get("/api/items/:id", requireAuth, async (req, res, next) => {
+    try {
+      const item = await storage.getItem(req.params.id);
+      if (!item) return res.status(404).json({ message: "Item not found" });
+      const [row] = await withInventoryCatalog([await itemWithReservation(item)]);
+      res.json(withArtwork(row));
+    } catch (error) {
+      next(error instanceof HttpError ? error : new Error("Could not load inventory items"));
     }
-    res.json(withArtwork(await itemWithReservation(item)));
+  });
+
+  // @mcp inventory_set_catalog_link
+  app.patch("/api/items/:id/catalog", requireAuth, async (req, res, next) => {
+    try {
+      const user = (req as any).user as User;
+      if (user.role === "viewer") return res.status(403).json({ message: "Viewers cannot update items" });
+      const input = inventoryCatalogInput.safeParse(req.body);
+      if (!input.success) return res.status(400).json({ message: "Provide an existing product ID or null" });
+      res.json(await setInventoryCatalog(req.params.id, input.data.productId, user.id));
+    } catch (error) {
+      next(error instanceof HttpError ? error : new Error("Could not update inventory catalog link"));
+    }
   });
 
   app.post("/api/items", requireAuth, async (req, res) => {
@@ -1136,6 +1178,7 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp inventory_update_item
   app.patch("/api/items/:id", requireAuth, async (req, res) => {
     try {
       const user = (req as any).user as User;
@@ -1146,6 +1189,15 @@ export async function registerRoutes(
       const existingItem = await storage.getItem(req.params.id);
       if (!existingItem) {
         return res.status(404).json({ message: "Item not found" });
+      }
+
+      let guards: QuantityGuards | undefined;
+      if (req.body?.expectedUpdatedAt !== undefined || req.body?.expectedQuantity !== undefined) {
+        const input = guardedQuantitySchema.safeParse(req.body);
+        if (!input.success) return res.status(400).json({ message: "Stock checks require a quantity-only update" });
+        const { quantity, ...conditions } = input.data;
+        guards = conditions;
+        req.body = { quantity };
       }
 
       const beforeStatus = existingItem.consumableStatus;
@@ -1174,7 +1226,8 @@ export async function registerRoutes(
         }
       }
       
-      const item = await storage.updateItem(req.params.id, req.body);
+      const item = await storage.updateItem(req.params.id, req.body, guards);
+      if (!item && guards) return res.status(409).json({ message: "Stock changed. Refresh the item before adjusting it." });
       const afterStatus = item?.consumableStatus;
       
       const locationPath = await getBreadcrumbPath(existingItem.folderId);

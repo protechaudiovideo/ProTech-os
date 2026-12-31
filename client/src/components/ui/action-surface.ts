@@ -24,6 +24,9 @@ const surfaces = {
   'tab-card': 'flex min-h-control-prominent items-center gap-2 rounded-lg border bg-card px-2 py-1 text-left text-label font-medium aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:text-accent-foreground',
   record: 'min-w-0 max-w-full text-left font-semibold hover:text-brand-ink hover:underline focus-visible:text-brand-ink [overflow-wrap:anywhere]',
   'section-tab': choiceLabel + ' relative inline-flex min-h-control-compact items-center justify-center gap-1 px-1.5 text-ink-muted hover:text-ink aria-[current=page]:text-ink max-md:px-1',
+  'filter-tab': choiceLabel + ' relative inline-flex min-h-control-compact items-center justify-center gap-1 px-1.5 max-md:px-1 rounded-none border-b-2 border-transparent text-small text-ink-muted hover:text-ink aria-[current=page]:border-brand aria-[current=page]:text-brand-ink',
+  'index-row': row + ' min-h-control-compact rounded-lg px-2 py-1 text-small font-medium aria-pressed:bg-brand-soft aria-pressed:text-brand-ink',
+  'group-heading': row + ' min-h-control-compact px-1 text-sm font-semibold text-brand-ink',
   'directory-row': row + ' min-h-control-row gap-3 px-4 py-2.5 text-inherit active:bg-surface-sunk',
   'section-step': 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-small text-ink-muted hover:bg-surface-sunk aria-[current=step]:bg-brand-soft aria-[current=step]:text-brand-ink max-[880px]:min-h-control-row', // design-exception: Intake switches to the phone section menu at the existing 880px breakpoint.
   'detail-row': row + ' min-h-control-prominent px-3 py-2 md:min-h-control-row md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60',

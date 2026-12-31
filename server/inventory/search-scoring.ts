@@ -1,6 +1,9 @@
+import type { InventoryCatalog } from "@shared/inventory-catalog";
+
 type SearchableItem = {
   id: string;
   name: string;
+  catalog?: InventoryCatalog | null;
   barcode?: string | null;
   tags?: string[] | null;
   groupName?: string | null;
@@ -121,6 +124,18 @@ function scoreTags(
   return { score: 0, matchType: 'none' };
 }
 
+function linkedFields(item: SearchableItem) {
+  if (item.catalog?.status !== "linked") return [];
+  const { name, model, sku } = item.catalog.product;
+  return [name, model, sku];
+}
+
+export function matchesInventoryText(query: string, item: SearchableItem) {
+  const needle = query.toLowerCase();
+  return [item.name, item.barcode, item.groupName, item.folderName, ...(item.tags ?? []), ...linkedFields(item)]
+    .some(value => value?.toLowerCase().includes(needle));
+}
+
 export function scoreItem<T extends SearchableItem>(query: string, item: T): ScoredItem<T> {
   if (!query || query.trim().length === 0) {
     return { item, score: 1, matchType: 'all' };
@@ -138,7 +153,8 @@ export function scoreItem<T extends SearchableItem>(query: string, item: T): Sco
     }
   };
 
-  updateBest(scoreField(query, item.name, FIELD_WEIGHTS.name));
+  const names = [item.name, ...linkedFields(item)].map(name => scoreField(query, name, FIELD_WEIGHTS.name));
+  updateBest(names.reduce((best, next) => next.score > best.score ? next : best));
   updateBest(scoreField(query, item.barcode, FIELD_WEIGHTS.barcode));
   updateBest(scoreTags(query, item.tags));
   updateBest(scoreField(query, item.groupName, FIELD_WEIGHTS.groupName));
@@ -166,7 +182,7 @@ export function searchAndRank<T extends SearchableItem>(
     .map(item => scoreItem(query, item))
     .filter(result => {
       // For short queries (1-2 chars), require a meaningful match (not just contains)
-      // For longer queries, keep all items since database already filtered
+      // For longer queries, keep all items since the caller already filtered
       if (isShortQuery) {
         return result.score > 0;
       }

@@ -32,3 +32,33 @@
     border-top-width: 1px;
   }
 }
+
+/* The desktop group list stays reachable under the location tabs. */
+.inventory-index {
+  --index-top: calc(var(--shell-header-height) + var(--spacing-control-compact) + var(--spacing) * 4);
+  position: sticky;
+  top: var(--index-top);
+  max-height: calc(100dvh - var(--index-top) - var(--spacing) * 2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* Keep the item's own border available for selection. Dividers follow the
+   grid, including when a wrapped name makes one of the two rows taller. */
+.inventory-stock-list > [data-drop-type="item"] {
+  border-radius: 0;
+}
+.inventory-stock-list > [data-drop-type="item"]:nth-child(n+2) {
+  box-shadow: 0 -1px var(--hairline);
+}
+@container stock (width >= 56rem) {
+  .inventory-stock-list:not([hidden]) {
+    column-gap: 0;
+  }
+  .inventory-stock-list > [data-drop-type="item"]:nth-child(2) {
+    box-shadow: none;
+  }
+  .inventory-stock-list > [data-drop-type="item"]:nth-child(even):not([data-selected]) {
+    border-left-color: var(--hairline);
+  }
+}

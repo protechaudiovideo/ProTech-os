@@ -2,9 +2,11 @@ import { z } from "zod";
 import {
   insertItemSchema, insertFolderSchema, insertFolderGroupSchema,
   insertFolderSectionSchema, insertLocationSchema, updateAppSettingsSchema,
-  batchUpdateItemsSchema, createUserSchema, projectWebhookSchema,
+  batchUpdateItemsSchema, createUserSchema, projectWebhookSchema, inventoryQuantityGuards,
 } from "@shared/schema/inventory";
 import { deductionLinkSchema, deductionListSchema, deductionFlagListSchema } from "@shared/inventory/project-deductions";
+import { inventoryBrowseFilters, inventoryCatalogInput } from "@shared/inventory-catalog";
+import { INVENTORY_GROUPS } from "@shared/inventory-groups";
 import { sendTestReservedConflictAlert } from "./test-reserved-conflict-alert";
 
 interface ToolDefinition {
@@ -46,7 +48,7 @@ const logsQuery = z.object({
     startDate: z.string().optional(), endDate: z.string().optional(),
   }).default({}),
 });
-const itemUpdates = insertItemSchema.partial();
+const itemUpdates = insertItemSchema.partial().extend(inventoryQuantityGuards);
 const userUpdates = z.object({
   role: z.enum(["admin", "technician", "viewer"]).optional(),
   isDisabled: z.boolean().optional(),
@@ -57,7 +59,7 @@ export const inventoryTools: InventoryTool[] = [
   read("get_current_user", "Read the account and role used by this MCP connection.", "/api/auth/me"),
   read("list_locations", "List all inventory locations, including Projects.", "/api/locations"),
   read("get_location", "Read a location by ID or slug.", "/api/locations/:id", idArgs),
-  read("get_location_page", "Read a location's folders, items, groups, sections and breadcrumbs.", "/api/locations/:locationId/page-data",
+  read("get_location_page", "Read a location's folders, items with catalog matches, groups, sections and breadcrumbs.", "/api/locations/:locationId/page-data",
     z.object({ locationId: id, query: z.object({ folderId: id.optional() }).default({}) })),
   write("create_location", "Create an inventory location.", "POST", "/api/locations", dataArgs(insertLocationSchema), true),
   write("update_location", "Rename a location or change its icon, color and order.", "PATCH", "/api/locations/:id", editArgs(insertLocationSchema.partial()), true),
@@ -85,12 +87,22 @@ export const inventoryTools: InventoryTool[] = [
   write("delete_section", "Delete a folder section.", "DELETE", "/api/folder-sections/:id", idArgs, false, true),
   write("reorder_folder_contents", "Reorder mixed sections, groups and items inside a folder.", "POST", "/api/folders/:folderId/reorder-contents",
     z.object({ folderId: id, data: z.object({ orderedList: z.array(z.object({ type: z.enum(["section", "group", "item"]), id })).max(1000) }) })),
-  read("list_items", "List all items inside a folder, including rackArtwork and model power evidence.", "/api/items", z.object({ query: folderQuery })),
-  read("search_items", "Search names, tags, barcodes, folders and groups, including reserved project items with reservation details and available quantities (available already excludes units promised to jobs; see promisedTo). Includes model power evidence. Set query.artworkPendingOnly to find stock needing Rack Builder illustrations. Omit q to include every match or page with query.offset and query.limit after filtering.", "/api/items/search",
-    z.object({ query: z.object({ q: z.string().optional(), artworkPendingOnly: z.boolean().optional(), offset: z.int().min(0).max(1_000_000).optional(), limit: z.int().min(1).max(100).optional(), category: z.enum(["device", "equipment", "consumable", "wire"]).optional(), locationId: id.optional(), folderId: id.optional() }).default({}) })),
+  read("list_items", "List all items inside a folder, including catalog matches, rackArtwork and model power evidence.", "/api/items", z.object({ query: folderQuery })),
+  read("search_items", "Search stock and linked product names, tags, barcodes, folders and groups. Omit query.q to browse. Filter by area, productGroup or catalogStatus before paging with offset and limit. Use query.area=stock for ordinary stock. groupName retains the physical shelf or folder group. Use catalog.product.name for display only when linked. Includes project reservations, power and available quantities excluding promisedTo. Set artworkPendingOnly to find missing Rack Builder illustrations.", "/api/items/search",
+    z.object({ query: z.object({
+      ...inventoryBrowseFilters,
+      productGroup: inventoryBrowseFilters.productGroup.describe(`Browse group such as ${INVENTORY_GROUPS.join(", ")}, or a custom productGroup returned by this search.`),
+      q: z.string().optional(),
+      artworkPendingOnly: z.boolean().optional(),
+      offset: z.int().min(0).max(1_000_000).optional(),
+      limit: z.int().min(1).max(100).optional(),
+      category: z.enum(["device", "equipment", "consumable", "wire"]).optional(),
+      locationId: id.optional(), folderId: id.optional(),
+    }).default({}) })),
   read("check_availability", "Check counts by product name, including project folders, room reservations, exact shelf links and earlier job promises. Available excludes held units. A name may cover multiple models. Use inventory_staging to verify exact stock before reserving it for a room.", "/api/availability",
     z.object({ query: z.object({ q: z.string().min(2).max(100) }) })),
-  read("get_item", "Read an inventory item including its derived rackArtwork status and power evidence.", "/api/items/:id", idArgs),
+  read("get_item", "Read one inventory item's original name, area, productGroup, catalog match, derived rackArtwork and power evidence. Use catalog.product.name only for linked items. Verify model, variant and length before accepting a suggestion. A standalone item may retain a dismissedCandidate.", "/api/items/:id", idArgs),
+  write("set_catalog_link", "Link one inventory item to an active product. Set data.productId to a verified catalog.product.id from inventory_get_item or product ID from crm_search_catalog. Pass null to unlink or dismiss a suggestion and keep the item standalone. Preserves stock, original name and catalog records. Read back with inventory_get_item.", "PATCH", "/api/items/:id/catalog", editArgs(inventoryCatalogInput)),
   read("read_item_image", "Read an item's saved product photo as an MCP image for visual inspection.", "/api/items/:id", idArgs),
   read("find_item_by_barcode", "Find an inventory item by barcode.", "/api/items/barcode/:barcode", z.object({ barcode: id })),
   read("list_items_by_order", "Read items in manual display order.", "/api/items/by-sort-order", z.object({ query: folderQuery })),
@@ -98,7 +110,7 @@ export const inventoryTools: InventoryTool[] = [
     z.object({ query: z.object({ folderId: id, tags: z.string() }) })),
   read("list_low_stock", "Read items requiring replenishment.", "/api/items/low-stock"),
   write("create_item", "Create an item with quantity, condition, group, barcode, tags, wire length, costs and low-stock settings. Returns power evidence and rackArtwork separately from the stock photo.", "POST", "/api/items", dataArgs(insertItemSchema)),
-  write("update_item", "Update item details, quantity, consumable/project status, tracking mode, tags, prices or low-stock dismissal. Audit logs and alerts are always enabled. Returns updated rackArtwork and power evidence.", "PATCH", "/api/items/:id", editArgs(itemUpdates)),
+  write("update_item", "Update item details, quantity, consumable/project status, tracking mode, tags, prices or low-stock dismissal. For quantity-only changes or undo, include data.expectedQuantity and data.expectedUpdatedAt from the last read or successful write. On conflict, reread the item before adjusting it. Audit logs and alerts are always enabled. Returns updated rackArtwork and power evidence.", "PATCH", "/api/items/:id", editArgs(itemUpdates)),
   { ...write("duplicate_item", "Copy an item to a specified folder, preserving its details but not its source-project identity.", "POST", "/api/items",
     z.object({ id, targetFolderId: id, name: z.string().min(1).optional() })), duplicate: true },
   write("delete_item", "Permanently delete an item; obtain user approval first.", "DELETE", "/api/items/:id", idArgs, false, true),

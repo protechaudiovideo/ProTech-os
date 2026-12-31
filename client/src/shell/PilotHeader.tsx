@@ -6,7 +6,7 @@ import { Link } from 'wouter';
 import {
   AudioLines, BookOpen, Boxes, Calculator, ChevronDown, ClipboardCheck, ClipboardList,
   CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, PackageCheck, Plug,
-  ReceiptText, Search, Settings, Target, TrendingDown, Users, Wallet, type LucideIcon,
+  ReceiptText, FolderCog, Settings, Target, TrendingDown, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
@@ -33,9 +33,9 @@ export function pilotPage(path: string, search: string): Kind | null {
 
 const sections: Record<Kind, Section[]> = {
   staging: [
-    ['Inventory', '/inventory/inventory', Boxes], ['Low stock', '/inventory/low-stock', TrendingDown],
+    ['Inventory', '/inventory', Boxes], ['Low stock', '/inventory/low-stock', TrendingDown],
     ['Staging', '/inventory/staging', PackageCheck], ['Project reservations', '/inventory/reservations', ClipboardList],
-    ['Search', '/inventory', Search], ['Logs', '/inventory/logs', FileText], ['Settings', '/inventory/settings', Settings, true],
+    ['Organize', '/inventory/inventory', FolderCog], ['Logs', '/inventory/logs', FileText], ['Settings', '/inventory/settings', Settings, true],
   ],
   opportunities: [
     ['Overview', '/proposals/overview', LayoutDashboard], ['Opportunities', '/proposals/opportunities', Target],

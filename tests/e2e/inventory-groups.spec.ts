@@ -19,10 +19,11 @@ test.beforeEach(async ({ page }) => {
     toggles,
     { ...toggles, id: 'ties', name: 'Cable ties' },
     { ...stock, id: 'hdmi', name: 'HDMI cable', groupId: 'c', groupName: 'Cables' },
+    { ...stock, id: 'xlr', name: 'XLR cable', groupId: 'c', groupName: 'Cables' },
     { ...stock, id: 'tape', name: 'Tape', category: 'consumable', consumableStatus: 'good', sortOrder: 3 },
     { ...stock, id: 'level', name: 'Level', sortOrder: 4 },
   ];
-  const other = { ...toggles, id: 'anchors', name: 'Anchors', groupId: 'other', folderId: 'b', folderName: 'Spare', folderSlug: 'spare' };
+  const other = { ...toggles, id: 'anchors', name: 'Zinc anchors', groupId: 'other', folderId: 'b', folderName: 'Spare', folderSlug: 'spare' };
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
     '/api/inventory/auth/me': { user },
@@ -46,7 +47,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('stock pairs left to right on desktop and stacks on small screens in search and folders', async ({ page, isMobile }) => {
+test('stock pairs left to right on desktop and stacks on small screens in Inventory and folders', async ({ page, isMobile }) => {
   if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
   const checkPair = async (first: string, second: string, paired: boolean) => {
     const left = page.getByTestId(first);
@@ -68,10 +69,12 @@ test('stock pairs left to right on desktop and stacks on small screens in search
   await checkPair('card-location-wh', 'reservation-shortcut', !isMobile);
   for (const url of ['/inventory', '/inventory/location/warehouse/stock']) {
     await page.goto(url);
-    if (url.endsWith('/stock')) await press(page.getByTestId('button-toggle-all-groups'));
+    const inFolder = url.endsWith('/stock');
+    if (inFolder) await press(page.getByTestId('button-toggle-all-groups'));
     await checkPair('row-item-toggles', 'row-item-ties', !isMobile);
-    await checkPair('row-item-tape', 'row-item-level', !isMobile);
-    await press(page.getByTestId('button-group-mount-supplies').first());
+    await checkPair('row-item-hdmi', 'row-item-xlr', !isMobile);
+    if (inFolder) await checkPair('row-item-tape', 'row-item-level', !isMobile);
+    await press(page.getByTestId(inFolder ? 'button-group-mount-supplies' : 'button-group-install-supplies'));
     await expect(page.getByTestId('row-item-ties')).toBeHidden();
     await expect(page.getByTestId('row-item-hdmi')).toBeVisible();
   }
@@ -82,23 +85,45 @@ test('stock pairs left to right on desktop and stacks on small screens in search
   }
 });
 
-test('Search groups with the same name are independent and the global toggle leaves ungrouped stock visible', async ({ page }) => {
+test('desktop sidebar filters by group with compact icons beside the matching titles', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop sidebar');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/inventory');
+  const cables = page.getByTestId('stock-group-cables').filter({ visible: true });
+  const heading = page.getByTestId('button-group-cables');
+  await expect(page.getByTestId('stock-mobile-groups')).toBeHidden();
+  for (const control of [cables, heading]) {
+    await expect(control).toContainText('Cables');
+    const icon = control.locator('svg').first();
+    await expect(icon).toBeVisible();
+    const box = (await icon.boundingBox())!;
+    expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(16);
+  }
+  await press(cables);
+  await expect(page.getByTestId('row-item-hdmi')).toBeVisible();
+  await expect(page.getByTestId('row-item-ties')).toBeHidden();
+  await press(page.getByTestId('stock-group-all').filter({ visible: true }));
+  await expect(page.getByTestId('row-item-ties')).toBeVisible();
+});
+
+test('Inventory combines like supplies across folders and collapses every product group', async ({ page }) => {
   await page.goto('/inventory');
   const all = page.getByTestId('button-toggle-all-groups');
-  const mounts = page.getByTestId('button-group-mount-supplies');
-  await expect(mounts).toHaveCount(2);
+  const supplies = page.getByTestId('button-group-install-supplies');
+  await expect(supplies).toHaveCount(1);
+  await expect(supplies).toContainText('4');
   await expect(all).toHaveAccessibleName(/Collapse all/i);
-  await press(mounts.first());
+  await press(supplies);
   await expect(page.getByTestId('row-item-toggles')).toBeHidden();
-  await expect(page.getByTestId('row-item-anchors')).toBeVisible();
+  await expect(page.getByTestId('row-item-anchors')).toBeHidden();
+  await expect(page.getByTestId('row-item-hdmi')).toBeVisible();
   await expect(all).toHaveAccessibleName(/Expand all/i);
   await press(all);
   await expect(all).toHaveAccessibleName(/Collapse all/i);
-  const grouped = ['toggles', 'ties', 'hdmi', 'anchors'].map(id => page.getByTestId('row-item-' + id));
+  const grouped = ['toggles', 'ties', 'hdmi', 'xlr', 'anchors', 'tape', 'level'].map(id => page.getByTestId('row-item-' + id));
   for (const row of grouped) await expect(row).toBeVisible();
   await press(all);
   for (const row of grouped) await expect(row).toBeHidden();
-  await expect(page.getByTestId('row-item-tape')).toBeVisible();
   await expect(all).toHaveAccessibleName(/Expand all/i);
 });
 
@@ -140,6 +165,11 @@ test('compact quantity controls retain their tap areas and save pending edits th
   const count = page.getByTestId('text-qty-toggles');
   const all = page.getByTestId('button-toggle-all-groups');
   await expect(count).toHaveText('2');
+  for (const control of [minus, plus]) {
+    const icon = (await control.locator('svg').boundingBox())!;
+    expect(Math.max(icon.width, icon.height)).toBeLessThan(16);
+    expect(Math.min(icon.width, icon.height)).toBeGreaterThan(0);
+  }
   if (page.viewportSize()!.width < 768) {
     const inset = await page.getByTestId('button-status-tape').evaluate(el =>
       el.closest('[data-testid="row-item-tape"]')!.getBoundingClientRect().right - el.getBoundingClientRect().right);

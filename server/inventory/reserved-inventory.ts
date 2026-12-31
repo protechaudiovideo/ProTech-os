@@ -16,7 +16,8 @@ export async function itemWithReservation(item: Item) {
     .innerJoin(locations, eq(folders.locationId, locations.id)).where(eq(folders.id, item.folderId));
   if (!context) throw new Error("Item folder context is missing");
   const origins = await originLocationsForItems([item]);
-  return { ...item, ...reservationFields(item, context.folder, context.location, origins.get(item.originFolderId ?? "")) };
+  return { ...item, folderName: context.folder.name, locationName: context.location.name,
+    ...reservationFields(item, context.folder, context.location, origins.get(item.originFolderId ?? "")) };
 }
 
 export async function reservedLocationData(locationId: string, currentFolderId?: string) {

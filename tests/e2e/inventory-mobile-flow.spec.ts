@@ -45,12 +45,18 @@ test('Show in folder reveals the grouped result above search and Back works on t
   if (phone) {
     await expect.poll(() => gap(page)).toBe(14);
     await expect(name).toHaveCSS('font-size', '13px');
-    const heading = id('button-group-mount-supplies').getByText('Mount supplies');
-    expect(Math.abs((await name.boundingBox())!.x - (await heading.boundingBox())!.x)).toBeLessThanOrEqual(1);
+    // The flat view has one small icon per group. Keep the original folder group when locating the item.
+    const heading = id('button-group-install-supplies');
+    await expect(heading).toContainText('Install supplies');
+    const groupIcon = (await heading.locator('svg').first().boundingBox())!;
+    expect(groupIcon.width).toBeLessThanOrEqual(16);
+    const text = (await name.boundingBox())!;
+    expect(text.y).toBeGreaterThanOrEqual(groupIcon.y + groupIcon.height);
+    expect(Math.abs(text.x - groupIcon.x)).toBeLessThanOrEqual(16);
     const plus = (await id('button-qty-plus-i24').boundingBox())!;
     expect(page.viewportSize()!.width - plus.x - plus.width).toBeLessThanOrEqual(22);
     const quantity = id('text-qty-i24');
-    await expect(quantity.locator('span')).toHaveCSS('height', '26px');
+    await expect(quantity.locator('span')).toHaveCSS('height', '24px');
     for (const button of [quantity, id('button-qty-plus-i24'), id('button-qty-minus-i24')]) {
       const box = (await button.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(40);
@@ -75,7 +81,7 @@ test('Show in folder reveals the grouped result above search and Back works on t
       return box.y + box.height <= (await page.locator('.pilot-search').boundingBox())!.y;
     }).toBe(true);
   }
-  // The universal back button returns to Search when the user came from a result.
+  // The universal back button returns to Inventory when the user came from a result.
   {
     const back = page.getByRole('button', { name: 'Go back', exact: true });
     await back.scrollIntoViewIfNeeded();
