@@ -481,7 +481,7 @@ export function Membership({
           {children}
         </section>
       )}
-      <Terms open={panel === 'terms'} onOpenChange={(open) => setPanel(open ? 'terms' : null)} />
+      <Terms version={plan.termsVersion} open={panel === 'terms'} onOpenChange={(open) => setPanel(open ? 'terms' : null)} />
       <Dialog
         open={panel === 'contact' || panel === 'review' || panel === 'support'}
         onOpenChange={(open) => {

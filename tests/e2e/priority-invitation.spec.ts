@@ -106,6 +106,12 @@ test('review a private Priority invitation from email to signature without enrol
   await expect(terms).toBeVisible();
   // Match every word of the source in PDF reading order, excluding repeated version footers.
   const source = termsPages.map((lines) => lines.filter((line) => line !== 'v 4.0'));
+  source[0] = source[0].map((line) => line
+    .replace('1300 S Columbus Blvd #1145, Philadelphia, PA 19147', '1800 N American St, Philadelphia, PA 19122')
+    .replace('Document last updated: 4.23.26', 'Document last updated: 12.31.26'));
+  await expect(terms).toContainText('1800 N American St, Philadelphia, PA 19122');
+  await expect(terms).not.toContainText('Columbus Blvd');
+  await expect(page.getByLabel('Download full PDF')).toHaveAttribute('href', '/membership/terms-v4-1.pdf');
   const rates = source[1].findIndex((text) => text.startsWith('Standard Hourly Rate'));
   const nonMembers = source[1].indexOf('Support for Non-Members:');
   const policy = source[1];

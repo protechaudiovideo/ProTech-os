@@ -5,7 +5,7 @@ import { PDFDocument } from 'pdf-lib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { auditLog, customers, serviceSites } from '@shared/schema';
-import { priorityDocument } from '@shared/service-membership';
+import { previousPriorityDocument, priorityDocument, priorityEditions } from '@shared/service-membership';
 import { localDate, addDays } from '../../server/lifecycle/store';
 import { resetEnvCache } from '../../server/env';
 import { seal } from '../../server/lib/seal';
@@ -179,6 +179,7 @@ it('keeps annual drafts out of contracts and delivery. Only authorized financial
     expect(preview.text).not.toMatch(/Longjohn|System Designer|398-3756/);
   }
   expect(single.emailPreview.text).not.toMatch(/\$|delay|Private biller history|service-access/);
+  expect(single.termsDocument).toEqual(priorityDocument);
   expect(single.upgradeRequests).toEqual([]);
   expect(single.comparison).toMatchObject([
     { tier: 'priority', amount: 182520, firstResponseMinutes: 30, urgentAppointmentDays: 5 },
@@ -469,8 +470,10 @@ it('shows paid support only after reconciliation and withdraws confirmation on a
 });
 
 it('pins the download to the signed edition and responds across midnight', () => {
-  const hash = createHash('sha256').update(readFileSync('client/public/membership/terms-v4.pdf')).digest('hex');
-  expect(priorityDocument).toContain(hash);
+  for (const [version, document] of [['4.0', previousPriorityDocument], ['4.1', priorityDocument]] as const) {
+    const file = readFileSync('client/public' + priorityEditions[version].pdf);
+    expect(document).toContain(createHash('sha256').update(file).digest('hex'));
+  }
   const t = new Date('2026-11-01T03:50:00Z');
   expect(
     responseDue(t, {
@@ -724,4 +727,21 @@ it('keeps owner upgrade notices separate from general outbound and restricts rec
   vi.stubEnv('VERCEL_ENV', 'preview');
   resetEnvCache();
   expect(membershipUpgradeSender()).toBeNull();
+});
+
+it('keeps the issued edition for older offers and signed agreements', async () => {
+  const { admin, client, contractId, page } = await issued();
+  expect(page.membership.termsVersion).toBe('4.1');
+  await db.execute(sql`update core.service_contracts
+    set version=version+1, terms=jsonb_set(terms #- '{membership,termsVersion}', '{document}', to_jsonb(${previousPriorityDocument}::text))
+    where id=${contractId}`);
+  const link = await admin.post('/api/service/contracts/' + contractId + '/link').send({ email }).expect(200);
+  const portal = '/api' + new URL(link.body.url).pathname;
+  const old = (await client.get(portal).expect(200)).body;
+  expect(old.membership.termsVersion).toBe('4.0');
+  expect(old.offer.key).not.toBe(page.offer.key);
+  await client.post(portal + '/setup')
+    .send({ payer: 'Example Payer', email, consent: true, accept: true, key: old.offer.key })
+    .expect(200);
+  expect((await client.get(portal).expect(200)).body.membership.termsVersion).toBe('4.0');
 });

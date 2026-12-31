@@ -1,6 +1,7 @@
 // Public projection of a single, versioned Priority offer. No recipient email or internal review notes.
 export type MembershipPlan = {
   name: string;
+  termsVersion?: TermsVersion;
   property: string;
   address: string;
   theme: 'sports' | 'standard';
@@ -13,8 +14,21 @@ export type MembershipPlan = {
   benefits?: Array<{ title: string; body: string }>;
   signed?: { name: string; at: string; consent: string };
 };
-export const priorityDocument =
+export const previousPriorityDocument =
   'ProTech support v4.0 • 2026-04-23 • SHA256 1e16b1bd209b20360fd790195f720e8ca71cf641518b482344e273ac4382a6ba';
+export const priorityDocument =
+  'ProTech support v4.1 • 2026-12-31 • SHA256 2382b695c9d08833c2c70820bca2529976c737635c244602554d2922da19ec8e';
+export const priorityEditions = {
+  '4.0': { label: 'April 23, 2026 · Version 4.0', pdf: '/membership/terms-v4.pdf' },
+  '4.1': { label: 'December 31, 2026 · Version 4.1', pdf: '/membership/terms-v4-1.pdf' },
+};
+export type TermsVersion = keyof typeof priorityEditions;
+export const currentTermsVersion: TermsVersion = '4.1';
+export function termsVersion(document?: string): TermsVersion | undefined {
+  if (document === priorityDocument) return currentTermsVersion;
+  if (document === previousPriorityDocument) return '4.0';
+}
+
 export const priorityBenefits = [
   {
     title: '24/7 remote support',
@@ -58,6 +72,7 @@ export type MembershipDraft = {
   billedThrough: string | null;
   monthlyRequest: string | null;
   contractId: string | null;
+  termsDocument?: string;
   created: string;
   recipient: string;
   comparison?: ReturnType<typeof import('./membership-comparison').membershipComparison>;

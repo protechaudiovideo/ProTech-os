@@ -264,7 +264,7 @@ export function Review({
           </LayoutStack>
         </form>
       )}
-      <Terms open={terms} onOpenChange={setTerms} />
+      <Terms version={plan.termsVersion} open={terms} onOpenChange={setTerms} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { membershipConfirmation } from '@shared/membership-confirmation';
-import { priorityDocument } from '@shared/service-membership';
+import { previousPriorityDocument, priorityDocument } from '@shared/service-membership';
 import type { Db } from '../db';
 import { env } from '../env';
 import { deliveryReceipt, membershipConfirmationSender, type EmailMessage } from '../platform/email';
@@ -34,7 +34,7 @@ async function claim(db: Db, contractId: string) {
         and s.archived_at is null and u.removed_at is null and u.merged_into_id is null
         and c.family='support' and c.tier='priority' and c.billing_owner='stripe' and c.migration='native'
         and c.cleared and c.acceptance='accepted' and c.coverage='active' and c.cancellation='none'
-        and c.collection<>'hold' and c."authorization"='valid' and c.terms->>'document'=${priorityDocument}
+        and c.collection<>'hold' and c."authorization"='valid' and c.terms->>'document' in (${priorityDocument},${previousPriorityDocument})
         and c.terms->'membership'->>'cadence'=c.cadence and c.terms->'membership'->>'amount'=c.amount_cents::text
         and a.verified_at is not null and a.revoked_at is null and a.snapshot->'terms'=c.terms
         and a.snapshot->>'address'=s.address and a.snapshot->>'site'=c.site_id::text
