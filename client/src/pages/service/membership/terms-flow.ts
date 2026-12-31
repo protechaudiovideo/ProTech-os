@@ -14,7 +14,9 @@ function paragraphs() {
   }
   // Two clauses wrap across extracted blocks on the same page.
   for (const page of [lines[12], lines[17]]) {
-    const i = page.findIndex((line) => line.endsWith('Products and Services and') || line.endsWith('Liability, Notices,'));
+    const i = page.findIndex(
+      (line) => line.endsWith('Products and Services and') || line.endsWith('Liability, Notices,'),
+    );
     if (i >= 0) page[i] += ' ' + page.splice(i + 1, 1)[0];
   }
   return lines.flat().flatMap((line) =>
@@ -46,13 +48,19 @@ const original = paragraphs().map((text, i): Block => {
 });
 
 // The original PDF and transcription stay unchanged for agreements issued under 4.0.
+const updatedAddress = original.map((block) => {
+  if (block.text === 'Business Address: 1300 S Columbus Blvd #1145, Philadelphia, PA 19147')
+    return { ...block, text: 'Business Address: 1800 N American St, Philadelphia, PA 19122' };
+  if (block.text === 'Document last updated: 4.23.26') return { ...block, text: 'Document last updated: 12.31.26' };
+  return block;
+});
+
 export const termsFlow = {
   '4.0': original,
-  '4.1': original.map((block) => {
-    if (block.text === 'Business Address: 1300 S Columbus Blvd #1145, Philadelphia, PA 19147')
-      return { ...block, text: 'Business Address: 1800 N American St, Philadelphia, PA 19122' };
-    if (block.text === 'Document last updated: 4.23.26')
-      return { ...block, text: 'Document last updated: 12.31.26' };
-    return block;
-  }),
+  '4.1': updatedAddress,
+  '4.2': updatedAddress.map((block) =>
+    block.text.startsWith('Entire Agreement.') && block.text.endsWith('herein. We reserve the right to')
+      ? { ...block, text: block.text.slice(0, -' We reserve the right to'.length) }
+      : block,
+  ),
 };
