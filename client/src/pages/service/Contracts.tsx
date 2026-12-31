@@ -6,7 +6,8 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { useId, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearchParams } from 'wouter';
+import { PriorityInvitations } from './PriorityInvitations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { post } from '@/lib/api';
 import { CalendarDays, Download } from 'lucide-react';
@@ -321,9 +322,19 @@ function Overview({ d }: { d: Desk }) {
   );
 }
 export function Contracts({ overview = false }: { overview?: boolean }) {
-  const query = new URLSearchParams(location.search),
-    [view, set] = useState('list');
+  const [params, changeParams] = useSearchParams();
+  const query = new URLSearchParams(params);
+  const invitation = query.get('invitation');
+  query.delete('invitation');
+  const [selected, set] = useState(invitation ? 'Enroll' : 'list');
+  function openInvitation(id?: string) {
+    const next = new URLSearchParams(query);
+    if (id) next.set('invitation', id);
+    changeParams(next);
+  }
   const { data: d, error } = useQuery<Desk>({ queryKey: [url + '?' + query] });
+  const invitations = !!d?.admin && d.money;
+  const view = !d?.admin ? 'list' : invitation && invitations ? 'Enroll' : selected;
   return (
     <div className="w-full min-w-0 space-y-4 text-sm">
       <ServiceTabs />
@@ -353,13 +364,20 @@ export function Contracts({ overview = false }: { overview?: boolean }) {
                 { value: 'Enroll', label: 'Enroll' },
               ]}
               value={view}
-              onChange={set}
+              onChange={(value) => {
+                set(value);
+                if (invitation) openInvitation();
+              }}
             />
           )}
           {view === 'Transition' ? (
             <Transition />
           ) : view === 'Enroll' ? (
-            <Enroll enabled={d.enrollment} />
+            invitation && invitations ? (
+              <PriorityInvitations key={invitation} id={invitation} open={openInvitation} />
+            ) : (
+              <Enroll enabled={d.enrollment} invite={invitations ? () => openInvitation('all') : undefined} />
+            )
           ) : (
             <Filters items={d.contracts} money={d.money} today={d.today} />
           )}
@@ -543,7 +561,7 @@ function usePreview() {
   );
   return { preview, footer, clear: () => save(undefined), message };
 }
-function Enroll({ enabled }: { enabled: boolean }) {
+function Enroll({ enabled, invite }: { enabled: boolean; invite?: () => void }) {
   const { data } = useQuery<{ sites: Site[] }>({ queryKey: ['/api/service/sites'] });
   const [tier, choose] = useState('priority'),
     [cadence, period] = useState('annual');
@@ -590,7 +608,13 @@ function Enroll({ enabled }: { enabled: boolean }) {
         }
       }}
     >
-      <h2 className="font-semibold">Standalone agreement</h2>
+      <LayoutRow className="@container justify-between">
+        <h2 className="font-semibold">
+          <span className="@max-xs:sr-only">Standalone agreement</span>
+          <span className="@xs:hidden" aria-hidden>Agreement</span>
+        </h2>
+        {invite && <Button type="button" variant="link" size="inline" data-tap="inline" onClick={invite}>Priority invitation</Button>}
+      </LayoutRow>
       {!enabled && <p>Preview only. Enrollment is off.</p>}
       <div className={formGrid}>
         <label className={fieldLabelClass}>

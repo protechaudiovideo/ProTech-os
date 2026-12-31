@@ -4,6 +4,8 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import Stripe from 'stripe';
 import type { Invoice } from '@shared/schema';
+import { priorityDocument, priorityConsent, type MembershipPlan } from '@shared/service-membership';
+import { localDate } from '../lifecycle/store';
 import { cancelInstructions } from '@shared/proposals/service-plans';
 import type { Db } from '../db';
 import { env } from '../env';
@@ -22,13 +24,13 @@ const unavailable=()=>conflict('Service enrollment is unavailable. You can still
 const requireEnabled=()=>{if(!enrollmentEnabled())throw unavailable();};
 type Agreement={
   id:string;number:number;version:number;customer_id:string;site_id:string;address:string;job_id:string|null;
-  terms:{name?:string;terms?:string;benefits?:string[];signer?:string;document?:string;renewal?:string;cancellation?:string;noticeDays?:number;
+  terms:{membership?:MembershipPlan;name?:string;terms?:string;benefits?:string[];signer?:string;document?:string;renewal?:string;cancellation?:string;noticeDays?:number;
     supportOwner?:string;channels?:string;hours?:string;responseMinutes?:number;urgentDays?:number;priority?:string;labor?:string;tripFee?:string;visits?:number;
     monitoring?:string;updates?:string;reviewsPerYear?:number};
   family:string;tier:string;amount_cents:number;cadence:string;starts:string|null;next_bill:string|null;
   acceptance:string;authorization:string;coverage:string;cancellation:string;cancel_on:string|null;
   paid_through:string|null;ends:string|null;method_summary:string|null;billing_owner:string;stripe_customer:string|null;stripe_subscription:string|null;
-  email:string;token_hash:string;
+  email:string;token_hash:string;cleared:boolean;tax_status:string;collection:string;
 };
 const contractView=sql`select c.*, c.starts::text,c.ends::text,c.next_bill::text,c.paid_through::text,c.cancel_on::text,coalesce(nullif(s.address,''),s.name) as address from core.service_contracts c
   join core.service_sites s on s.id=c.site_id and s.customer_id=c.customer_id and s.archived_at is null`;
@@ -37,9 +39,10 @@ const amount=(c:Agreement)=>(c.amount_cents/100).toLocaleString('en-US',{style:'
 const trigger=(c:Agreement)=>c.next_bill?'on '+c.next_bill:c.family==='monitoring'?'once the monitoring provider confirms activation':c.job_id?
   'when my substantial-completion payment clears in full':'on '+c.starts;
 export function consentText(c:Agreement){
+  if(c.terms.membership && (!c.next_bill || c.next_bill===c.terms.membership.starts)) return priorityConsent(c.terms.membership);
   const cadence=c.cadence==='annual'?'year':c.cadence==='quarterly'?'three months':'month';
   const renewal=c.terms.renewal==='fixed'?' through '+c.ends:' until canceled';
-  return `I authorize ProTech Audio & Video to save my card or US bank account with Stripe and charge it without me present for ${nameOf(c)} at ${c.address}. Agreement #${c.number} v${c.version} costs ${amount(c)} ${trigger(c)}, then ${amount(c)} every ${cadence}${renewal}. ${c.terms.cancellation||cancelInstructions}${c.terms.noticeDays!=null?' Give '+c.terms.noticeDays+' days of notice.':''}`;
+  return `I authorize ProTech Audio & Video to save my card or US bank account with Stripe and charge it without me present for ${nameOf(c)} at ${c.address}. Agreement #${c.number} v${c.version} costs ${amount(c)} ${trigger(c)}, then ${amount(c)} every ${cadence}${renewal}. ${c.terms.cancellation||cancelInstructions}${c.terms.noticeDays!=null&&!c.terms.membership?' Give '+c.terms.noticeDays+' days of notice.':''}`;
 }
 function offer(c:Agreement){
   const terms=consentText(c);
@@ -174,6 +177,9 @@ export async function issueServiceAccess(db:Db,contractId:string,actorId:string,
   return db.transaction(async tx=>{
     const [c]=(await tx.execute<Agreement>(sql`${contractView} where c.id=${contractId} and ${validRecipient(email)} for update of c`)).rows;
     if(!c || !email)throw badRequest('Choose a contact on this account.');
+    if(c.terms.membership && !(await tx.execute(sql`select id from core.service_invitations
+      where contract_id=${c.id} and recipient=${email} and discarded_at is null`)).rowCount)
+      throw conflict('Use the original invitation recipient.');
     const expiresAt=new Date(Date.now()+7*86400000).toISOString();
     await tx.execute(sql`update core.service_access set revoked_at=now() where contract_id=${c.id} and revoked_at is null`);
     await tx.execute(sql`insert into core.service_access(token_hash,contract_id,version,email,actor_id,expires_at)
@@ -194,6 +200,14 @@ async function access(db:Db,req:Request){
   return {...c,email:a.email,token_hash:hash(token)};
 }
 function canSetUp(c:Agreement) {
+  const plan=c.terms.membership;
+  if(plan){
+    // Re-check the approved offer when a link is opened and again under the signing lock.
+    if(!c.cleared || c.collection==='hold' || c.terms.document!==priorityDocument ||
+        plan.amount!==c.amount_cents || plan.cadence!==c.cadence || plan.address!==c.address.trim() ||
+        !plan.starts || plan.starts!==c.starts || (!c.stripe_subscription && (plan.starts<localDate() || plan.starts!==c.next_bill)) ||
+        !((plan.tax==='exempt'&&c.tax_status==='exempt')||(plan.tax==='inclusive'&&c.tax_status==='verified'))) return false;
+  }
   return enrollmentEnabled() && !!c.terms.document && !!c.terms.cancellation && c.billing_owner==='stripe' && c.cancellation==='none' &&
     ['pending','accepted'].includes(c.acceptance) && c.amount_cents>0 &&
     (!!c.starts || !!c.job_id || c.family==='monitoring') && (c.terms.renewal==='automatic'||(c.terms.renewal==='fixed'&&!!c.ends));
@@ -220,7 +234,12 @@ export function enrollmentRoutes(db:Db) {
     const {name,benefits,terms,cancellation,noticeDays,renewal,supportOwner,channels,hours,responseMinutes,urgentDays,
       priority,labor,tripFee,visits,monitoring,updates,reviewsPerYear}=c.terms;
     const coverageDetails={supportOwner,channels,hours,responseMinutes,urgentDays,priority,labor,tripFee,visits,monitoring,updates,reviewsPerYear};
-    res.json({name:name||nameOf(c),benefits,terms,coverageDetails,cancellation,noticeDays,renewal,number:c.number,version:c.version,address:c.address,
+    const plan=c.terms.membership;
+    const [signed]=plan && c.acceptance==='accepted'?(await db.execute<{name:string;at:Date;consent:string}>(sql`
+      select details->>'signer' as name,created_at as at,details->>'consent' as consent from core.service_actions
+      where contract_id=${c.id} and action='accept' and details->>'version'=${String(c.version)} order by id desc limit 1`)).rows:[];
+    const membership=plan?{...plan,signed}:undefined;
+    res.json({membership,name:name||nameOf(c),benefits,terms,coverageDetails,cancellation,noticeDays,renewal,number:c.number,version:c.version,address:c.address,
       amount:c.amount_cents,cadence:c.cadence,starts:c.starts,ends:c.ends,paidThrough:c.paid_through,coverage:c.coverage,
       nextBill:c.next_bill,method:c.method_summary,acceptance:c.acceptance,cancelOn:c.cancel_on,authorization:c.authorization,
       offer:canSetUp(c)?offer(c):null,receipts,tickets,proof});
@@ -300,12 +319,12 @@ export function enrollmentRoutes(db:Db) {
           where a.token_hash=${c.token_hash} and a.expires_at>now() and a.revoked_at is null and c.cancellation='none' for update of c`);
         if(!lock.rowCount)throw unavailable();
         const refreshed=await access(tx,req);
-        if(!canSetUp(refreshed)||offer(refreshed).key!==input.key)throw unavailable();
+        if(!canSetUp(refreshed)||offer(refreshed).key!==input.key||refreshed.acceptance!==c.acceptance)throw unavailable();
         if(c.acceptance==='pending'){
           const signed=await tx.execute(sql`update core.service_contracts set acceptance='accepted',updated_at=now() where id=${c.id} and acceptance='pending' returning id`);
           if(!signed.rowCount)throw conflict('Already signed. Refresh your agreement.');
           await tx.execute(sql`insert into core.service_actions(contract_id,action,effective,actor,reason,details) values(
-            ${c.id},'accept',current_date,${input.email},'Signed through service portal',${JSON.stringify({signer:input.payer,version:c.version,terms:c.terms})}::jsonb)`);
+            ${c.id},'accept',current_date,${input.email},'Signed through service portal',${JSON.stringify({signer:input.payer,version:c.version,terms:c.terms,consent:offer(c).terms,offerKey:input.key})}::jsonb)`);
         }
         await recordIntent(tx,[c],input,si.id,customer,state.mode==='live');
       });
