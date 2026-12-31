@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Folder } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { RoomIcon } from "./room-icon";
 
 type Path = { room: string; system?: string };
 
@@ -84,7 +85,7 @@ export function MaterialsPath() {
       <div ref={frame} className="fixed z-10 h-10 empty:pointer-events-none">
         {path && <div className="h-full border-b border-line/60 bg-background" data-testid="materials-path">
           <div className="mx-auto flex h-full max-w-7xl items-center gap-1 px-4 text-[13px] sm:px-6">
-            <Folder aria-hidden className="mr-1 size-4 shrink-0 text-primary" />
+            <RoomIcon room={path.room} className="mr-1 size-icon shrink-0 text-brand" />
             <span title={path.room} className="min-w-0 truncate font-semibold">{path.room}</span>
             {path.system && <>
               <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />

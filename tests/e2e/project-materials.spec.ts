@@ -188,6 +188,7 @@ test('materials show the current room and system during scrolling', async ({ pag
   for (const index of [1,2,0]) {
     await row(index).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     await expect(bar).toHaveText(groups[index].join(''));
+    await expect(bar.locator(index === 2 ? 'svg.lucide-lamp-desk' : 'svg.lucide-cooking-pot')).toBeVisible();
     const header = await page.locator('[data-shell-header]').boundingBox();
     const pinned = await bar.boundingBox();
     expect(pinned!.y).toBeCloseTo(header!.y + header!.height, 0);
@@ -199,7 +200,7 @@ test('materials show the current room and system during scrolling', async ({ pag
       expect((await rooms.boundingBox())!.y).toBeGreaterThanOrEqual(pinned!.y + pinned!.height);
     }
   }
-  // The folder bar covers the incoming heading at this transition.
+  // The room bar covers the incoming heading at this transition.
   await page.locator('[data-material-room="Office"]').evaluate(el => {
     const bar = document.querySelector('[data-testid="materials-path"]')!.getBoundingClientRect();
     window.scrollBy({ top: el.getBoundingClientRect().top - bar.top - 5, behavior: 'instant' });
@@ -426,7 +427,7 @@ test('phone room and project strips scroll independently without changing select
   await page.goto('/jobs/projects/qa');
   const rows = page.locator('[data-testid^=row-item-]:visible');
   await expect(rows).toHaveCount(rooms.length);
-  for (const width of [320,393,767,768]) {
+  for (const width of [320,393,767,768,820]) {
     await page.setViewportSize({ width, height:852 });
     const shortcuts = page.getByTestId('section-job-details');
     const roomNav = page.getByTestId('project-rooms');
@@ -445,7 +446,14 @@ test('phone room and project strips scroll independently without changing select
     await expect(shortcuts.getByTestId('link-project-proposal')).toHaveAccessibleName('Proposals');
     expect(sizes.length).toBe(7);
     expect(Math.max(...sizes)-Math.min(...sizes)).toBeLessThanOrEqual(1);
-    await expect(page.getByTestId('button-toggle-wifi-details')).toHaveAccessibleName('Passwords');
+    const passwords = page.getByTestId('button-toggle-wifi-details');
+    await expect(passwords).toHaveAccessibleName('Passwords');
+    if (width >= 768) {
+      expect(await shortcuts.locator('a,button').evaluateAll(els =>
+        els.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+      await shortcuts.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      await expect(passwords).toBeInViewport({ ratio: 0.99 });
+    }
     await roomNav.getByRole('button',{name:/^Rack/}).click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Rack speaker');
@@ -524,4 +532,24 @@ test('prewire appears separately in the project, room and product estimates', as
   await page.keyboard.press('Escape');
   await page.getByTestId('button-view-ap').filter({ visible: true }).click();
   await expect(page.getByTestId('prewireHoursPerUnit')).toHaveText('5h');
+});
+
+test('room icons reflect the specific location and preserve the full filter name', async ({ page, isMobile }) => {
+  const cases = [
+    ['Basement > Rack Room', 'server'], ['Master Bedroom › Master Bathroom', 'bath'],
+    ['Gym (Basement)', 'dumbbell'], ['BEDROOM2', 'bed-double'], ['Living Room', 'sofa'],
+    ['Backyard', 'trees'], ['Garage', 'car-front'], ['West Wing', 'map-pin'],
+  ];
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json:
+    cases.map(([location], index) => ({ ...projectItem(), id: String(index), location })) }));
+  await page.goto('/jobs/projects/qa');
+  const nav = page.getByTestId('project-rooms');
+  for (const [room, icon] of cases) {
+    const section = page.locator(`[data-material-room="${room}"]`);
+    await expect(section.locator(`svg.lucide-${icon}`).first()).toHaveAttribute('aria-hidden', 'true');
+    if (!isMobile) {
+      const choice = nav.getByRole('button', { name: room + ' 1', exact: true });
+      await expect(choice.locator(`svg.lucide-${icon}`)).toBeVisible();
+    }
+  }
 });
