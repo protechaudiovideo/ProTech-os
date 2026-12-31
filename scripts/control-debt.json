@@ -298,9 +298,6 @@
   "pages/projects-app/components/item-picker.tsx": [
     ["ItemPicker DialogContent appearance","p-3","pt-0"]
   ],
-  "pages/projects-app/components/project-documents.tsx": [
-    ["ProjectDocuments DialogContent appearance","h-[92dvh]"]
-  ],
   "pages/projects-app/components/project-wifi-details.tsx": [
     ["local PasswordInput"]
   ],

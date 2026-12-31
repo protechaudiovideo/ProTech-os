@@ -11,7 +11,7 @@ type Preview = { id: string; fileName: string };
 export function ProjectPdfPreview({ document, onClose }: { document: Preview | null; onClose: () => void }) {
   return (
     <Dialog open={!!document} onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent inset="none" className="flex h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden">
+      <DialogContent inset="none" viewport="preview" className="flex w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden">
         {document && <Viewer key={document.id} document={document} />}
       </DialogContent>
     </Dialog>
