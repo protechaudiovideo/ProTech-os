@@ -52,6 +52,7 @@ import { UploadDock } from '@/pages/photos/components';
 
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
 const ProposalsApp = loadApp(() => import('@/pages/proposals/ProposalsApp'));
+const ConduitCalculator = loadApp(() => import('@/pages/conduit/ConduitCalculator'));
 const ProjectsApp = loadApp(() => import('@/pages/projects-app/ProjectsApp'));
 const InventoryApp = loadApp(() => import('@/pages/inventory-app/InventoryApp'));
 const TimeclockApp = loadApp(() => import('@/pages/timeclock-app/TimeclockApp'));
@@ -193,6 +194,7 @@ function SignedInRoutes({ location }: { location: string }) {
           </Route>
         )}
         {/* One "Speaker & amp calculator" (plan 5.11): Origin and KGEAR behind one switch; old addresses redirect. */}
+        {(user.access.projects ?? 'none') !== 'none' && <Route path="/conduit"><Suspense fallback={<AppOpening />}><ConduitCalculator /></Suspense></Route>}
         {calculator && <Route path="/calculator/*?"><CalculatorApp /></Route>}
         {origin && <Route path="/m/origin"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         {origin && <Route path="/origin/*?"><Redirect to={calculatorRedirect(location)} replace /></Route>}

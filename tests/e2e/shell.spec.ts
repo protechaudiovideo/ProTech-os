@@ -17,6 +17,7 @@ function expectedModules(roleKey: string): string[] {
   const keys = roleModules(roleKey).filter(key => key !== 'missioncontrol');
   const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear');
   if (keys.length !== merged.length) merged.push('calculator');
+  if (keys.includes('projects')) merged.push('conduit');
   return merged.sort();
 }
 

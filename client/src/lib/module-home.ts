@@ -10,6 +10,7 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   protrack: { href: '/protrack', paths: ['/protrack'] },
   // One "Speaker & amp calculator" page with an Origin | KGEAR switch (plan 5.11); the old /origin and /kgear
   // addresses redirect into it.
+  conduit: { href: '/conduit', paths: ['/conduit'] },
   calculator: { href: '/calculator', paths: ['/calculator', '/origin', '/kgear'] },
   kgear: { href: '/calculator/kgear', paths: ['/calculator/kgear', '/kgear'] },
   origin: { href: '/calculator/origin', paths: ['/calculator/origin', '/origin'] },
