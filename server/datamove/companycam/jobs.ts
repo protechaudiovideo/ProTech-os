@@ -1,6 +1,7 @@
 // The CompanyCam move worker (CCM-005): every minute, continue a running run for about 45 s. With nothing running it
-// does one query and returns. Bots can read the status (admins only, counts only).
-import { z } from 'zod';
+// does one query and returns. Admins can read status counts and check individual archived files.
+import { canDeletePhotos } from '../../photos/service';
+import { archiveInput, checkArchive } from './archive-check';
 import { registerJob } from '../../platform/jobs';
 import { registerTool } from '../../platform/mcp';
 import { forbidden } from '../../lib/http';
@@ -49,4 +50,13 @@ registerTool({
       projects: o.projects, photos: o.photos, progress: o.progress,
     };
   },
+});
+
+// Trashed photos are intentionally included. Enforce the same access as the
+// admin trash view in addition to the CRM module's read scope.
+registerTool({
+  name: 'companycam_archive_check', module: 'crm', prefix: 'companycam', access: 'read',
+  strictInput: true, permitted: canDeletePhotos, input: archiveInput,
+  description: 'Admin, CRM read and Photos edit required. Inventory CompanyCam copies including trash, or verify their stored originals and annotations by length and SHA-256. Filter by sourceIds or search sha256s across imported and app photos. Follow nextAfter until null. No source calls, repairs or imports. Historical receipt is not a current source comparison.',
+  handler: (args, { db }) => checkArchive(db, args),
 });
