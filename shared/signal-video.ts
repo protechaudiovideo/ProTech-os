@@ -221,7 +221,7 @@ function match(brand: string, code: string): SignalProfile[] {
       case 'B540EXT70SLIM': case 'B660EXT44440': {
         const slim = code === 'B540EXT70SLIM';
         const ref = slim ? 'B-540-EXT-70-SLIM_Manual.pdf#page=5' : 'B-660-EXT-444-40%28UM_EX0101-N617%26N618-S00%29_V1.0.8.pdf#page=7';
-        const chassis = (flow: Flow) => [hdmi(flow), ir('in'), ir('out'), serial()];
+        const chassis = (flow: Flow) => [hdmi(flow), ir('in'), ir('out'), serial(slim ? '3-pin terminal' : 'RJ45')];
         return extender(slim ? 'b-540-ext-70-slim' : 'b-660-ext-444-40', manuals + ref, 'HDBaseT', chassis('in'), chassis('out'));
       }
       case 'B660MTRX4X4': return [binaryMatrix(4)];

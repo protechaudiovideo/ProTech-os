@@ -1,3 +1,4 @@
+import { withPortReview } from '../catalog-specs/ports';
 import { itemPower, powerFields } from '@shared/rack-power';
 // One product catalog (plan 5.1, SPN-020..023): the D-Tools product list (core.products) carries the rack
 // fields Rack Builder needs (rack units, depth, width, watts, weight, PoE, ports, outlets, heat), so Rack
@@ -90,7 +91,7 @@ export function catalogProduct(p: Product) {
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
     supplier: p.supplier, productUrl: p.productUrl, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
-    rackArtwork, power, manufacturerSpecs: p.manufacturerSpecs,
+    rackArtwork, power, manufacturerSpecs: withPortReview(p.manufacturerSpecs),
     rack: {
       rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: power ? powerFields(input).watts : p.watts, weightLb: p.weightLb,
       poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,

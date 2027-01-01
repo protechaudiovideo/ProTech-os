@@ -25,6 +25,7 @@ export interface RackView {
   id: string; version: number; viewingVersion: number; doc: RackDoc; specs: Snapshot[]; totals: Totals; checks: Check[];
   wiringRevision: string;
   wiring: import('@shared/rack-wiring').WiringPlan;
+  floorLinks?: import('@shared/signal-floor-links').FloorLinks;
   settings: RackSettings; locked: LockInfo | null; job: Job | null;
   project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null; coreProjectId: string | null };
   savedAt: string; savedBy: string;

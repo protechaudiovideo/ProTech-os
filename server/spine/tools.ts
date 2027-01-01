@@ -29,7 +29,7 @@ registerTool({
 
 registerTool({
   name: 'crm_search_catalog', module: 'crm', access: 'read',
-  description: 'Search the shared product catalog (from D-Tools) by supplier or product details. Returns supplier, productUrl and rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products. Set artworkPendingOnly on its own to include all required illustrations still pending, including shelf equipment. manufacturerSpecs contains automatically collected fields, source and lookup status. power includes model-specific input conditions, source and needsReview. rackArtwork is derived from the Rack Builder registry.',
+  description: 'Search the shared product catalog (from D-Tools) by supplier or product details. Returns supplier, productUrl and rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products. Set artworkPendingOnly on its own to include all required illustrations still pending, including shelf equipment. manufacturerSpecs contains automatically collected fields, source, lookup status and optional portReview groups. Check counts, direction, conflicts and sources before wiring. power includes model-specific input conditions, source and needsReview. rackArtwork is derived from the Rack Builder registry.',
   input: { query: z.string().max(100).optional(), rackOnly: z.boolean().optional(), artworkPendingOnly: z.boolean().optional(), specStatus: z.enum(['pending','review','ready']).optional(), page: z.number().int().min(1).max(10000).optional() },
   async handler({ query, rackOnly, artworkPendingOnly, specStatus, page }, { db }) {
     return searchCatalog(db, { q: query, rackOnly, artworkPendingOnly, specStatus, page, pageSize: 25 });
@@ -44,7 +44,7 @@ const nonempty = (patch: object) => Object.keys(patch).length > 0;
 
 registerTool({
   name: 'crm_catalog_product', module: 'crm', access: 'read', strictInput: true,
-  description: 'Read an exact product including inactive items, nameOverride, supplier, productUrl, rack specifications, read-only manufacturerSpecs, rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
+  description: 'Read an exact product including inactive items, nameOverride, supplier, productUrl, rack specifications, read-only manufacturerSpecs with optional portReview evidence and conflicts, rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
   input: { productId },
   async handler({ productId }, { db }) {
     const [row] = await db.select().from(products).where(eq(products.id, productId));
@@ -56,7 +56,7 @@ registerTool({
 registerTool({
   name: 'crm_preview_product_specs', module: 'crm', access: 'read', strictInput: true,
   permitted: p => p.isAdmin,
-  description: 'Admin preview of the automatic manufacturer lookup, without creating a product. Public brand and model identifiers only. May contact approved public manufacturer sites. Never send project details.',
+  description: 'Admin preview of the manufacturer lookup without creating a product. portReview lists tentative port groups and conflicts, never approved assignments. Public brand and model identifiers only. May contact approved public manufacturer sites. Never send project details.',
   input: { brand: z.string().trim().min(1).max(60), model: z.string().trim().min(2).max(60) },
   async handler({ brand, model }) {
     try {

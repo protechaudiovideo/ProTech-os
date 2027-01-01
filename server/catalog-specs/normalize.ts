@@ -1,7 +1,16 @@
+import { reviewPorts } from './ports';
 import type { ManufacturerSpecs } from '@shared/catalog-specs';
 import type { PowerInfo } from '@shared/power-data/types';
 
-export type Page = { fields: Record<string,string>; url: string; dataSheetUrl?: string; };
+export type Page = {
+  fields: Record<string,string>;
+  url: string;
+  dataSheetUrl?: string;
+  portReview?: ManufacturerSpecs['portReview'];
+  // A linked document can supplement the port groups even when the page
+  // already supplied power. Keep the wattage citation attached to its source.
+  sheetFields?: string[];
+};
 type Candidate = { basis: 'rated' | 'standby' | 'typical' | 'base' | 'maximum'; watts: number; rank: number };
 
 // Only explicit input/consumption labels describe the equipment load. In
@@ -39,7 +48,8 @@ function load(page: Page): PowerInfo | undefined {
   const best = values[0];
   if (!best || values.some(v=>v.rank===best.rank && v.watts!==best.watts)) return;
   return { watts: best.watts, basis: best.basis, needsReview: best.basis==='standby', derived:true,
-    url: page.dataSheetUrl ?? page.url, note: (best.name + ' · ' + best.text).slice(0,240) };
+    url: page.sheetFields && !page.sheetFields.includes(best.name) ? page.url : page.dataSheetUrl ?? page.url,
+    note: (best.name + ' · ' + best.text).slice(0,240) };
 }
 
 // Keep all extracted fields for reference. Map only single-value physical
@@ -82,7 +92,9 @@ function dimensions(fields: Page['fields']) {
 
 export function readPage(page: Page): ManufacturerSpecs {
   const power = load(page);
-  return { ...page, status:!power || power.needsReview ? 'review' : 'ready', checkedAt:new Date().toISOString(), rack:dimensions(page.fields),
+  const { sheetFields, ...evidence } = page;
+  const portReview = page.portReview ?? reviewPorts(page.fields, undefined, !!page.dataSheetUrl);
+  return { ...evidence, ...(portReview ? {portReview} : {}), status:!power || power.needsReview ? 'review' : 'ready', checkedAt:new Date().toISOString(), rack:dimensions(page.fields),
     ...(power ? { power } : {}),
     ...(!power || power.needsReview ? {reason:'No confirmed operating wattage. Check the specifications before planning the load.'} : {}) };
 }

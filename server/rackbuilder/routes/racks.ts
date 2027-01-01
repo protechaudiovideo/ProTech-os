@@ -1,3 +1,5 @@
+import { wiringPathSchema } from '../lib/path-schema';
+import { floorLinksFor } from '../lib/floor-links';
 // Racks and jobs (D-42, plan 5.10). Home: racks grouped by job. Job: its racks, "New rack" and the job's equipment.
 // Builder: autosave, history, restore, lock/unlock for install, print. View = look and print (technician copy, no
 // prices); edit = build and lock; manage = unlock, office copy with prices, settings.
@@ -50,17 +52,19 @@ router.put('/projects/:id/link', requireRole('edit'), async (req, res) => {
 router.get('/racks/:id', requireRole('view'), async (req, res) => {
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);
   const view = await getRack(id(req.params.id), version);
-  res.json(view);
+  res.json({ ...view, floorLinks:await floorLinksFor(view,req.principal) });
 });
 // MCP edits one connection at a time. Full visual layout replacement stays in the editor.
 // @mcp rackbuilder_rack_edit_wiring
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
     swap: wiringSwapSchema.optional(), labelEdit: wiringLabelSchema.optional(),
-    signalEdit:signalSchema.optional(), expectedWiringRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
-  }).strict().refine(b => [b.swap,b.labelEdit,b.signalEdit].filter(Boolean).length <= 1 && (!b.signalEdit || b.expectedWiringRevision),
+    pathEdit:wiringPathSchema.optional(), signalEdit:signalSchema.optional(), expectedWiringRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).strict().refine(b => [b.swap,b.labelEdit,b.signalEdit,b.pathEdit].filter(Boolean).length <= 1 && (!(b.signalEdit || b.pathEdit) || b.expectedWiringRevision),
     'Edit one connection at a time using the current wiring revision'), req.body);
-  res.json(await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person', body.swap ?? body.labelEdit ?? body.signalEdit, body.expectedWiringRevision));
+  const view = await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person',
+    body.swap ?? body.labelEdit ?? body.pathEdit ?? body.signalEdit, body.expectedWiringRevision);
+  res.json({ ...view, floorLinks:await floorLinksFor(view,req.principal) });
 });
 // @mcp rackbuilder_rack_history
 router.get('/racks/:id/versions', requireRole('view'), async (req, res) => {

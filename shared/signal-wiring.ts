@@ -1,7 +1,10 @@
 import type { SignalPlan, SignalUnit, SignalPort, Terminal, SignalLink, SignalEdit } from './signal-types';
 
 export const same = (a: Terminal, b: Terminal) => a.unit === b.unit && a.port === b.port;
-export const attached = (link: SignalLink, terminal: Terminal) => same(link.from, terminal) || same(link.to, terminal);
+export const branch = (link:SignalLink, t:Terminal) => !!link.circuit?.drops.some((d,i) => i>0 && same(d.terminal,t));
+export const attached = (link: SignalLink, terminal: Terminal) => same(link.from, terminal) || same(link.to, terminal) || branch(link,terminal);
+export const protectedLink = (link?:SignalLink) => !!(link?.owner || link?.frozenBy);
+export const streamLink = (plan:SignalPlan,link:SignalLink) => resolve(plan,link.from)?.port.kind === 'avip';
 export const opposite = (link: SignalLink, terminal: Terminal) => same(link.from, terminal) ? link.to : link.from;
 export function resolve(plan: SignalPlan, t: Terminal) {
   const unit = plan.units.find(u => u.id === t.unit);
@@ -29,11 +32,13 @@ export function blocked(plan: SignalPlan, u: SignalUnit, p: SignalPort, ignore?:
   let powered = 0;
   for (const link of plan.links) {
     if (link === ignore) continue;
-    const end = link.from.unit === u.id ? link.from : link.to.unit === u.id ? link.to : null;
-    if (!end) continue;
-    const other = u.ports.find(k => k.id === end.port);
-    if (claims.has(end.port) || other?.claims?.some(c => claims.has(c))) return 'In use · ' + (other?.label ?? 'Check wiring');
-    if (other?.kind === 'speaker' && other.direction === 'out') powered++;
+    const ends = link.circuit ? [link.from, link.to, ...link.circuit.drops.slice(1).map(d=>d.terminal)] : [link.from,link.to];
+    for (const end of ends) {
+      if (end.unit !== u.id) continue;
+      const other = u.ports.find(k => k.id === end.port);
+      if (claims.has(end.port) || other?.claims?.some(c => claims.has(c))) return 'In use · ' + (other?.label ?? 'Check wiring');
+      if (other?.kind === 'speaker' && other.direction === 'out') powered++;
+    }
   }
   if (p.kind === 'speaker' && p.direction === 'out' && u.maxPowered && powered >= u.maxPowered)
     return 'All amplified channels are in use';
@@ -46,9 +51,10 @@ function used(plan: SignalPlan, port: Terminal) {
 export function choices(plan: SignalPlan, selected: Terminal) {
   const source = resolve(plan, selected);
   const ignore = used(plan, selected);
-  if (!source || blocked(plan, source.unit, source.port, ignore)) return [];
-  return plan.units.filter(u => u.id !== selected.unit).flatMap(unit =>
-    unit.ports.filter(port => mates(source.port, port) && !blocked(plan, unit, port, ignore))
+  if (!source || source.unit.peer?.locked || protectedLink(ignore) || (ignore && branch(ignore,selected)) ||
+      blocked(plan, source.unit, source.port, ignore)) return [];
+  return plan.units.filter(u => u.id !== selected.unit && !u.peer?.locked && !(source.unit.peer && u.peer)).flatMap(unit =>
+    unit.ports.filter(port => mates(source.port, port) && !(ignore && branch(ignore,{unit:unit.id,port:port.id})) && !blocked(plan, unit, port, ignore))
       .map(port => ({ unit, port })));
 }
 
@@ -61,10 +67,18 @@ export function incompatible(plan: SignalPlan, link: SignalLink, ignore?: Signal
 export function connect(plan: SignalPlan, edit: SignalEdit): SignalPlan | null {
   const {terminal, connect, label} = edit;
   const previous = used(plan, terminal);
+  if (protectedLink(previous) || (previous && branch(previous,terminal))) return null;
   const links = plan.links.filter(l => l !== previous);
   if (!connect) return previous ? { ...plan, links } : null;
   const a = resolve(plan, terminal), b = resolve(plan, connect);
-  if (!a || !b) return null;
+  if (!a || !b || a.unit.peer?.locked || b.unit.peer?.locked || (a.unit.peer && b.unit.peer)) return null;
+  // A renamed cable keeps its circuit and field verification, even from the other end.
+  if (previous && same(opposite(previous,terminal),connect)) {
+    const renamed = { ...previous };
+    if (label?.trim()) renamed.label = label.trim(); else delete renamed.label;
+    return { ...plan, links:plan.links.map(l => l===previous ? renamed : l) };
+  }
+  if (previous && branch(previous,connect)) return null;
   const reverse = a.port.direction === 'in' || b.port.direction === 'out';
   const [from, to] = reverse ? [connect, terminal] : [terminal, connect];
   const link: SignalLink = { from, to, ...(label?.trim() && {label:label.trim()}) };
@@ -72,36 +86,4 @@ export function connect(plan: SignalPlan, edit: SignalEdit): SignalPlan | null {
   return { ...plan, links:[...links, link] };
 }
 
-// Keep point-to-point HDMI chains together even when an IR controller is
-// also connected to the transmitter. Never infer routing through a switch.
-export function signalRuns(plan: SignalPlan): SignalLink[][] {
-  const byId = new Map(plan.units.map(u => [u.id,u]));
-  const input = new Map<string, SignalLink[]>(), output = new Map<string, SignalLink[]>();
-  const video = (t: Terminal) => {
-    const p = byId.get(t.unit)?.ports.find(x=>x.id===t.port);
-    return p && (p.kind === 'hdmiCat' || (p.kind === 'hdmi' && !p.protocol));
-  };
-  for (const l of plan.links) if (!l.issue && video(l.from) && video(l.to)) {
-    input.set(l.to.unit, [...input.get(l.to.unit) ?? [],l]);
-    output.set(l.from.unit, [...output.get(l.from.unit) ?? [],l]);
-  }
-  const next = new Map<SignalLink, SignalLink>();
-  for (const [id, incoming] of input) {
-    const outgoing = output.get(id);
-    const unit = byId.get(id);
-    if (incoming.length === 1 && outgoing?.length === 1 && unit?.ports.some(p => p.kind === 'hdmiCat'))
-      next.set(incoming[0],outgoing[0]);
-  }
-  const tails = new Set(next.values());
-  const seen = new Set<SignalLink>();
-  const runs: SignalLink[][] = [];
-  for (const start of [...plan.links.filter(l=>!tails.has(l)), ...tails]) {
-    const run: SignalLink[] = [];
-    let l: SignalLink | undefined = start;
-    while (l && !seen.has(l)) {
-      run.push(l); seen.add(l); l=next.get(l);
-    }
-    if (run.length) runs.push(run);
-  }
-  return runs.sort((a,b)=>b.length-a.length);
-}
+export { routedRuns as signalRuns } from './signal-routing';

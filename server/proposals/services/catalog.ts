@@ -1,3 +1,4 @@
+import { withPortReview } from '../../catalog-specs/ports';
 import { itemPower } from '@shared/rack-power';
 import { catalogAliases, catalogBrand, catalogIdentity, normalizePart } from '@shared/proposals/catalogIdentity';
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
@@ -35,7 +36,7 @@ export function proposalArtwork(p: Partial<ArtIdentity> & { sourceUrl?: string }
 
 export function equipmentInfo(p: Partial<ArtIdentity> & { sourceUrl?: string; manufacturerSpecs?: Product['manufacturerSpecs'] }) {
   const rackArtwork = proposalArtwork(p);
-  return { rackArtwork, power: itemPower(p, rackArtwork.status), manufacturerSpecs: p.manufacturerSpecs ?? null };
+  return { rackArtwork, power: itemPower(p, rackArtwork.status), manufacturerSpecs: withPortReview(p.manufacturerSpecs) ?? null };
 }
 
 export function catalogReadout(p: Product) {

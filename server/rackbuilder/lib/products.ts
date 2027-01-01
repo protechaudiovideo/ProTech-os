@@ -1,3 +1,4 @@
+import { rackPortEvidence } from './signal-evidence';
 import { powerFields } from '@shared/rack-power';
 // Only expose the physical device fields. Do not send catalog prices to technicians.
 import { and, eq, inArray, or, gt, sql } from 'drizzle-orm';
@@ -16,7 +17,7 @@ export async function catalogProducts(ids?: string[]) {
   }).from(products).where(ids ? inArray(products.id, ids) : and(eq(products.isActive, true),
     or(sql`${products.manufacturerSpecs}->'rack'->'rackUnits' is not null`, gt(products.rackUnits, 0), eq(products.rackMountable, true), gt(products.poeDrawW, 0), gt(products.networkPorts, 0), gt(products.outletCount, 0))));
   return rows.map(({ manufacturerSpecs, ...p }) => ({
-    ...p, ...powerFields({ ...p, manufacturerSpecs }),
+    ...p, ...powerFields({ ...p, manufacturerSpecs }), ...rackPortEvidence(manufacturerSpecs),
     ru: p.ru ?? manufacturerSpecs?.rack?.rackUnits ?? null,
     depthIn: p.depthIn ?? manufacturerSpecs?.rack?.depthIn ?? null,
     weightLb: p.weightLb ?? manufacturerSpecs?.rack?.weightLb ?? null,

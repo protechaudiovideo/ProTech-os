@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { get } from '@/lib/api';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { API, useLayoutAccess, type PlanView } from '../api';
 import { ed, getState, useEditor } from './store';
@@ -32,6 +33,8 @@ function useFullBleed() {
 
 export default function EditorPage({ planId }: { planId: string }) {
   const { canEdit } = useLayoutAccess();
+  const { user } = useAuth();
+  const [sourceRack, setSourceRack] = useState<string | null>(null);
   const qc = useQueryClient();
   const { toast } = useToast();
   const [view, setView] = useState<PlanView | null>(null);
@@ -52,6 +55,20 @@ export default function EditorPage({ planId }: { planId: string }) {
         if (request.current !== token) return;
         setView(v);
         ed.load(v, !canEdit);
+        // This is only a selection on a plan the user could already open.
+        // Never edit the document or follow an arbitrary return URL.
+        const query = new URLSearchParams(window.location.search);
+        const target = query.get('device');
+        if (!target) return;
+        const device = v.doc.devices.find(d => d.id === target);
+        const rack = query.get('rack');
+        if (rack && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(rack)) setSourceRack(rack);
+        if (!device || (query.has('version') && query.get('version') !== String(v.version))) {
+          toast({ title: 'The floor plan changed', description: 'Reopen the connection in Wiring to check the current location.' });
+          return;
+        }
+        ed.setFloor(device.floorId);
+        ed.setSel({ devices: [device.id] });
       })
       .catch((e: Error) => { if (request.current === token) setError(e.message); });
     return () => {
@@ -93,7 +110,9 @@ export default function EditorPage({ planId }: { planId: string }) {
     );
   }
   if (!view || !loaded) return <div className="flex h-full items-center justify-center text-small text-ink-muted">Loading the plan…</div>;
-  const backHref = view.job ? `/jobs/${view.job.id}` : '/';
+  const backHref = sourceRack && (user?.access.rackbuilder ?? 'none') !== 'none'
+    ? `~/rack-builder/racks/${sourceRack}?wiring=1`
+    : view.job ? `/jobs/${view.job.id}` : '/';
   return (
     <Editor backHref={backHref} jobName={view.job ? [view.job.name, view.job.customerName].filter(Boolean).join(' · ') : null} onReload={() => void reload()} onKeepMine={keepMine} />
   );

@@ -2,10 +2,11 @@ import { parse } from 'parse5';
 import { makerSites } from '../engineering/manufacturers';
 import { parseSpecs } from './parse';
 import { readDataSheet } from './datasheet';
-import { readPage } from './normalize';
+import { readPage, type Page } from './normalize';
+import { reviewPorts } from './ports';
 
 export type Identity = { brand: string; model: string; sku: string; url: string };
-type Found = { url: string; fields: Record<string, string>; dataSheetUrl?: string };
+type Found = Page;
 type Kind = 'page' | 'map' | 'sheet';
 
 // A catalog editor can enter a supplier link. That link cannot grant network
@@ -186,7 +187,11 @@ export async function findSpecs(input: Identity, signal: AbortSignal): Promise<F
   signal = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
   const route = plan(input);
   if (!route) return null;
-  const { hosts, ids, links, map } = route;
+  const { hosts, links, map } = route;
+  // A product title can be identical across two regional variants. Prefer an
+  // explicit part number over a descriptive title when checking the source.
+  const code = route.ids.find(id => !/\s/.test(id) && /\d/.test(id));
+  const ids = code ? [code] : route.ids;
   try {
     signal.throwIfAborted();
     async function lookup(raw: string): Promise<Found | undefined> {
@@ -196,25 +201,35 @@ export async function findSpecs(input: Identity, signal: AbortSignal): Promise<F
       const { matched, fields } = parseSpecs(html, ids);
       if (!matched) return;
       const found: Found = { url: page.url, fields };
-      const power = readPage(found).power;
-      if (!power || power.needsReview) {
-        const sheet = sheetLink(html, page.url, hosts);
-        if (sheet) {
-          try {
-            const file = await read(sheet, 'sheet', hosts, signal);
-            if (file && file.bytes.subarray(0, 5).toString() === '%PDF-') {
-              const extra = await readDataSheet(file.bytes, ids);
-              const keys = new Set(Object.keys(fields).map(key));
-              for (const [label, value] of Object.entries(extra)) if (!keys.has(key(label))) {
-                found.dataSheetUrl = file.url;
-                fields[label] = value;
-                keys.add(key(label));
-              }
+      const { power } = readPage(found);
+      const needPower = !power || power.needsReview;
+      // Check one exact-model sheet for extra connector groups or conflicting counts.
+      const sheet = sheetLink(html, page.url, hosts);
+      if (sheet) {
+        try {
+          const file = await read(sheet, 'sheet', hosts, signal);
+          if (file && file.bytes.subarray(0, 5).toString() === '%PDF-') {
+            const extra = await readDataSheet(file.bytes, ids);
+            const review = reviewPorts(fields, extra);
+            const added: string[] = [];
+            const keys = new Set(Object.keys(fields).map(key));
+            for (const [label, value] of Object.entries(extra)) if (!keys.has(key(label))) {
+              // A complete load reading must not be replaced by a value
+              // found while looking for missing connector information.
+              if (!needPower && !review?.groups.some(g => g.source === 'sheet' && g.field === label)) continue;
+              fields[label] = value;
+              keys.add(key(label));
+              added.push(label);
             }
-          } catch {
-            // Preserve the matched product page even if the optional file failed.
-            if (!Object.keys(fields).length) throw unavailable();
+            if (added.length || review?.conflicts.length) {
+              found.dataSheetUrl = file.url;
+              if (power) found.sheetFields = added;
+              if (review) found.portReview = review;
+            }
           }
+        } catch {
+          // Preserve the matched product page even if the optional file failed.
+          if (!Object.keys(fields).length) throw unavailable();
         }
       }
       return Object.keys(fields).length ? found : undefined;

@@ -454,6 +454,60 @@ describe('Rack Builder API', () => {
       expect(locked.wiring.signals.links).toEqual(edited.wiring.signals.links);
       await call('rackbuilder_rack_edit_wiring',{...args,expectedVersion:edited.version,expectedWiringRevision:locked.wiringRevision}).expect(409);
     });
+    it('uses the same circuit and field checks in the rack, MCP and technician copy', async () => {
+      const j = await job({lines:[
+        {name:'Ceiling speaker',brand:'Origin Acoustics',model:'D65',qty:3},
+        {name:'HDMI balun kit',brand:'Binary',model:'B-540-EXT-70-SLIM',qty:1},
+      ]});
+      const amp = await device({manufacturer:'Sonos',model:'Amp Multi',category:'amplification',ru:2});
+      const r = (await pm.post(API+'/jobs/'+j.id+'/racks').send({heightU:24,depthIn:24,type:'floor'}).expect(201)).body;
+      const url = API+'/racks/'+r.id;
+      const doc = {...r.doc,devices:[{id:'amp',modelId:amp.id,name:'Sonos',uBottom:4}]};
+      let view = (await pm.put(url).send({expectedVersion:1,doc}).expect(200)).body;
+      const adminTool = await createUser({email:'check@example.com',role:'project_manager'});
+      const token = (await admin.post('/api/admin/tokens').send({name:'Field check',userId:adminTool.id,
+        scopes:['rackbuilder:read','rackbuilder:write']}).expect(201)).body.token;
+      const call = (tool:string,body:object)=>request(app).post('/api/agent/tools/'+tool).set('Authorization','Bearer '+token).send(body);
+      const units = view.wiring.signals.units;
+      const terminal = {unit:units.find((u:any)=>u.placementId==='amp').id,port:'out7'};
+      const speakers = units.filter((u:any)=>u.name.startsWith('Ceiling speaker')).map((u:any)=>({unit:u.id,port:'speaker'}));
+      expect(speakers).toHaveLength(3);
+      const params = (signalEdit:object)=>({doc,expectedVersion:view.version,expectedWiringRevision:view.wiringRevision,signalEdit});
+      const send = async (edit:object)=>{view=(await pm.put(url).send(params(edit)).expect(200)).body;};
+      await send({terminal,connect:speakers[0],label:'Breakfast nook'});
+      const circuit = {mode:'parallel',limit:4,drops:speakers.slice(0,2).map((t:object)=>({terminal:t,value:8}))};
+      await pm.put(url).send(params({terminal,circuit:{...circuit,drops:speakers.map((t:object)=>({terminal:t,value:8}))}})).expect(409);
+      await send({terminal,circuit});
+      await pm.put(url).send(params({terminal:{...terminal,port:'out8'},connect:speakers[1]})).expect(409);
+      await pm.put(url).send(params({terminal:speakers[1],connect:null})).expect(409);
+      const inspection = {state:'tested',note:'Both speakers checked'};
+      await tech.put(url).send(params({terminal,inspection})).expect(403);
+      await pm.put(url).send(params({terminal,inspection:{...inspection,by:'spoofed'}})).expect(400);
+      const args = {rackId:r.id,expectedVersion:view.version,expectedWiringRevision:view.wiringRevision,change:{terminal,inspection}};
+      await call('rackbuilder_rack_edit_wiring',args).expect(200);
+      await call('rackbuilder_rack_edit_wiring',args).expect(409);
+      view = (await pm.get(url).expect(200)).body;
+      const m = (await call('rackbuilder_rack_get',{rackId:r.id,includeWiring:true}).expect(200)).body.result;
+      expect(m.wiring.signals.links[0].inspection).toMatchObject({...inspection,by:adminTool.id});
+      expect(m.runs).toMatchObject([[{from:terminal,to:speakers[0],stream:false,label:'Breakfast nook'}]]);
+      expect(m.wiringReview.suggestions).toHaveLength(1);
+      expect(m.circuits[0].summary).toContain('4 Ω');
+      await send({terminal:speakers[0],connect:terminal,label:'Breakfast left'});
+      const renamed = view.wiring.signals.links[0];
+      expect(renamed.circuit).toEqual(circuit);
+      expect(renamed.inspection.note).toEqual(inspection.note);
+      const bytes = await tech.get(url+'/print.pdf').buffer(true).parse((res,cb)=>{
+        const parts:Buffer[]=[];res.on('data',(c:Buffer)=>parts.push(c));res.on('end',()=>cb(null,Buffer.concat(parts)));
+      }).expect(200);
+      const text = (await pdfText(bytes.body)).body;
+      for (const line of ['Both speakers checked','4 ohm','Speaker 2','Tested']) expect(text).toContain(line);
+      await send({terminal,circuit:{...circuit,drops:circuit.drops.slice(0,1)}});
+      expect(view.wiring.signals.links[0].inspection).toBeUndefined();
+      await send({terminal,inspection:{state:'landed'}});
+      await send({terminal,connect:speakers[2]});
+      expect(view.wiring.signals.links[0].inspection).toBeUndefined();
+      expect(view.wiring.signals.links[0].circuit).toBeUndefined();
+    });
     it('the bot edits one reviewed port, protecting human autosaves, locks and version history', async () => {
       const j = await job();
       const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });

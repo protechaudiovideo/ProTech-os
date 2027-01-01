@@ -61,7 +61,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [listOpen, setListOpen] = useState(false);
   const [face, setFace] = useState<'front' | 'rear'>('front');
   const [labels, setLabels] = useState(false);
-  const [wiringId, setWiringId] = useState<string | null>(null);
+  const [wiringId, setWiringId] = useState<string | null>(()=>new URLSearchParams(window.location.search).get('wiring')==='1' ? '' : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [dialog, setDialog] = useState<null | 'history' | 'size' | 'arrange' | 'print'>(null);
@@ -157,10 +157,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
   const updateWiring = useMutation({
-    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange }) => {
+    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => {
       await flush();
       if (pending.current) throw new Error('Save the rack before changing connections.');
-      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit, ...('signalEdit' in edit && {expectedWiringRevision:server?.wiringRevision}) });
+      return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit, expectedWiringRevision:server?.wiringRevision });
     },
     onSuccess: adopt,
     onError: async (e: Error) => {
@@ -463,13 +463,15 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
       {canManage && <RulesDialog open={rulesOpen} onOpenChange={setRulesOpen} />}
       <Sheet open={wiringId !== null} onOpenChange={open => { if (!open && !updateWiring.isPending) setWiringId(null); }}>
-        <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        <SheetContent side="bottom" onEscapeKeyDown={e=>{
+          if (e.target instanceof Element && e.target.closest('[data-wiring-path-draft]')) e.preventDefault();
+        }} className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name}</SheetDescription>
           </SheetHeader>
           {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
-          {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
+          {saveState === 'saved' ? <Wiring plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
         </SheetContent>

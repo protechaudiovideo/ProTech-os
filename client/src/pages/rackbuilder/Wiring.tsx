@@ -1,3 +1,6 @@
+import { socketFloorLink, type FloorLinks } from '@shared/signal-floor-links';
+import { WiringPathEditor } from './WiringPathEditor';
+import { FloorLocation } from './FieldCheck';
 import { SignalPanel, Schematic } from './SignalPanel';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState } from 'react';
@@ -15,9 +18,11 @@ import {
 
 interface Props {
   plan: WiringPlan;
+  floorLinks?: FloorLinks;
+  initialSocket?: number;
   initialDeviceId?: string;
   busy: boolean;
-  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange }) => Promise<unknown>;
+  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => Promise<unknown>;
 }
 
 function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
@@ -79,12 +84,12 @@ function DeviceMap({ panel, diagram, selected, choose, disabled }: {
   </div>;
 }
 
-function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
+function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing, setEditing }: Props & {
   panel: WiringPanel; editing: boolean; setEditing: (value: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [number, setNumber] = useState(1);
+  const [number, setNumber] = useState(initialSocket ?? 1);
   const [moving, setMoving] = useState(false);
   const [destination, setDestination] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -129,7 +134,7 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         <span>{view} · {spares} spare</span>
         <span>{loadSummary(panel)}</span>
       </div>
-      <div className={cn(darkControlClass, "dark rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1]")}>
+      <div className={cn(darkControlClass, "dark rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1] has-[details[open]]:static")}>
         {diagram
           ? <DeviceMap panel={panel} diagram={diagram} selected={number} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
@@ -184,7 +189,11 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
                 <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
               </Button>}
             </div>
-            <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>
+            {socket.sourceKey && !selecting ? <>
+              <WiringPathEditor key={panel.deviceId + ':' + socket.number} plan={plan} panel={panel} socket={socket} busy={busy}
+                onSave={onUpdate && (async pathEdit=>{await onUpdate({pathEdit});})}/>
+              <FloorLocation target={socketFloorLink(floorLinks,socket)}/>
+            </> : <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>}
           </div>
         )}
         {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
@@ -220,7 +229,8 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
   );
 }
 
-export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
+export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
+  const [initialSocket,setSocket] = useState<number>();
   const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
   const [map,setMap] = useState(false);
@@ -228,7 +238,8 @@ export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
   const units = plan.signals?.units ?? [];
   const unit = units.find(u=>u.id===deviceId) ?? (!plan.panels.length ? units[0] : undefined);
   const panel = unit ? undefined : plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
-  const select = (id:string, port?:string) => {
+  const select = (id:string, port?:string, socket?:number) => {
+    setSocket(socket);
     setMap(false);setDeviceId(id);setPort(port);
     document.querySelector('[data-testid="wiring"]')?.closest('[role="dialog"]')?.scrollTo(0,0);
   };
@@ -246,8 +257,8 @@ export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
                 {plan.panels.filter(p => p.kind === kind).map(p => <option key={p.deviceId} value={p.deviceId}>{p.name}</option>)}
               </optgroup>)}
-            {(['Rack','Rooms','Verify ports'] as const).map(group=>{
-              const list = units.filter(u=>(!u.ports.length?'Verify ports':u.placementId?'Rack':'Rooms')===group);
+            {(['Rack','Other racks','Rooms','Verify ports'] as const).map(group=>{
+              const list = units.filter(u=>(!u.ports.length?'Verify ports':u.peer?'Other racks':u.placementId?'Rack':'Rooms')===group);
               return !!list.length && <optgroup key={group} label={group}>{list.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>;
             })}
           </ChoiceField>
@@ -265,10 +276,10 @@ export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {map ? <Schematic wiring={plan} open={open} panel={select} busy={busy} edit={edit}/> :
+      {map ? <Schematic wiring={plan} open={open} panel={(id,n)=>select(id,undefined,n)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
         unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}
-          onEdit={edit} busy={busy} onOpen={open} portId={portId}/> :
-        panel && <Panel key={panel.deviceId} plan={plan} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
+          onEdit={edit} busy={busy} floorLinks={floorLinks} onOpen={open} portId={portId}/> :
+        panel && <Panel key={panel.deviceId} plan={plan} initialSocket={initialSocket} floorLinks={floorLinks} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
         setEditing={value => setEditingPanel(value ? panel.deviceId : null)} />}
     </div>
   );
