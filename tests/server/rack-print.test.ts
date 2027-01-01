@@ -6,6 +6,7 @@ import { planWiring } from '@shared/rack-wiring';
 import { planSignals } from '../../server/rackbuilder/lib/signals';
 import { renderRackPdf, type PrintInput } from '../../server/rackbuilder/lib/print';
 import { printArt } from '../../server/rackbuilder/lib/print-art';
+import { outlinePanelLabels } from '../../server/rackbuilder/lib/print-lettering';
 
 function sample(): PrintInput {
   const doc: RackDoc = {version:1, rack:{id:'one',name:'Studio',type:'floor',heightU:18,depthIn:24}, devices:[]};
@@ -96,4 +97,21 @@ it('respects explicit label choices and keeps prices limited to the office copy'
   expect(tech).not.toMatch(/Avery|\$999/);
   expect(office).toContain('Avery 5160');
   expect(office).toContain('$999.00');
+});
+
+it('prints equipment lettering without any fonts installed on the host', async () => {
+  const render = (label:string) => outlinePanelLabels(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="40" viewBox="0 0 240 40">' +
+    '<g fill="#fff" transform="translate(10 2)" font-size="10" text-anchor="middle">' +
+    '<text x="100" y="12" textLength="60">' + label + ' <tspan fill="#029ad4">1</tspan></text></g></svg>');
+  const ir = await render('IR');
+  expect(ir).not.toMatch(/<text|<tspan|NaN|Infinity/);
+  expect(ir).toContain('viewBox="0 0 240 40"');
+  expect(ir).toContain('translate(10 2)');
+  expect(ir).toContain('translate(70 12)');
+  expect(ir).toContain('fill="#029ad4"');
+  expect(ir.match(/<path /g)).toHaveLength(3);
+  // Distinct letters must survive conversion, including two runs of equal length.
+  expect(ir.match(/ d="[^"]+"/g)).not.toEqual((await render('IN')).match(/ d="[^"]+"/g));
+  expect(await render('AV &amp; IR')).not.toContain('&amp;');
 });

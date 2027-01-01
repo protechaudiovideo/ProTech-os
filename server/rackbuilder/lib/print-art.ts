@@ -3,6 +3,7 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import sharp from 'sharp';
+import { outlinePanelLabels } from './print-lettering';
 import type { PDFDocument, PDFImage } from 'pdf-lib';
 import { araknisPanel } from '../../../client/src/pages/rackbuilder/panel-diagram';
 import { EquipmentFigure, type ArtDevice } from '../../../client/src/pages/rackbuilder/EquipmentFigure';
@@ -28,7 +29,7 @@ export function printArt(pdf: PDFDocument, logo?: Buffer | null) {
     // ProTechPanel uses a web-relative image and CSS filters. Substitute
     // the same bundled logo and bake the two tints into its alpha mask.
     const brand = 'href="/brand/protech-logo-trim-dark.png"';
-    let source = markup;
+    let source = await outlinePanelLabels(markup);
     if (logo && source.includes(brand)) {
       const tint = async (color: [number,number,number]) => {
         const bytes = await sharp(logo).ensureAlpha().linear([0,0,0,1],[...color,0]).png().toBuffer();
