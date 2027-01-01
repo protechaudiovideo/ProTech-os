@@ -1,15 +1,27 @@
 // The Photos tabs on the job page and the customer page (PHO-051, PHO-052).
+import { JobPhotoScope, useJobPhotoScope } from './JobPhotoScope';
 import { useState } from 'react';
 import { Segmented } from '@/components/ds/segmented';
 import { PendingUploads, PhotoTimeline, TakePhotosButtons, TakePhotosDialogButton, useFacets, usePhotoAccess } from './components';
 
 export function JobPhotosTab({ jobId, jobName, customerId }: { jobId: string; jobName: string; customerId: string | null }) {
   const access = usePhotoAccess();
+  const scope = useJobPhotoScope(jobId, customerId, access.see);
   return (
     <div data-testid="tab-content-photos">
-      {access.take && <div className="mb-3"><TakePhotosButtons target={{ jobId, customerId, label: jobName }} /></div>}
+      {(access.take || scope.available) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <JobPhotoScope scope={scope} />
+          {access.take && <TakePhotosButtons target={{ jobId, customerId, label: jobName }} />}
+        </div>
+      )}
       <PendingUploads jobId={jobId} />
-      <PhotoTimeline params={{ jobId }} emptyText={access.take ? 'No photos yet. Take the first one with the camera button.' : 'No photos of this job yet.'} />
+      <PhotoTimeline
+        key={scope.wide ? 'client' : 'job'}
+        params={scope.wide && customerId ? { customerId } : { jobId }}
+        showJob={scope.wide}
+        emptyText={scope.wide ? 'No photos for this client yet.' : 'No photos assigned to this job yet.'}
+      />
     </div>
   );
 }

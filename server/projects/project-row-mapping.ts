@@ -1,3 +1,24 @@
+import { sql } from 'drizzle-orm';
+import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
+import { equipmentScope, namedScope, projectDisplayName } from '@shared/project-display';
+
+// Reuse the existing item join. The arrays stay on the server, only the display label is returned.
+const included = sql`i.id is not null and ${sql.raw(COUNTED_ITEM_SQL)} and coalesce(i.item_name,'') not like '[Add %'`;
+export const projectScopeColumns = sql`
+  array_agg(distinct concat_ws(' ', i.system, i."group")) filter (where ${included}) as scope_systems,
+  array_agg(distinct concat_ws(' ', i.category, left(i.item_name, 160))) filter (where ${included}) as scope_items`;
+
+export function mappedProjectName(row: {
+  name?: string | null; client_name?: string | null; project_date?: string | null; created_at?: Date | string | null;
+  linked_client?: { display?: string | null; company?: string | null; jobName?: string | null } | null;
+  scope_systems?: string[] | null; scope_items?: string[] | null;
+}) {
+  const project = { name: row.name ?? '', clientName: row.client_name, displayClientName: row.linked_client?.display,
+    commercialName: row.linked_client?.company, projectDate: row.project_date, createdAt: row.created_at };
+  return namedScope(project) || namedScope({ ...project, name: row.linked_client?.jobName ?? '' })
+    || equipmentScope(row.scope_systems ?? [], row.scope_items ?? []) || projectDisplayName(project);
+}
+
 /**
  * Hand-written mapping from raw `projects` rows (snake_case, from `SELECT p.*`)
  * to API objects. New project columns must be added here or the API drops them.
@@ -9,6 +30,7 @@ function baseProject(row: any) {
   return {
     id: row.id,
     name: row.name,
+    displayProjectName: mappedProjectName(row),
     projectDate: row.project_date,
     notes: row.notes,
     scopeOfWork: row.scope_of_work,

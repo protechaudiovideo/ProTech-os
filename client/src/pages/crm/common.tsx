@@ -39,6 +39,7 @@ export interface Lead {
   customerName?: string | null; nextFollowUp?: string | null; followUps?: FollowUp[];
 }
 export interface Project {
+  displayProjectName?: string;
   siteAddress?: string | null;
   id: string; customerId: string | null; name: string; number: string | null; status: string; dtoolsId: string | null; dtoolsStage: string | null;
   dtoolsStageGroup: string | null; priceCents: number | null; projectManager: string | null; completedAt: string | null; dtoolsCreatedAt: string | null;

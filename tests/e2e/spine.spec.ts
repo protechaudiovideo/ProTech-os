@@ -22,7 +22,8 @@ test('the job hub shows a linked materials list, and the list links back to its 
   expect((await page.request.put(`/api/jobs/links/projects/${list.id}`, { data: { coreProjectId: jobId } })).ok()).toBe(true);
 
   await page.goto(`/projects/${jobId}`);
-  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('job-display-name')).toHaveText('Theater');
   await expect(page.getByTestId(`link-module-projects-${list.id}`)).toBeVisible();
   await expect(page.getByText('$25,499.99')).toBeVisible(); // admins see the price
   await revealCrmControl(page, 'tab-job-equipment');
@@ -73,7 +74,8 @@ test('the job hub shows a linked materials list, and the list links back to its 
   // This link signals a push with a synthetic popstate. It should also lead back here.
   await page.getByTestId('link-job').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${jobId}$`));
-  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('job-display-name')).toHaveText('Theater');
 
   await back.click();
   await expect(page).toHaveURL(materials);
@@ -89,7 +91,8 @@ test('a technician sees the job hub without prices and cannot change job links',
   await login(page, 'tech@e2e.test');
   const jobId = await theaterJobId(page);
   await page.goto(`/projects/${jobId}`);
-  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('job-display-name')).toHaveText('Theater');
   await expect(page.getByText('$25,499.99')).toHaveCount(0);
   await revealCrmControl(page, 'tab-job-equipment');
   await expect(page.getByTestId('tab-job-equipment')).toBeVisible();

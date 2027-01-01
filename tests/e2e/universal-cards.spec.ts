@@ -15,7 +15,7 @@ test('compact job cards and directory tables use the shared surface without extr
   const radius = await directory.evaluate(el => getComputedStyle(el).borderRadius);
 
   await client.click();
-  await page.getByText('P-2001 · Theater', { exact: true }).click();
+  await page.locator('[data-testid^="project-"]').getByText('Theater', { exact: true }).click();
   const links = page.getByTestId('list-job-links');
   const job = compact.filter({ has: links });
   await expect(job).toBeVisible();

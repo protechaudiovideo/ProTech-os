@@ -1,3 +1,4 @@
+import { titledJobs } from './job-titles';
 // The customer page as the hub (plan 5.11, CRM-HUB-xxx in docs/features/crm.md): one read endpoint per tab, each
 // checking the module it reads from. All read-only; the modules own the records and their changes.
 //   GET /api/crm/customers/:id/hub        which tabs this person gets, with counts            (Customers view)
@@ -90,7 +91,7 @@ export async function customerJobs(db: Db, p: Principal, customerId: string) {
       } : {}),
     });
   }
-  return { jobs, seesMoney: money, seesFinances: finances };
+  return { jobs: await titledJobs(db, p, jobs), seesMoney: money, seesFinances: finances };
 }
 
 export async function customerProposals(db: Db, customerId: string) {

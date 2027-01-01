@@ -1,3 +1,4 @@
+import { titledJobs } from './job-titles';
 import { productTitle } from '../spine/catalog-title';
 import { callAudio, callDetail, claimMatch, mediaFields, preview } from './call-media';
 // CRM core (plan §3): customers → properties → projects, contacts, and the customer timeline.
@@ -112,7 +113,7 @@ export function crmRoutes(db: Db) {
     const owner = ls.length > 0 && p.via === 'session' && await isOperationsOwner(db, p);
     const fus = ls.length ? await db.select().from(followUps).where(inArray(followUps.leadId, ls.map((l) => l.lead.id))).orderBy(asc(followUps.dueOn)) : [];
     res.json({
-      customer, properties: props, contacts: people, projects: projs.map(priceFor(currentPrincipal(req))),
+      customer, properties: props, contacts: people, projects: await titledJobs(db, p, projs.map(priceFor(p))),
       leads: ls.map((l) => ({ ...l.lead, lossChoice: lossChoice(l.lead.stage, owner), ownerName: l.ownerName, followUps: fus.filter((f) => f.leadId === l.lead.id) })),
     });
   });
@@ -228,7 +229,8 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const [row] = await db.select({ project: projects, customerName: customers.displayName, siteAddress: projectSiteAddress }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(eq(projects.id, id));
     if (!row) throw notFound();
-    res.json({ ...priceFor(currentPrincipal(req))(row.project), customerName: row.customerName, siteAddress: row.siteAddress });
+    const [job] = await titledJobs(db, currentPrincipal(req), [priceFor(currentPrincipal(req))(row.project)]);
+    res.json({ ...job, customerName: row.customerName, siteAddress: row.siteAddress });
   });
 
   // @mcp crm_projects
@@ -252,7 +254,7 @@ export function crmRoutes(db: Db) {
       .orderBy(...search.order, sql`case ${stageOrder} else ${PROJECT_STAGES.length} end`, desc(projects.dtoolsCreatedAt), desc(projects.createdAt), projects.id)
       .limit(PAGE).offset((q.page - 1) * PAGE);
     const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)) as [{ total: number }];
-    res.json({ items: items.map(priceFor(currentPrincipal(req))), total, page: q.page, pageSize: PAGE, stageCounts });
+    res.json({ items: await titledJobs(db, currentPrincipal(req), items.map(priceFor(currentPrincipal(req)))), total, page: q.page, pageSize: PAGE, stageCounts });
   });
 
   // @mcp crm_products

@@ -50,6 +50,7 @@ export type PhotoProjectKind = 'job' | 'customer' | 'none' | 'archive';
 export interface PhotoProject {
   key: string; kind: PhotoProjectKind; id: string | null;
   jobId: string | null; customerId: string | null;
+  displayProjectName?: string | null;
   name: string; number: string | null; customerName: string | null; address: string | null; status: string | null;
   count: number; lastAt: string | null; coverId: string | null; cover: string | null;
 }

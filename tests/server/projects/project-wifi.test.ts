@@ -57,6 +57,8 @@ test("list mapping and MCP list exclude passwords; detail mapping and get_projec
   // Even if a full row (with passwords) ever reached the MCP list projection,
   // the safe-field allowlist drops both password keys.
   const listOut = safeOutput([detail]) as any[];
+  assert.equal(listOut[0].displayProjectName, row.name);
+  assert.equal("scope_items" in listOut[0], false);
   assert.equal(JSON.stringify(listOut).includes("TEST-PW"), false);
   assert.equal(JSON.stringify(withProjectDetailFields("list_projects", [detail], { data: listOut })).includes("TEST-PW"), false);
 

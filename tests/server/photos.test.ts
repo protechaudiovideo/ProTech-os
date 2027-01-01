@@ -663,6 +663,13 @@ describe('PHO-070..071 bot tools', () => {
     const listed = await call('photos_list', { jobId: s.job.id });
     expect(listed.status, JSON.stringify(listed.body)).toBe(200);
     expect(listed.body.result.photos[0]).toMatchObject({ id: photo.id, caption: 'Panel', takenBy: 'Jules Tech', job: 'Kitchen and theater' });
+    const loose = await upload(s.jules, { customerId: s.customer.id });
+    expect(loose.body.photo.customerId).toBe(s.customer.id);
+    expect((await call('photos_count', { jobId: s.job.id })).body.result.count).toBe(1);
+    expect((await call('photos_count', { customerId: s.customer.id })).body.result.count).toBe(2);
+    const breakdown = await call('photos_facets', { customerId: s.customer.id });
+    expect(breakdown.body.result.jobs).toMatchObject([{ id: s.job.id, count: 1 }]);
+    await call('photos_facets', { customerId: s.customer.id, folderKey: `job-${s.job.id}` }).expect(400);
     const cap = await call('photos_add_caption', { photoId: photo.id, caption: 'Labelled by the bot', append: true });
     expect(cap.status, JSON.stringify(cap.body)).toBe(200);
     expect(cap.body.result.caption).toBe('Panel\nLabelled by the bot');

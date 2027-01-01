@@ -94,6 +94,7 @@ import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
+import { projectDisplayName } from "@shared/project-display";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
 
 export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean }) {
@@ -118,10 +119,10 @@ export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean 
   if (isLoading) return <div className="p-6">Loading project…</div>;
   if (error) return <LoadError label="this project" error={error} retry={() => void refetch()} />;
   if (!project) return <div className="p-6">Project not found. <Link href="/">Back to projects</Link></div>;
-  return <ProjectDetailContent key={project.id} id={project.id} canSeePhotos={canSeePhotos} />;
+  return <ProjectDetailContent key={project.id} id={project.id} displayName={projectDisplayName(project)} canSeePhotos={canSeePhotos} />;
 }
 
-function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: boolean }) {
+function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; displayName: string; canSeePhotos: boolean }) {
   const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -1058,9 +1059,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </LayoutRow>
             ) : (
               <>
-                <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
-                  {project.name}
-                </h2>
+                <div className="min-w-0">
+                  {photoJob && link?.job?.customerId && link.job.customerName && (
+                    <Link href={`~/customers/${link.job.customerId}`} className="font-semibold text-primary hover:underline" data-testid="link-project-customer">{link.job.customerName}</Link>
+                  )}
+                  <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
+                    {displayName}
+                  </h2>
+                </div>
                 {canEdit && (
                   <Button
                     variant="ghost"
@@ -1095,7 +1101,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           <DialogContent className="flex flex-col overflow-hidden">
             <DialogHeader>
               <DialogTitle>Scope of Work</DialogTitle>
-              <DialogDescription className="break-words">{project.name}</DialogDescription>
+              <DialogDescription className="break-words">{displayName}</DialogDescription>
               {canEdit && !editingScope && (
                 <Button variant="outline" size="sm" className="self-start" onClick={editScope}>
                   <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}

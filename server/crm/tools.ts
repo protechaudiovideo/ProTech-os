@@ -1,3 +1,4 @@
+import { titledJobs } from './job-titles';
 import { productTitle } from '../spine/catalog-title';
 import { callDetail } from './call-media';
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
@@ -59,7 +60,7 @@ registerTool({
       db.select().from(leads).where(and(eq(leads.customerId, customerId), eq(leads.status, 'open'))),
       db.select({ kind: timelineEvents.kind, title: timelineContent(principal).title, occurredAt: timelineEvents.occurredAt }).from(timelineEvents).where(and(eq(timelineEvents.customerId, customerId), timelineVisibility(principal))).orderBy(desc(timelineEvents.occurredAt)).limit(20),
     ]);
-    return { customer: c, properties: props, contacts: people, projects: projs, openLeads: ls, timeline: tl };
+    return { customer: c, properties: props, contacts: people, projects: await titledJobs(db, principal, projs), openLeads: ls, timeline: tl };
   },
 });
 
@@ -274,10 +275,10 @@ const lookup = { ...pageFields, id: z.string().uuid().optional(), query: z.strin
 
 registerTool({
   name: 'crm_projects', module: 'crm', access: 'read', strictInput: true,
-  description: 'Find CRM jobs by project number, name, customer or assigned site address, or inspect an exact job ID. A null siteAddress needs review. Never infer it from another client property. Exact numbers, names and customers rank ahead of partial matches. Verify the job ID before linking. Includes stage and manager, excludes prices.',
+  description: 'Find CRM jobs by project number, name, customer or assigned site address, or inspect an exact job ID. displayProjectName describes the work and may be inferred from linked equipment with Projects access. A null siteAddress means no site is linked. Never infer it from another client property. Exact numbers, names and customers rank ahead of partial matches. Verify the job ID before linking. Includes stage and manager, excludes prices.',
   input: { ...lookup, query: lookup.query.describe('Case-insensitive literal search including assigned site addresses. Exact project number first, then job name, then customer name.'),
     customerId: z.string().uuid().optional(), status: z.enum(['active', 'completed', 'archived']).optional() },
-  async handler({ id, customerId, query, status, offset, limit }, { db }) {
+  async handler({ id, customerId, query, status, offset, limit }, { db, principal }) {
     const search = projectSearch(query);
     const rows = await db.select({ id: projects.id, customerId: projects.customerId, customerName: customers.displayName,
       name: projects.name, number: projects.number, stage: projects.dtoolsStage, manager: projects.projectManager, status: projects.status, siteAddress: projectSiteAddress })
@@ -285,7 +286,7 @@ registerTool({
       .where(and(visibleCustomer(), id ? eq(projects.id, id) : undefined, customerId ? eq(projects.customerId, customerId) : undefined,
         status ? eq(projects.status, status) : undefined, search.match))
       .orderBy(...search.order, desc(projects.createdAt), projects.id).limit(limit + 1).offset(offset);
-    return resultsPage(rows, limit, offset);
+    return resultsPage(await titledJobs(db, principal, rows), limit, offset);
   },
 });
 

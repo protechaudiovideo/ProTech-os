@@ -1,3 +1,4 @@
+import { JobPhotoScope, useJobPhotoScope } from './JobPhotoScope';
 import { directionsUrl } from '@/lib/directions';
 import { NewPhotoProject } from './NewPhotoProject';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -70,7 +71,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
   const projects = useMemo(() => {
     if (loadingDirectory) return [];
     const rows = list.data?.pages.flatMap((p) => p.projects) ?? [];
-    return byName ? rows.sort((a, b) => compareNames(a.name, b.name)) : rows;
+    return byName ? rows.sort((a, b) => compareNames(folderTitle(a), folderTitle(b))) : rows;
   }, [list.data, byName, loadingDirectory]);
   const first = list.data?.pages[0];
   const sentinel = useRef<HTMLDivElement>(null);
@@ -160,7 +161,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         </div>
       )}
       {projects.length > 0 && (
-        <AlphabetIndex names={byName && !hasNextPage ? projects.map((p) => p.name) : []}>
+        <AlphabetIndex names={byName && !hasNextPage ? projects.map(folderTitle) : []}>
           {/* Phones: rows with the cover, name, address and count. Wider: an album grid. */}
           <ul className="overflow-hidden rounded-xl bg-surface shadow-card sm:hidden" data-testid="list-photo-projects">
             {projects.map((p, i) => <ProjectRow key={p.key} p={p} index={i} />)}
@@ -187,14 +188,24 @@ function Cover({ p, className }: { p: PhotoProject; className?: string }) {
     : <span className={cn('flex items-center justify-center bg-surface-sunk text-ink-muted', className)}><ImageOff className="size-5" /></span>;
 }
 
+function folderTitle(p: PhotoProject) {
+  return p.kind === 'job' && p.customerName ? p.customerName : p.name;
+}
+
+function folderSubtitle(p: PhotoProject) {
+  if (p.kind === 'job') return p.customerName ? p.displayProjectName || p.name : p.address;
+  if (p.kind === 'archive') return p.address || p.customerName || 'Original project · ' + p.id;
+  return p.kind === 'customer' ? p.address || 'Client photos' : 'Unassigned';
+}
+
 function ProjectRow({ p, index }: { p: PhotoProject; index: number }) {
-  const sub = p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? p.address || 'Client photos' : 'Unassigned';
+  const sub = folderSubtitle(p);
   return (
     <li data-alpha-index={index} className="border-b border-line last:border-b-0">
       <Link href={projectHref(p)} className="flex items-center gap-3 px-3 py-2.5 active:bg-surface-sunk" data-testid={`project-${p.key}`}>
         <Cover p={p} className="size-14 shrink-0 rounded-lg" />
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink">{p.name}</span>
+          <span className="line-clamp-2 text-[15px] font-semibold leading-5 text-ink">{folderTitle(p)}</span>
           {sub && <span className="block truncate text-[13px] leading-[18px] text-ink-muted">{sub}</span>}
           <span className="block text-[12px] leading-4 text-ink-muted"><span className="tabular-nums">{countText(p.count)}</span>{p.lastAt ? ` · ${shortWhen(p.lastAt)}` : ''}</span>
         </span>
@@ -209,8 +220,8 @@ function ProjectCard({ p, index }: { p: PhotoProject; index: number }) {
     <li data-alpha-index={index}>
       <Link href={projectHref(p)} className="group block" data-testid={`project-card-${p.key}`}>
         <Cover p={p} className="aspect-square w-full rounded-xl transition-opacity group-hover:opacity-90" />
-        <span className="mt-1.5 line-clamp-2 block text-[14px] font-semibold leading-[18px] text-ink">{p.name}</span>
-        <span className="block truncate text-[12px] leading-4 text-ink-muted">{p.kind === 'archive' ? p.address || p.customerName || 'Original project · ' + p.id : p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? p.address || 'Client photos' : 'Unassigned'}</span>
+        <span className="mt-1.5 line-clamp-2 block text-[14px] font-semibold leading-[18px] text-ink">{folderTitle(p)}</span>
+        <span className="block truncate text-[12px] leading-4 text-ink-muted">{folderSubtitle(p)}</span>
         <span className="block text-[12px] leading-4 text-ink-muted">{countText(p.count)}{p.lastAt ? ` · ${shortWhen(p.lastAt)}` : ''}</span>
       </Link>
     </li>
@@ -284,46 +295,57 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const [, navigate] = useLocation();
   const { data: p, error, isLoading } = usePhotoProject(projectKey);
   const phone = useIsPhone();
-  const [album, setAlbum] = useState<string>('');
+  const view = useJobPhotoScope(p?.kind === 'job' ? p.id : null, p?.customerId ?? null, access.see);
+  const [filter, setFilter] = useState({ wide: false, tag: '' });
+  const album = filter.wide === view.wide ? filter.tag : '';
+  const setAlbum = (tag: string) => setFilter({ wide: view.wide, tag });
   const [original, setOriginal] = useState<OriginalProject | null>(null);
   // Preserve an empty selection after a move rather than unexpectedly showing all unassigned photos.
-  const scope = p ? { ...projectParams(p), originalProjectId: p.kind === 'archive' ? p.id ?? undefined : p.kind === 'none' ? original?.id : undefined } : null;
+  const scope = view.wide && p?.customerId ? { customerId: p.customerId } : p ? { ...projectParams(p), originalProjectId: p.kind === 'archive' ? p.id ?? undefined : p.kind === 'none' ? original?.id : undefined } : null;
   const { data: facets } = useFacets(scope ?? undefined);
-  useEffect(() => { setAlbum(''); setOriginal(null); }, [projectKey]);
+  const total = view.wide ? view.clientCount ?? 0 : p?.count ?? 0;
   if (isLoading) return <div className="space-y-3"><div className="h-6 w-1/2 animate-pulse rounded bg-surface-sunk" /><div className="h-4 w-1/3 animate-pulse rounded bg-surface-sunk" /></div>;
   if (error || !p || !scope) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card" data-testid="text-project-missing">{error ? errText(error) : 'That project was not found.'}</p>;
   const tags = facets?.tags ?? [];
   const current = original && facets?.originalProjects?.find(o => o.id === original.id);
-  const zip = p.kind === 'job' ? `/api/photos/zip?jobId=${p.id}` : null;
-  const target = p.kind === 'job' ? { jobId: p.id, customerId: p.customerId, label: p.name } : p.kind === 'customer' ? { jobId: null, customerId: p.id, label: p.name } : null;
-  const meta = [p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'job' ? p.customerName : p.kind === 'customer' ? 'Client photos' : null, p.number].filter(Boolean).join(' · ');
+  const zip = p.kind === 'job' && !view.wide ? `/api/photos/zip?jobId=${p.id}` : null;
+  const target = p.kind === 'job' ? { jobId: p.id, customerId: p.customerId, label: p.displayProjectName || p.name } : p.kind === 'customer' ? { jobId: null, customerId: p.id, label: p.name } : null;
+  const namedJob = p.kind === 'job' && !!p.customerName;
+  const meta = namedJob ? p.displayProjectName || p.name : p.kind === 'archive' ? p.customerName ?? 'Original project' : p.kind === 'customer' ? 'Client photos' : null;
   return (
     <div data-testid="photo-project-page" data-project={p.key}>
       <div className="mb-3 flex flex-wrap items-start gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1">
-          <PageHeader title={p.name} testId="text-project-name" />
-          {meta && <p className="text-[13px] leading-[18px] text-ink-muted">{meta}</p>}
+          <PageHeader title={folderTitle(p)} testId={namedJob ? 'text-project-client' : 'text-project-name'} />
+          {meta && <p data-testid={namedJob ? 'text-project-name' : undefined} className="text-small text-ink-muted">{meta}</p>}
           {p.address && (
             <a href={directionsUrl(p.address)} title="Directions in Google Maps" target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-start gap-1 text-small text-brand hover:underline" data-testid="link-project-address">
               <MapPin className="size-icon shrink-0" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{p.address}</span>
             </a>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2 max-sm:w-full empty:hidden">
+        <div className="flex max-w-full flex-wrap items-center gap-2 max-sm:w-full empty:hidden">
+          {p.customerId && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/customers/${p.customerId}`} data-testid="link-project-client"><ExternalLink /> Open client</Link>
+            </Button>
+          )}
           {p.kind === 'job' && (
-            <Button asChild variant="outline">
-              <Link href={`/projects/${p.id}?tab=photos`} title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink /> Open job</Link>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/projects/${p.id}?tab=photos${view.wide ? '&photoScope=client' : ''}`} title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink /> Open job</Link>
             </Button>
           )}
           {zip && p.count > 0 && p.count <= 500 && (
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" size="sm">
               <a href={zip} download title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download /> Download ZIP</a>
             </Button>
           )}
         </div>
       </div>
-      {access.take && target && (
-        <div className="mb-3"><TakePhotosButtons target={target} small />
+      {(view.available || (access.take && target)) && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <JobPhotoScope scope={view} />
+          {access.take && target && <TakePhotosButtons target={target} small />}
           {p.kind === 'customer' && <p className="mt-1.5 text-xs text-ink-muted">New photos go to this client’s folder without a job.</p>}
         </div>
       )}
@@ -338,26 +360,28 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
           value={album ? `tag:${album}` : 'all'}
           onChange={value => setAlbum(value === 'all' || value === `tag:${album}` ? '' : value.slice('tag:'.length))}
           options={[
-            { value: 'all', label: 'All', count: original ? current?.count ?? 0 : p.count, testId: 'album-all' },
+            { value: 'all', label: 'All', count: original ? current?.count ?? 0 : total, testId: 'album-all' },
             ...tags.map(t => ({ value: `tag:${t.tag}`, label: t.tag, count: t.count, testId: `album-${t.tag}` })),
           ]}
         />
       ) : (tags.length > 0 || album) && (
         <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Albums" data-testid="project-albums">
-          <AlbumChip on={!album} onClick={() => setAlbum('')} label="All" count={original ? current?.count ?? 0 : p.count} testId="album-all" />
+          <AlbumChip on={!album} onClick={() => setAlbum('')} label="All" count={original ? current?.count ?? 0 : total} testId="album-all" />
           {tags.map((t) => <AlbumChip key={t.tag} on={album === t.tag} onClick={() => setAlbum(album === t.tag ? '' : t.tag)} label={t.tag} count={t.count} testId={`album-${t.tag}`} />)}
         </div>
       )}
       <PhotoTimeline
         bleed
-        folderKey={original ? `archive-${original.id}` : p.key}
+        key={view.wide ? 'client' : 'folder'}
+        showJob={view.wide}
+        folderKey={view.wide ? undefined : original ? `archive-${original.id}` : p.key}
         onFolderMoved={(count, destination) => {
           // A folder disappears from the directory when the last photo leaves.
-          if (count === p.count && !original) navigate(projectHref(destination), { replace: true });
+          if (!view.wide && count === p.count && !original) navigate(projectHref(destination), { replace: true });
           else if (album) setAlbum('');
         }}
         params={{ ...scope, tag: album || undefined }}
-        emptyText={original ? 'No photos match this selection. Clear the filter to see all unassigned photos.' : target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
+        emptyText={album && !original ? 'No photos match this album.' : view.wide ? 'No photos for this client yet.' : view.available ? 'No photos assigned to this job yet.' : original ? 'No photos match this selection. Clear the filter to see all unassigned photos.' : target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
       />
     </div>
   );
