@@ -109,7 +109,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
             {name && <span className="hidden font-medium @lg:inline">· Contact</span>}
             {open ? <ChevronUp className="size-icon shrink-0" aria-hidden /> : <ChevronDown className="size-icon shrink-0" aria-hidden />}
           </Button>
-          <JobLink module="projects" recordId={project.id} projectDetails className="gap-1 text-small text-brand" />
+          <JobLink module="projects" recordId={project.id} projectDetails className="has-[>button:only-child]:shrink-0 gap-1 text-small text-brand" />
           {(call || email) && (
             <div className="ml-auto flex shrink-0 items-center gap-3 text-brand">
               {call && (

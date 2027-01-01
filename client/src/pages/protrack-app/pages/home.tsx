@@ -612,6 +612,13 @@ export default function Home() {
             <Button size="sm" onClick={() => setShowAddPackage(true)} data-testid="button-add-package"><Plus /> Add package</Button>
           )} />
 
+          {unavailable && !selectedPackage && (
+            <LayoutRow role="alert" className="text-small">
+              This package is unavailable.
+              <Button variant="link" size="inline" onClick={() => handleCloseDetail(false)}>Dismiss</Button>
+            </LayoutRow>
+          )}
+
           <div className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-1 empty:hidden">
             {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
             {!syncBesideTotal && syncControls}
@@ -929,9 +936,6 @@ export default function Home() {
         onOpenChange={setShowAddPackage}
       />
 
-      {unavailable && !selectedPackage && (
-        <p role="alert" className="text-sm">This package is unavailable. <Button size="sm" variant="ghost" onClick={() => handleCloseDetail(false)}>Dismiss</Button></p>
-      )}
       <PackageDetail pkg={selectedPackage} open={detailOpen} onOpenChange={handleCloseDetail} />
 
       {actionPackages.length > 0 && (

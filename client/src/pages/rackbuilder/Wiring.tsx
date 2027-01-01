@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Cable, EthernetPort, Pencil } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { darkControlClass } from '@/components/ui/kit-styles';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -156,20 +157,20 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
     if (board && item) board.scrollLeft = item.offsetLeft - (board.clientWidth - item.clientWidth) / 2;
   }, [number]);
   const actions = (
-    <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
-      <span className="mr-auto font-semibold text-zinc-300">
+    <>
+      <span className="mr-auto text-small font-semibold text-zinc-300">
         {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
       </span>
       {onUpdate && !selecting && <Button type="button" variant="ghost" disabled={busy} data-testid="edit-wiring-label"
         aria-label={'Edit label for ' + name} tone="brand" inset="tight"
         onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
-        <Pencil />Edit
+        <Pencil className="@max-[17rem]:hidden" />Edit
       </Button>}
       {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" inset="tight"
         aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
-        <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
+        <ArrowLeftRight className="@max-[17rem]:hidden" />{moving ? 'Cancel' : 'Move'}
       </Button>}
-    </div>
+    </>
   );
   return (
     <div data-testid="wiring-panel" className="min-w-0">
@@ -223,10 +224,10 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
             </div>
           </form>
         ) : (
-          <div className="mt-1 border-t border-white/15 px-2 pt-1">
+          <div className="@container mt-1 border-t border-white/15 px-2 pt-1">
             {!power && !selecting && plan.network ?
               <NetworkAssignment plan={plan} end={switchEnd(panel,socket)} busy={busy} summary={actions} compact
-                onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> : actions}
+                onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> : <LayoutRow>{actions}</LayoutRow>}
             {socket.sourceKey && !selecting ? <>
               <WiringPathEditor key={panel.deviceId + ':' + socket.number} plan={plan} panel={panel} socket={socket} busy={busy}
                 onSave={onUpdate && (async pathEdit=>{await onUpdate({pathEdit});})}/>

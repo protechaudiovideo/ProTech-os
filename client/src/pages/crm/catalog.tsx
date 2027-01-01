@@ -88,7 +88,7 @@ export function ProjectsPage() {
             <TableBody>
               {items.map((p) => (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
-                  <TableCell>
+                  <TableCell className="[overflow-wrap:anywhere]">
                     {p.customerId && p.customerName && (
                       <Link href={`/customers/${p.customerId}`} onClick={event => event.stopPropagation()} className="font-medium hover:underline">{p.customerName}</Link>
                     )}

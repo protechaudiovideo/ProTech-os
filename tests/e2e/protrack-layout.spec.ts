@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// The job lookup returns an object even when a package has no linked projects.
+const emptyResponse = (path: string) => /^\/api\/jobs\/package\/[^/]+\/jobs$/.test(path) ? { jobs: [] } : [];
+
 test('Package Track keeps one mobile dock and aligns short and long package tiles', async ({ page }) => {
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' } };
   const packages = ['Amp', 'Recessed media enclosure with power supply and mounting accessories', 'X'.repeat(120)]
@@ -19,10 +22,18 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
     '/api/protrack/email/settings': { lastEmailScan: null },
     '/api/purchasing/native-returns': { items: [] },
   };
-  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
+  });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.setViewportSize({ width: 393, height: 852 });
-  await page.goto('/protrack');
+  await page.goto('/protrack/?packageId=missing');
+  const missing = page.getByRole('alert').filter({ hasText: 'This package is unavailable.' });
+  await expect(missing).toBeInViewport({ ratio: 1 });
+  await missing.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(missing).toBeHidden();
+  await expect(page).not.toHaveURL(/packageId=/);
   const picker = page.getByRole('button', { name: 'Package Track sections' });
   const sections = page.getByRole('menu');
   await picker.click();
@@ -226,7 +237,7 @@ test('Package Track keeps Clear inside the rename editor and only saves a confir
       Object.assign(pkg, body);
       return route.fulfill({ json: pkg });
     }
-    return route.fulfill({ json: fixtures[path] ?? [] });
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
   });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.goto('/protrack');
@@ -297,7 +308,7 @@ test('Package Track separates reviews, cleans item names and filters incoming de
       changes.push(change);
       Object.assign(box, change);
     }
-    return route.fulfill({ json: fixtures[path] ?? [] });
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
   });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.setViewportSize({ width: 393, height: 852 });
@@ -403,7 +414,7 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
     if (path === '/api/protrack/packages/active') return route.fulfill({ json: deleted ? [] : [pkg] });
     if (path === '/api/protrack/packages/backpack/status') pkg.status = request.postDataJSON().status;
     if (request.method() === 'DELETE' && path === '/api/protrack/packages/backpack') deleted = true;
-    return route.fulfill({ json: fixtures[path] ?? [] });
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
   });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   if (isMobile) await page.setViewportSize({ width: 393, height: 852 });
@@ -490,7 +501,10 @@ test('list rows align each action across package names, photos, statuses and scr
     '/api/protrack/packages/counts': { deployed: packages.length, processed: 0, canceled: 0 },
     '/api/protrack/email/settings': { lastEmailScan: null },
   };
-  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
+  });
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/protrack');
   const results = page.locator('[data-package-results]');
@@ -587,7 +601,7 @@ test('a saved photo can be matched by scrolling on a small phone and retried if 
       attempts.push(route.request().postDataJSON().packageId);
       return route.fulfill({ status: attempts.length === 1 ? 503 : 200, json: {} });
     }
-    return route.fulfill({ json: fixtures[path] ?? [] });
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
   });
   await page.goto('/protrack/photos');
   const thumb = page.getByRole('button', { name: 'View photo 1 of 1' });
@@ -653,7 +667,7 @@ test('a custom storage location can be reopened, dismissed and edited again', as
       changes.push(body);
       Object.assign(pkg, body);
     }
-    return route.fulfill({ json: fixtures[path] ?? [] });
+    return route.fulfill({ json: fixtures[path] ?? emptyResponse(path) });
   });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.goto('/protrack');
@@ -709,7 +723,7 @@ test('Package handoff keeps instructions readable and separates history from a c
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.method() !== 'GET') writes.push([req.method(), path, req.postDataJSON()]);
-    return route.fulfill({ json: data[path] ?? [] });
+    return route.fulfill({ json: data[path] ?? emptyResponse(path) });
   });
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.setViewportSize({ width: 393, height: 852 });

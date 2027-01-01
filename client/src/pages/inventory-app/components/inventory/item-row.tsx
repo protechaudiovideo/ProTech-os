@@ -133,6 +133,7 @@ export const ItemRow = memo(function ItemRow({
   const viewProduct = () => {
     if (linked) navigate(`/catalog/${encodeURIComponent(catalog.product.id)}/${encodeURIComponent(item.id)}`);
   };
+  const itemMenu = useRef<HTMLButtonElement>(null);
   const [manageCatalog, setManageCatalog] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingQty, setEditingQty] = useState(false);
@@ -357,7 +358,7 @@ export const ItemRow = memo(function ItemRow({
       <div
         ref={rowRef}
         className={cn(
-          "flex items-center gap-2 px-3 py-1 max-md:pl-2.5 max-md:pr-0 max-md:py-px min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden",
+          "flex items-center gap-2 px-3 py-1 max-md:pl-2.5 max-md:pr-0 max-md:py-px min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden focus-within:overflow-visible",
           "hover:bg-muted/50",
           (item.isReserved || committed) && "flex-wrap gap-y-0",
           selectable && "cursor-pointer",
@@ -412,7 +413,7 @@ export const ItemRow = memo(function ItemRow({
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className={cn("flex items-center min-w-0 overflow-hidden", showProduct ? "w-fit" : "gap-1.5")}>
+          <div className={cn("flex items-center min-w-0 overflow-hidden focus-within:overflow-visible", showProduct ? "w-fit" : "gap-1.5")}>
             {item.isOrdered && (
               <Truck className={cn("w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0", showProduct && "mr-1.5")} data-testid={`icon-ordered-${item.id}`} />
             )}
@@ -421,7 +422,7 @@ export const ItemRow = memo(function ItemRow({
             ) : canEdit ? (
               <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger asChild>
-                  <Button surface="item" size="sm" type="button"
+                  <Button ref={itemMenu} surface="item" size="sm" type="button"
                     aria-label={`Actions for ${controlName}`}
                     data-testid={`button-item-menu-${item.id}`}
                     // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
@@ -507,21 +508,23 @@ export const ItemRow = memo(function ItemRow({
               </div>}
 
               {editingQty ? (
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  value={tempQty}
-                  onChange={(e) => setTempQty(e.target.value)}
-                  onBlur={handleQuantitySubmit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                  density="step" className="w-14 max-md:px-1 text-center tabular-nums"
-                  autoFocus
-                  aria-label={`Quantity for ${controlName}`}
-                  data-testid={`input-qty-${item.id}`}
-                />
+                <div className={cn("@container", tempQty.length > 7 ? "w-28" : tempQty.length > 5 ? "w-20" : "w-14")}>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    value={tempQty}
+                    onChange={(e) => setTempQty(e.target.value)}
+                    onBlur={handleQuantitySubmit}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    variant="decimal" density="step" className="tabular-nums"
+                    autoFocus
+                    aria-label={`Quantity for ${controlName}`}
+                    data-testid={`input-qty-${item.id}`}
+                  />
+                </div>
               ) : (
                 <Button surface="cell" size="step" type="button"
                   onClick={(e) => {
@@ -657,6 +660,7 @@ export const ItemRow = memo(function ItemRow({
 
       {canEdit && manageCatalog && catalog && (
         <ItemCatalogDialog
+          itemMenu={itemMenu}
           item={item}
           catalog={catalog}
           stockLocation={stockLocation}

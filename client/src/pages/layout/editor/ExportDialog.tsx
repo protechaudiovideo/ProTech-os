@@ -5,6 +5,7 @@ import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds';
 import { EXPORT_PRESETS, exportFileName, exportPlanPdf, type ExportOptions } from '@shared/layout/export';
 import { useEditor } from './store';
@@ -67,7 +68,7 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
   }
 
   const toggle = (k: keyof Omit<ExportOptions, 'floorIds' | 'hiddenTypes'>, label: string) => (
-    <label className="flex cursor-pointer items-start gap-2 py-2 text-control [&_input]:mt-0.5">
+    <label className="flex cursor-pointer items-start gap-2 py-1.5 text-control sm:py-1 [&_input]:mt-0.5">
       <Checkbox checked={opts[k]} onCheckedChange={(v) => setOpts({ ...opts, [k]: v === true })} data-testid={`check-export-${k}`} />
       {label}
     </label>
@@ -75,45 +76,49 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" data-testid="dialog-export">
+      <DialogContent inset="compact" className="flex max-w-md flex-col gap-3" data-testid="dialog-export">
         <DialogHeader>
           <DialogTitle>Export PDF</DialogTitle>
           <DialogDescription>Pages keep their original print scale.</DialogDescription>
         </DialogHeader>
-        <Segmented<Preset> value={preset} onChange={pick} aria-label="Version"
-          options={[{ value: 'client', label: 'Client version' }, { value: 'tech', label: 'Tech version' }]} testId="segmented-export" />
-        {hiddenTypes.length > 0 && (
-          <p className="text-small text-ink-muted" role="status">
-            {filtered ? `${hiddenCount} device${hiddenCount === 1 ? '' : 's'} hidden. Filtered pages are marked in red.`
-              : 'All devices on the selected floors will be included.'}
-          </p>
-        )}
-        <div className="grid grid-cols-2 gap-x-3">
-          {toggle('legend', 'Legend and title block')}
-          {toggle('labels', 'Labels')}
-          {toggle('rooms', 'Room outlines')}
-          {toggle('roomNames', 'Room names')}
-          {toggle('cables', 'Cable runs')}
-          {hiddenTypes.length > 0 && (
-            <label className="flex cursor-pointer items-start gap-2 py-2 text-control [&_input]:mt-0.5">
-              <Checkbox checked={filtered} disabled={!hiddenCount} onCheckedChange={setApplyFilter} data-testid="check-export-filter" />
-              Apply device filter
-            </label>
-          )}
+        <div className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1">
+          <LayoutStack space="related">
+            <Segmented<Preset> value={preset} onChange={pick} aria-label="Version"
+              options={[{ value: 'client', label: 'Client version' }, { value: 'tech', label: 'Tech version' }]} testId="segmented-export" />
+            {hiddenTypes.length > 0 && (
+              <p className="text-small text-ink-muted" role="status">
+                {filtered ? `${hiddenCount} device${hiddenCount === 1 ? '' : 's'} hidden. Filtered pages are marked in red.`
+                  : 'All devices on the selected floors will be included.'}
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-x-3">
+              {toggle('legend', 'Legend and title block')}
+              {toggle('labels', 'Labels')}
+              {toggle('rooms', 'Room outlines')}
+              {toggle('roomNames', 'Room names')}
+              {toggle('cables', 'Cable runs')}
+              {hiddenTypes.length > 0 && (
+                <label className="flex cursor-pointer items-start gap-2 py-1.5 text-control sm:py-1 [&_input]:mt-0.5">
+                  <Checkbox checked={filtered} disabled={!hiddenCount} onCheckedChange={setApplyFilter} data-testid="check-export-filter" />
+                  Apply device filter
+                </label>
+              )}
+            </div>
+            <div>
+              <h3 className="mb-1 text-small font-semibold text-ink-muted">Floors</h3>
+              <div>
+                {doc.floors.map((f) => (
+                  <label key={f.id} className="flex cursor-pointer items-start gap-2 py-1.5 text-control sm:py-1 [&_input]:mt-0.5">
+                    <Checkbox checked={floorIds.includes(f.id)}
+                      onCheckedChange={(v) => setOpts({ ...opts, floorIds: v === true ? [...floorIds, f.id] : floorIds.filter((x) => x !== f.id) })} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{f.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {err && <p role="alert" className="text-small text-danger">{err}</p>}
+          </LayoutStack>
         </div>
-        <div>
-          <h3 className="mb-1 text-small font-semibold text-ink-muted">Floors</h3>
-          <div className="max-h-40 overflow-y-auto">
-            {doc.floors.map((f) => (
-              <label key={f.id} className="flex cursor-pointer items-start gap-2 py-2 text-control [&_input]:mt-0.5">
-                <Checkbox checked={floorIds.includes(f.id)}
-                  onCheckedChange={(v) => setOpts({ ...opts, floorIds: v === true ? [...floorIds, f.id] : floorIds.filter((x) => x !== f.id) })} />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{f.name}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        {err && <p className="text-small text-danger">{err}</p>}
         <DialogFooter layout="compact">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button disabled={busy || !floorIds.length} onClick={() => void go()} data-testid="button-download-pdf"><Download /> {busy ? 'Building PDF…' : 'Download PDF'}</Button>

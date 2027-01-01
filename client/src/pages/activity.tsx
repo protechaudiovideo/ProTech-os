@@ -41,7 +41,7 @@ function Entry({ item, all }: { item: AppChange; all: boolean }) {
     <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-accent">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span className="break-words text-sm font-medium">{changeTitle(item)}</span>
+          <span className="min-w-0 break-words text-sm font-medium">{changeTitle(item)}</span>
           <time className="shrink-0 text-xs tabular-nums text-ink-muted" dateTime={item.at}>{timestamp.format(new Date(item.at))}</time>
         </div>
         <p className="break-words text-small text-ink-muted">{item.actor}{item.actorKind === 'bot' && ' (bot)'}{all && ' · ' + activityName(item.module)}
@@ -50,7 +50,7 @@ function Entry({ item, all }: { item: AppChange; all: boolean }) {
       </div>
       <ChevronRight className="size-4 shrink-0 text-ink-muted group-data-[state=open]:rotate-90" aria-hidden />
     </CollapsibleTrigger>
-    <CollapsibleContent className="break-words bg-surface-sunk px-4 py-3 text-small">
+    <CollapsibleContent className="[overflow-wrap:anywhere] bg-surface-sunk px-4 py-3 text-small">
       <p className="mb-1 font-medium">{activityName(item.module)} · {sources[item.actorKind]} · {new Date(item.at).toLocaleString()}</p>
       <dl>{delta.map(d => <div key={d.field} className="flex flex-wrap justify-between gap-x-3 py-1">
         <dt className="capitalize text-ink-muted">{readable(d.field)}</dt>
@@ -99,7 +99,7 @@ function History({ app }: { app: string }) {
   return <LayoutStack className="mx-auto max-w-4xl">
     <PageHeader title={app === 'all' ? 'All activity' : activityName(app) + ' activity'} />
     <PageTools searchWidth="wide" search={
-      <SearchField inToolbar variant="embedded" label="Search activity" placeholder="Search changes, people or records" maxLength={120}
+      <SearchField inToolbar variant="embedded" label="Search activity" placeholder="Search activity" maxLength={120}
         value={input} onChange={e => setInput(e.target.value)} data-testid="activity-search" />
     } />
     <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">

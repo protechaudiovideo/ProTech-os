@@ -72,6 +72,35 @@ async function openInventory(page: Page, viewer = false, url = '/inventory', lon
   return { writes, stock };
 }
 
+test('editing a multi-digit stock count keeps every digit visible between the steppers', async ({ page }) => {
+  const { writes } = await openInventory(page);
+  const quantity = page.getByTestId('text-qty-amp');
+  await press(quantity);
+  const field = page.getByTestId('input-qty-amp');
+  for (const value of ['1234567890', '1234567', '12345']) {
+    await field.fill(value);
+    await expect.poll(() => field.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('button-qty-plus-amp')).toBeInViewport({ ratio: 1 });
+  }
+  await field.press('Enter');
+  await expect(quantity).toHaveText('12345');
+  await expect.poll(() => writes).toEqual([{ path: '/api/inventory/items/amp', body: { quantity: 12345 } }]);
+});
+
+test('Escape from a catalog match returns keyboard focus to the inventory row', async ({ page }) => {
+  await openInventory(page);
+  const trigger = page.getByTestId('button-item-menu-hdmi');
+  await trigger.press('Enter');
+  await page.getByTestId('menu-catalog-hdmi').press('Enter');
+  const dialog = page.getByTestId('dialog-item-catalog');
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  // The menu must finish its own focus handoff before we dismiss the dialog.
+  await expect(page.getByTestId('menu-catalog-hdmi')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test('only confirmed links change the stock label and dismissed matches stay available in the menu', async ({ page }) => {
   const { writes } = await openInventory(page);
   const id = (key: string) => page.getByTestId(key);

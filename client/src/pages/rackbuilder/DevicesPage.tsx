@@ -6,7 +6,7 @@ import { PageTools } from '@/shell/PageTools';
 // category, rack units, depth, watts, weight; "More" for ports, PoE, outlets, half width and a picture). Managers also
 // set prices and default placement rules.
 import { LoadError } from '@/components/load-error';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Settings2, Star } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
@@ -175,6 +175,10 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   const [more, setMore] = useState(() => !!device && (device.networkPorts != null || device.poeBudgetW != null || device.powerCapacityW != null || device.outletCount != null || device.width === 'half'));
   const [image, setImage] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (error) submit.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const save = useMutation({
     mutationFn: async () => {
@@ -259,9 +263,9 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
             </div>
           )}
           {error && <p className="text-sm text-destructive" role="alert" data-testid="text-device-error">{error}</p>}
-          <DialogFooter>
+          <DialogFooter layout="compact">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={!valid || save.isPending} data-testid="button-save-device">{save.isPending ? 'Saving…' : 'Save'}</Button>
+            <Button ref={submit} type="submit" className="scroll-mb-4" disabled={!valid || save.isPending} data-testid="button-save-device">{save.isPending ? 'Saving…' : 'Save'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

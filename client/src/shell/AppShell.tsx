@@ -61,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     : location === '/conduit' ? 'conduit'
     : app?.key === 'calculator' ? (/^\/(?:calculator\/)?kgear/.test(location) ? 'kgear' : 'origin')
     : app?.key === 'settings' ? undefined : app?.key;
+  const showActivity = activityKey && user?.kind !== 'device';
   const appLabel = finance ? 'Finance' : app?.label ?? 'ProTech OS';
   const { main, changeSection } = useRouteReveal(location, search);
   return (
@@ -93,15 +94,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         <PageSlots.Provider value={shared ? slots : null}>
         <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
           {!immersive && (
-            <header data-pilot={pilot ?? undefined} data-shell-header className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4">
+            <header data-pilot={pilot ?? undefined} data-shell-header data-has-activity={showActivity || undefined} className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4 max-[23rem]:data-[has-activity]:gap-0">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
               {pilot ? <PilotSections kind={pilot} /> : <>
-                <span className="pilot-app truncate" data-testid="text-app-title">
+                <span className="pilot-app min-w-0 max-sm:line-clamp-2 max-sm:leading-tight sm:truncate" data-testid="text-app-title">
                   {appLabel}
                 </span>
                 <div ref={slots.setSections} className="section-host" />
               </>}
-              <div className="ml-auto flex shrink-0 items-center gap-1">
+              <div data-has-activity={showActivity || undefined} className="ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
                 {user && (
                   <FeedbackComposer key={user.id} app={appLabel} canReview={user.isAdmin}>
                     <Button variant="ghost" size="icon" aria-label="Give feedback" title="Give feedback" data-testid="button-feedback">
@@ -109,7 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </Button>
                   </FeedbackComposer>
                 )}
-                {activityKey && user?.kind !== 'device' && (
+                {showActivity && (
                   <Button asChild variant="ghost" size="icon" aria-label="Activity" title="Activity" data-testid={'app-activity-' + activityKey}>
                     <Link href={'/activity/' + activityKey}><History aria-hidden /></Link>
                   </Button>

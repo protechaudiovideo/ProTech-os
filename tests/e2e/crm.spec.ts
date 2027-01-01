@@ -180,3 +180,27 @@ test('client names open the CRM profile and the project description opens its jo
   await expect(page).toHaveURL('/customers/' + job.customerId);
   await expect(page.getByText('Jane Smith')).toBeVisible();
 });
+
+test('imported project and package labels wrap within their rows', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  const { items } = await (await page.request.get('/api/crm/projects?q=P-2001')).json();
+  const job = items.find((p: { number: string }) => p.number === 'P-2001');
+  const name = 'NetworkDistributionCabinetControl4MultichannelAmplifierRC450301';
+  await page.route('**/api/crm/projects?*', route => route.fulfill({ json: {
+    items: [{ ...job, displayProjectName: name }], page: 1, pageSize: 50, total: 1,
+  } }));
+  await page.route(`**/api/jobs/${job.id}/packages`, route => route.fulfill({ json: {
+    packages: [], candidates: [{ id: 'candidate', linked: false, poNumber: '12345', name,
+      carrier: 'FedEx', trackingNumber: '123456789', status: 'out_for_delivery' }],
+  } }));
+  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/projects');
+  const row = page.getByTestId(`row-project-${job.id}`);
+  await expect(row.getByRole('link', { name, exact: true })).toBeVisible();
+  expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.goto(`/projects/${job.id}?tab=packages`);
+  const card = page.getByTestId('card-package-candidate');
+  await expect(card.getByRole('link', { name, exact: true })).toBeVisible();
+  expect(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(card).toContainText('Unconfirmed match');
+});

@@ -142,8 +142,7 @@
     ["ItemCard Input appearance #8aed9775537e","font-semibold","text-lg"]
   ],
   "pages/inventory-app/components/inventory/item-row.tsx": [
-    ["ItemRow Badge appearance #d58561e3799b","bg-blue-500/10","bg-orange-500/10","bg-purple-500/10","border-0","dark:text-blue-300","dark:text-orange-300","dark:text-purple-300","text-blue-700","text-orange-700","text-purple-700"],
-    ["ItemRow Input appearance #21b3960f3be3","max-md:px-1"]
+    ["ItemRow Badge appearance #d58561e3799b","bg-blue-500/10","bg-orange-500/10","bg-purple-500/10","border-0","dark:text-blue-300","dark:text-orange-300","dark:text-purple-300","text-blue-700","text-orange-700","text-purple-700"]
   ],
   "pages/inventory-app/pages/location.tsx": [
     ["LocationPage Button appearance #c3f9290096da","aria-pressed:text-primary","min-h-11","py-2","text-sm"]

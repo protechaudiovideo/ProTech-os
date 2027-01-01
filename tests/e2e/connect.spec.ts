@@ -424,3 +424,27 @@ test('the phone can read permitted job information without starting a meeting', 
     await proof(page, tab ? 'phone-kickoff' : 'phone-job');
   }
 });
+
+test('the session picker keeps the purpose, time and urgent status readable on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fixtureLogin(page, host);
+  const jobs = await (await page.request.get('/api/crm/projects?q=Theater&status=all')).json();
+  const jobId = jobs.items.find((job: { name: string }) => job.name === 'Theater').id;
+  const index = await read(page, jobId);
+  const sessions = ['Proposal review', 'Floor plan check', 'Kickoff'].map((purpose, i) => ({
+    id: crypto.randomUUID(), purpose, createdAt: '2026-12-30T19:00:00Z',
+    recap: ['ready', 'processing', 'none'][i], capture: i === 2 ? 'stop_required' : 'stopped',
+  }));
+  await page.route('**' + collection(jobId), route => route.fulfill({ json: { ...index, sessions } }));
+  await page.goto('/projects/' + jobId);
+  await click(page, 'connect-open');
+  const rows = page.locator('[data-testid^="connect-session-"]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toContainText('Stop recording now');
+  for (const size of ['100%', '125%']) {
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+    await expect.poll(() => rows.evaluateAll(elements => elements.every(row =>
+      [row, ...row.querySelectorAll('span')].every(el => el.scrollWidth <= el.clientWidth + 1),
+    ))).toBe(true);
+  }
+});

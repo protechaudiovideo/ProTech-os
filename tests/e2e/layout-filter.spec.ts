@@ -4,14 +4,14 @@ import { emptyDoc } from '../../shared/layout/types';
 
 test.use({ serviceWorkers: 'block' });
 
-async function openPlan(page: Page, access: 'view' | 'edit', legendVisible: boolean) {
+async function openPlan(page: Page, access: 'view' | 'edit', legendVisible: boolean, floors = ['Main']) {
   const user = { id: 'staff', name: 'Staff', role: 'staff', isAdmin: false, access: { layout: access } };
   const pdf = await PDFDocument.create();
   pdf.addPage([800, 600]);
   const body = Buffer.from(await pdf.save());
   const doc = emptyDoc();
-  doc.floors.push({ id: 'floor', name: 'Main', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
-    rotation: 0, legend: { x: 12, y: 12, scale: 1, visible: legendVisible } });
+  floors.forEach((name, i) => doc.floors.push({ id: i ? 'floor-' + i : 'floor', name, fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
+    rotation: 0, legend: { x: 12, y: 12, scale: 1, visible: legendVisible } }));
   doc.devices.push(
     { id: 'one', floorId: 'floor', type: 'tv', label: 'TV - Office', x: 200, y: 300, rot: 0, size: 2 },
     { id: 'two', floorId: 'floor', type: 'tv', label: 'TV - Kitchen', x: 600, y: 300, rot: 0, size: 2 },
@@ -95,4 +95,40 @@ test('a technician sees the warning even with the key off and reloads an unfilte
   await expect(id('plan-device')).toHaveCount(3);
   await expect(id('filter-warning')).toBeHidden();
   expect(writes).toEqual([]);
+});
+
+test('tablet tools with a filter keep the plan title and More accessible at large text', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'Touch tablet layout');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openPlan(page, 'edit', true, ['First floor studio and hallway']);
+  const tools = page.getByRole('navigation', { name: 'Plan tools' });
+  const more = page.getByTestId('button-tablet-more');
+  for (const size of ['100%', '125%']) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = size; }, size);
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('text-plan-name')).toBeVisible();
+    expect(await tools.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const status = await page.getByTestId('text-save-state').boundingBox();
+    expect(status!.x + status!.width).toBeLessThanOrEqual((await tools.boundingBox())!.x);
+  }
+  await more.tap();
+  await expect(page.getByTestId('button-export')).toBeVisible();
+  await expect(page.getByTestId('link-editor-back')).toBeVisible();
+});
+
+test('filtered PDF actions remain visible with several floors and a short viewport', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1440, height: 420 });
+  await openPlan(page, 'edit', true, ['First floor studio and hallway', 'Kitchen', 'Second floor']);
+  await page.getByTestId('button-device-filter').click();
+  await page.getByTestId('filter-only-tv').click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('button-export').click();
+  const dialog = page.getByTestId('dialog-export');
+  const download = page.getByTestId('button-download-pdf');
+  await expect(download).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  const last = dialog.getByRole('checkbox', { name: 'Second floor' });
+  await last.uncheck();
+  await expect(last).not.toBeChecked();
+  await expect(download).toBeInViewport({ ratio: 1 });
 });

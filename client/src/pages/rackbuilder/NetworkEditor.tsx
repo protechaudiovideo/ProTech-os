@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { WiringPlan } from '@shared/rack-wiring';
@@ -47,14 +48,14 @@ function Assignment({ plan, end, peer, summary, compact, onChange, busy }: Assig
   };
   if (!summary && (!onChange || (!peer && !choices.length))) return null;
   return <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]" data-testid="network-assignment">
-    {(summary || !mode) && <div className="flex items-center justify-between gap-2">
+    {(summary || !mode) && <LayoutRow wrap={compact ?? false} className={compact ? "justify-end @max-[17rem]:gap-1" : "justify-between"}>
       {summary}
       {onChange && !mode && (peer || choices.length > 0) &&
         <Button {...(compact ? {variant:'ghost',inset:'tight',tone:'brand'} as const : {size:'sm'} as const)}
           type="button" disabled={busy} onClick={() => setMode(choices.length ? 'edit' : 'disconnect')}>
           {peer ? choices.length ? 'Change' : 'Disconnect' : 'Assign'}
         </Button>}
-    </div>}
+    </LayoutRow>}
     {!compact && onChange && !peer && !choices.length && <p className="text-small text-muted-foreground">No compatible free port.</p>}
     {onChange && mode === 'edit' && <form className="space-y-2" onSubmit={e => {
       e.preventDefault();
