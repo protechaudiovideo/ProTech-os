@@ -15,6 +15,7 @@ import { forbidden, notFound } from '../lib/http';
 import { canEditCatalog, canEditRackFields, createProduct, editProduct, productInput, rackFieldsInput, searchCatalog, versionedProduct } from './catalog';
 import { designOwnerFilter, dismissReview, reviewVersion } from './routes';
 import { getJobLink } from './links';
+import '../connect/mcp';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',

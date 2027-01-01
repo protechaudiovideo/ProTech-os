@@ -54,8 +54,19 @@ const schema = z.object({
   JUSTCALL_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Fireflies webhook secret: in the URL (/api/webhooks/fireflies/<secret>) or as the x-hub-signature HMAC key. */
   FIREFLIES_WEBHOOK_SECRET: z.string().min(16).optional(),
-  /** Fireflies API key, used to read a finished meeting's summary and action items (GraphQL, read-only). */
+  /** Meeting reads and explicitly authorized Connect recorder requests. */
   FIREFLIES_API_KEY: z.string().optional(),
+  // Working sessions are opt-in. Keep the allowlist in place during a shutdown for history.
+  CONNECT_ENABLED: z.string().optional(),
+  CONNECT_ALLOWED_EMAILS: z.string().optional(),
+  CONNECT_HOST_EMAILS: z.string().optional(),
+  CONNECT_PRIVATE_ROUTING: z.string().optional(),
+  CONNECT_AUDIO_VERIFIED: z.string().optional(),
+  CONNECT_RETENTION_DAYS: z.string().optional(),
+  CONNECT_TEST_PROVIDERS: z.string().optional(),
+  ZOOM_ACCOUNT_ID: z.string().optional(),
+  ZOOM_CLIENT_ID: z.string().optional(),
+  ZOOM_CLIENT_SECRET: z.string().optional(),
   /** Google service-account key file contents (JSON). The listed calendars must be shared with its client_email. */
   GOOGLE_CALENDAR_CREDENTIALS: z.string().optional(),
   /** Comma-separated Google calendar ids: the first gets new events; all are checked for conflicts. */

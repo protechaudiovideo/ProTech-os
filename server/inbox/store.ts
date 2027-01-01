@@ -35,7 +35,8 @@ import { notify } from '../platform/notifications';
 import { usersWithAccess } from '../access/recipients';
 import { audit } from '../core/audit';
 import { editKeySql, inboxDeliveries, MC_SOURCE, mirrorId, questionVersion } from '../missioncontrol/delivery';
-import { answerOwnerQuestion, OWNER_SOURCE, otherThanOwner, reservedOwnerKey, restrictedView, visibleTo } from './owner-questions';
+import { closeReview, REVIEW_SOURCE, reviewPath } from '../connect/review';
+import { answerOwnerQuestion, ownerSession, OWNER_SOURCE, otherThanOwner, reservedOwnerKey, restrictedView, visibleTo } from './owner-questions';
 import { requireOwnerActor } from '../purchasing/owner';
 
 export interface InboxActor {
@@ -98,6 +99,7 @@ const FIRST_REMINDER_MS = 24 * 3600_000;
  */
 export async function postInboxItem(db: Db, input: PostInboxInput): Promise<{ item: InboxItem; created: boolean }> {
   const v = inboxPostInput.parse(input);
+  if (v.source === REVIEW_SOURCE || v.dedupeKey.toLowerCase().startsWith(REVIEW_SOURCE + ':')) throw forbidden('Use the private recap to request a review.');
   if (v.source === OWNER_SOURCE || reservedOwnerKey(v.dedupeKey)) throw forbidden('Use the private owner question workflow.');
   if ((v.source === 'meeting-flow' || v.dedupeKey.startsWith('meeting-flow:')) && typeof input.createdBy !== 'string')
     throw forbidden('Meeting records are managed by ProTech OS.');
@@ -135,7 +137,7 @@ export async function postInboxItem(db: Db, input: PostInboxInput): Promise<{ it
 export const inboxPeople = (db: Db) => usersWithAccess(db, 'missioncontrol', 'edit');
 
 export async function notifyNew(db: Db, items: InboxItem[]) {
-  items = items.filter(item => item.source !== OWNER_SOURCE);
+  items = items.filter(item => item.source !== OWNER_SOURCE && item.source !== REVIEW_SOURCE);
   if (!items.length) return;
   const people = await inboxPeople(db);
   if (!people.length) return;
@@ -172,6 +174,10 @@ export async function answerInboxItem(
 ): Promise<AnswerResult> {
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
+  if (item.source === REVIEW_SOURCE) {
+    if (!opts.ownerInbox || opts.viaTool || actor.kind !== 'person' || actor.id !== opts.req?.principal?.userId) throw notFound();
+    return closeReview(db, id, await ownerSession(db, opts.req?.principal), input);
+  }
   if (item.source === OWNER_SOURCE) {
     if (!opts.ownerInbox || actor.kind !== 'person' || actor.id !== opts.req?.principal?.userId) {
       throw notFound('That inbox item does not exist.');
@@ -296,9 +302,9 @@ export function toView(r: Row): InboxItemView {
   };
 }
 
-async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number): Promise<Row[]> {
+async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number, ownerId?: string): Promise<Row[]> {
   const result = await db
-    .select({ item: inboxItems, customerName: customers.displayName, jobName: projects.name, editedAt: mcState.at })
+    .select({ item: inboxItems, privatePath: reviewPath(ownerId), customerName: customers.displayName, jobName: projects.name, editedAt: mcState.at })
     .from(inboxItems)
     .leftJoin(customers, eq(customers.id, inboxItems.customerId))
     .leftJoin(projects, eq(projects.id, inboxItems.coreProjectId))
@@ -308,7 +314,7 @@ async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number)
     .orderBy(...order)
     .limit(limit);
   const receipts = await inboxDeliveries(db, result.map(r => r.item));
-  return result.map(r => ({ ...r.item, customerName: r.customerName, jobName: r.jobName, editedAt: r.editedAt, delivery: receipts.get(r.item.id) }));
+  return result.map(r => ({ ...r.item, evidenceUrl: r.privatePath ?? r.item.evidenceUrl, customerName: r.customerName, jobName: r.jobName, editedAt: r.editedAt, delivery: receipts.get(r.item.id) }));
 }
 
 export interface ListOptions {
@@ -337,7 +343,7 @@ export async function listInbox(db: Db, opts: ListOptions = {}): Promise<InboxLi
   const order = status === 'open'
     ? [asc(inboxItems.older), asc(inboxItems.sortOrder), asc(inboxItems.createdAt)]
     : [sql`${inboxItems.answeredAt} desc nulls last`, desc(inboxItems.createdAt)];
-  const items = (await rows(db, conds.length ? and(...conds) : undefined, order, Math.min(opts.limit ?? 200, 500))).map(toView);
+  const items = (await rows(db, conds.length ? and(...conds) : undefined, order, Math.min(opts.limit ?? 200, 500), opts.includeOwner)).map(toView);
   const groups: InboxList['groups'] = [];
   for (const it of items) {
     let g = groups.find((x) => x.group === it.group);
@@ -348,7 +354,7 @@ export async function listInbox(db: Db, opts: ListOptions = {}): Promise<InboxLi
 }
 
 export async function getInboxItem(db: Db, id: string, includeOwner?: string): Promise<InboxItemView | null> {
-  const [r] = await rows(db, and(eq(inboxItems.id, id), visibleTo(includeOwner)), [asc(inboxItems.createdAt)], 1);
+  const [r] = await rows(db, and(eq(inboxItems.id, id), visibleTo(includeOwner)), [asc(inboxItems.createdAt)], 1, includeOwner);
   return r ? toView(r) : null;
 }
 

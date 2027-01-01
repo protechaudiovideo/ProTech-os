@@ -6,6 +6,7 @@
 //  - answering on the TV, or Grok marking it answered in chat, settles the inbox item;
 //  - the TV also shows the other open inbox items (decisions, action items), answered through the inbox; approvals
 //    (purchases, change orders, client messages, payment runs) need a signed-in person and stay off the TV.
+import { REVIEW_SOURCE } from '../connect/review';
 import { OWNER_SOURCE } from './owner-questions';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { inboxItems, type InboxItem } from '@shared/schema';
@@ -88,7 +89,7 @@ export async function inboxQuestionsForTv(db: Db): Promise<{ open: QuestionGroup
   const rows = await db.execute<{ id: string; title: string; body: string | null; options: string[]; type: string; group: string; older: boolean }>(sql`
     select i.id, i.title, i.body, i.options, i.type, i.older, coalesce(c.display_name, i.client_label, 'General') as "group"
     from core.inbox_items i left join core.customers c on c.id = i.customer_id
-    where i.status = 'open' and i.source <> ${MC_SOURCE} and i.source <> ${OWNER_SOURCE} and i.type not in (${sql.join(APPROVAL_TYPES.map((t) => sql`${t}`), sql`, `)})
+    where i.status = 'open' and i.source <> ${MC_SOURCE} and i.source <> ${OWNER_SOURCE} and i.source <> ${REVIEW_SOURCE} and i.type not in (${sql.join(APPROVAL_TYPES.map((t) => sql`${t}`), sql`, `)})
     order by i.older, i.sort_order, i.created_at limit 200`);
   const open: QuestionGroup[] = [];
   const older: Question[] = [];

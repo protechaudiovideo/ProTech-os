@@ -19,7 +19,7 @@ Test access checks every selected calendar without retrieving event details. Int
 | `JUSTCALL_API_KEY` and `JUSTCALL_API_SECRET` | Optional server credentials for on-demand [call metadata](https://developer.justcall.io/reference/call_get_v21) and [transcription](https://developer.justcall.io/reference/call_ai_get_v21) on existing webhook calls when JustCall is enabled. |
 | `JUSTCALL_WEBHOOK_SECRET` (16+ characters) | The secret part of the JustCall webhook address. |
 | `FIREFLIES_WEBHOOK_SECRET` (16+ characters) | The secret in the Fireflies webhook address, or the key Fireflies signs the body with (`x-hub-signature`). |
-| `FIREFLIES_API_KEY` | Reads a finished meeting's summary and action items (Fireflies GraphQL, read-only). |
+| `FIREFLIES_API_KEY` | Reads authorized meeting details. [ProTech Connect](protech-connect.md) can also request or pause the designated recorder for a pilot session. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google sign-in app ProTech OS already has for "Sign in with Google". **Connect Google Calendar** reuses it and its registered redirect address `/api/auth/google/callback`; nothing new to add. |
 | `DATA_ENCRYPTION_KEY` | Seals the Google Calendar sign-in (refresh token) at rest, as for QuickBooks. |
 | `GOOGLE_CALENDAR_CREDENTIALS` | Optional for local service-account tests only. Ignored on Vercel and in production. |
@@ -29,6 +29,8 @@ Test access checks every selected calendar without retrieving event details. Int
 Admins can also generate a private JustCall address once and store both Fireflies keys in Settings → Integrations. The server seals these values with `DATA_ENCRYPTION_KEY`. Environment keys take precedence. Keep private webhook addresses out of logs and screenshots. Configure demo and production separately. A saved key and an enabled switch do not confirm provider delivery. Check the event log and the destination record.
 
 Use Fireflies V2 with Meeting Summarized only, signed with the matching secret. Leave resend on edits off. Keep the existing bot routes until a real call, voicemail, meeting and recording have each reached the right destination. The Slack switch controls OS notifications independently of return intake and GrokBot.
+
+The optional [private working session](protech-connect.md) pilot routes signed summaries before CRM filing. A separate bot arrival event can signal presence only. Keep normal customer calls on their existing route. Delivery receipts omit private details.
 
 ## Screens
 

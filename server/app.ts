@@ -56,6 +56,7 @@ import { companyCamMoveRoutes } from './datamove/companycam/routes';
 import { balancesRoutes } from './balances/routes';
 import { datamoveFileRoutes } from './datamove/files/admin';
 import { importRoutes } from './datamove/files/import';
+import { workingSessionRoutes } from './connect/routes';
 import { spineRoutes } from './spine/routes';
 import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
@@ -216,6 +217,7 @@ export function createApp(db: Db) {
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());
   // The job spine (plan 5.1): /api/jobs/<id>/... (one-segment /api/jobs/<name> is the cron runner above).
+  api.use('/jobs/:jobId/working-sessions', requireUser, workingSessionRoutes(db));
   api.use('/jobs', requireUser, spineRoutes(db));
   api.use('/catalog', requireUser, catalogRoutes(db));
   // Job lifecycle (plan 5.3, 5.5, 5.6): stages, readiness, logins, change orders, daily reports, My day.

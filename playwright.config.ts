@@ -25,6 +25,12 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       NODE_ENV: 'test',
+      ...(process.env.CONNECT_TEST_PROVIDERS === '1' ? {
+        CONNECT_ENABLED: 'true', CONNECT_ALLOWED_EMAILS: 'admin@e2e.test,pm@e2e.test',
+        CONNECT_HOST_EMAILS: 'admin@e2e.test', CONNECT_TEST_PROVIDERS: '1',
+        CONNECT_PRIVATE_ROUTING: 'true', CONNECT_RETENTION_DAYS: '30',
+        FIREFLIES_WEBHOOK_SECRET: 'connect-e2e-local-only-key', OUTBOUND_ENABLED: 'false',
+      } : {}),
       DATABASE_URL: E2E_DB,
       SETUP_TOKEN: 'e2e-setup-token-0123456789abcdef',
       LOCAL_FILES_DIR: '.tmp/e2e-files',

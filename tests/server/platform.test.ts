@@ -154,9 +154,10 @@ describe('bot access (MCP and REST mirror)', () => {
     expect(init.body.result.serverInfo.name).toBe('protech-os');
     const list = await mcp(token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
     const names = list.body.result.tools.map((t: { name: string }) => t.name).sort();
+    expect(names).not.toContain('connect_status');
     expect(names).toEqual([
       'business_rules_get', 'core_list_modules', 'core_notification_preferences', 'core_notifications',
-      'core_release_notes', 'core_search', 'core_today', 'core_whoami',
+      'core_release_notes', 'core_search', 'core_search_activity', 'core_today', 'core_whoami',
     ]);
     const mirror = await request(app).get('/api/agent/tools').set('Authorization', 'Bearer ' + token).expect(200);
     expect(mirror.body.map((t: { name: string }) => t.name).sort()).toEqual(names);

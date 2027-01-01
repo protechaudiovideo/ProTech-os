@@ -1,3 +1,4 @@
+import { useSessionReturn } from '@/connect/links';
 import { Button } from '@/components/ui/button';
 import { PrivateJobAccess } from '@/pages/crm/job-access';
 import { FeedbackPage, FeedbackThread } from '@/pages/admin/feedback';
@@ -131,6 +132,7 @@ function SignedInRoutes({ location }: { location: string }) {
     if (user) return preparePageRecovery();
   }, [user?.id]);
 
+  const sessionReturn = useSessionReturn(!!data && !user, !!user, !!user && user.kind !== 'device' && (user.access.crm ?? 'none') !== 'none');
   if (error && !data) {
     return (
       <div className="flex min-h-svh items-center justify-center p-6 text-center">
@@ -160,6 +162,7 @@ function SignedInRoutes({ location }: { location: string }) {
     return <Suspense fallback={<AppOpening />}><MissionControlScreen /></Suspense>;
   }
 
+  if (sessionReturn) return <Redirect to={sessionReturn} replace />;
   const crm = (user.access.crm ?? 'none') !== 'none';
   const sign = (user.access.sign ?? 'none') !== 'none';
   const proposals = (user.access.proposals ?? 'none') !== 'none';
