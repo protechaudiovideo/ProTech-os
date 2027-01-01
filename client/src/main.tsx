@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if (import.meta.env.PROD) void registerServiceWorker();
+if (import.meta.env.PROD) void registerServiceWorker().catch(() => {});
 
 // Phones (UI-036): the part of the screen the keyboard leaves visible, so dialogs can sit and scroll inside it
 // and their buttons stay reachable while typing. Read by index.css; unused on desktop.
