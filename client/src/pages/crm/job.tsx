@@ -457,7 +457,7 @@ function PackagesTab({ id }: { id: string }) {
       {[...data.packages, ...(data.candidates ?? [])].map((pk) => (
         <Card density="compact" key={pk.id} data-testid={`card-package-${pk.id}`}>
           <CardContent className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-            <div className="min-w-0">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <Link className="font-medium text-primary hover:underline" href={`/protrack/?packageId=${encodeURIComponent(pk.id)}`}>{pk.name || pk.items.join(', ') || 'Package'}</Link>
               {pk.linked === false && <div className="text-xs text-warn">Check PO {pk.poNumber} · Unconfirmed match</div>}
               <div className="break-all text-xs text-muted-foreground">{pk.carrier.toUpperCase()} {pk.trackingNumber}{pk.deliveryLocation ? ` · to ${pk.deliveryLocation}` : ''}</div>

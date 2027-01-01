@@ -302,13 +302,18 @@ test('device list: 8-field form with a clear duplicate message; technicians look
   await page.getByTestId('input-device-networkPorts').fill('1');
   await page.getByTestId('button-save-device').click();
   await expect(page.getByText(`Triad PAMP-${t}`)).toBeVisible();
-  // Same brand and model again: the clear 409 message, not a crash.
+  // Keep the duplicate error and retry action together on short screens.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.getByTestId('button-add-device').click();
   await page.getByTestId('input-device-brand').fill('Triad');
   await page.getByTestId('input-device-model').fill(`PAMP-${t}`);
   await page.getByTestId('button-save-device').click();
   await expect(page.getByTestId('text-device-error')).toHaveText('A device with this manufacturer and model is already in the library.');
+  await expect(page.getByTestId('text-device-error')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('button-save-device')).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
+  await page.setViewportSize(viewport);
 
   const jobId = await jobWithLines(t, []);
   const rack = (await (await page.request.post(`${API}/jobs/${jobId}/racks`, { data: { heightU: 6, depthIn: 16, type: 'wall' } })).json()) as { id: string };
@@ -554,7 +559,7 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('rear-panel jacks open the exact signal or network port and preserve both cable assignments for technicians', async ({ page }) => {
+async function signalRack(page: Page) {
   await login(page, 'pm@e2e.test');
   const job = await jobWithLines(tag(), []);
   const catalog = await (await page.request.get(API + '/devices')).json() as { id: string; model: string }[];
@@ -569,7 +574,33 @@ test('rear-panel jacks open the exact signal or network port and preserve both c
     data: { expectedVersion: rack.version, doc: { ...rack.doc, devices } },
   });
   expect(put.status(), await put.text()).toBe(200);
+  return rack;
+}
 
+test('rack views and wiring controls remain distinct with large text on a narrow phone', async ({ page }) => {
+  const rack = await signalRack(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/rack-builder/racks/' + rack.id);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+  for (const id of ['rack-front', 'rack-rear']) {
+    const side = page.getByTestId(id);
+    await expect(side).toBeVisible();
+    expect(await side.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.getByTestId('rack-wiring').click();
+  const tools = page.getByTestId('network-assignment');
+  const move = tools.getByRole('button', { name: 'Move', exact: true });
+  const disconnect = tools.getByRole('button', { name: 'Disconnect', exact: true });
+  await expect(disconnect).toBeVisible();
+  const a = (await move.boundingBox())!;
+  const b = (await disconnect.boundingBox())!;
+  expect(a.x + a.width <= b.x || a.y + a.height <= b.y).toBe(true);
+  await move.click();
+  await expect(page.getByLabel('Move to')).toBeVisible();
+});
+
+test('rear-panel jacks open the exact signal or network port and preserve both cable assignments for technicians', async ({ page }) => {
+  const rack = await signalRack(page);
   const dialog = page.getByRole('dialog');
   const device = dialog.getByLabel('Wiring device');
   const signals = dialog.getByTestId('signal-panel');

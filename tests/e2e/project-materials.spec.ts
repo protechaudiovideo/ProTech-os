@@ -149,6 +149,23 @@ for (const width of [320, 393, 412]) {
   });
 }
 
+test('large text keeps installation and bulk selection inside their controls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/jobs/projects/qa');
+  await page.getByTestId('button-toggle-edit-mode').click();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+  const installed = page.getByTestId('button-toggle-installed-ap').filter({ visible: true });
+  await expect(installed).toBeVisible();
+  const excess = (el: Element) => el.scrollWidth - el.clientWidth;
+  await expect.poll(() => installed.evaluate(excess)).toBeLessThanOrEqual(1);
+  const toolbar = page.getByTestId('floating-action-bar');
+  const label = toolbar.locator('label');
+  await expect.poll(() => label.evaluate(excess)).toBeLessThanOrEqual(1);
+  await toolbar.getByTestId('checkbox-select-all-items').click();
+  await expect(toolbar.getByTestId('text-selected-count')).toHaveText('2');
+  await expect.poll(() => label.evaluate(excess)).toBeLessThanOrEqual(1);
+});
+
 test('a scrolled material stays in place through Edit and Done', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json:

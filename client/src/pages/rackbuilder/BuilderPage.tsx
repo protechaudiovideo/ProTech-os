@@ -423,7 +423,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className="hidden lg:block"><Card className="sticky top-2 max-h-[calc(100dvh-8rem)] overflow-y-auto p-3">{devicePanel}</Card></aside>
         <main className="min-w-0">
-          <div className="mx-auto mb-2 flex max-w-[476px] items-center justify-between gap-1 text-sm font-medium">
+          <div className="@container mx-auto mb-2 flex max-w-[476px] items-center justify-between gap-1 text-sm font-medium">
             <Segmented<'front' | 'rear'>
               aria-label="Rack view"
               fill={false}
@@ -436,8 +436,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               ]}
             />
             <Button variant={labels ? 'secondary' : 'ghost'} inset="compact" className="gap-1.5" aria-pressed={labels}
-              data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags /> Labels</Button>
-            <Button className="gap-1.5" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>
+              data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags className="@max-[17rem]:hidden" /> Labels</Button>
+            <Button className="gap-1.5" data-testid="rack-wiring" onClick={() => showWiring()}><Cable className="@max-[17rem]:hidden" /> Wiring</Button>
           </div>
           <Elevation doc={doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
             armed={!!armed} halfArmed={chooseSide} readOnly={readOnly}
@@ -462,10 +462,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         ) : (
           <div className={cn(peerRow('fill'), '@container gap-2')}>
             {!readOnly && <Button inset="compact" aria-label="Add device" onClick={() => setListOpen(true)} data-testid="button-add-device">
-              <Plus /><span>Add<span className="@max-xs:hidden"> device</span></span>
+              <Plus className="@max-[17rem]:hidden" /><span>Add<span className="@max-xs:hidden"> device</span></span>
             </Button>}
-            {!readOnly && <Button variant="outline" inset="compact" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
-            <Button variant={readOnly ? 'default' : 'outline'} inset="compact" onClick={choosePrint} aria-label="Print rack" data-testid="button-print"><Printer /> Print</Button>
+            {!readOnly && <Button variant="outline" inset="compact" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles className="@max-[17rem]:hidden" /> Arrange</Button>}
+            <Button variant={readOnly ? 'default' : 'outline'} inset="compact" onClick={choosePrint} aria-label="Print rack" data-testid="button-print"><Printer className="@max-[17rem]:hidden" /> Print</Button>
           </div>
         )}
       </div>

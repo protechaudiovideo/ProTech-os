@@ -192,6 +192,24 @@ test('Projects viewers can open details and export without being offered writes'
   expect(writes).toEqual([]);
 });
 
+test('Link to job fits beside a long project contact on narrow phones', async ({ page }) => {
+  const project = { ...sample, clientName: 'Alexander Montgomery and Caroline Wade' };
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openProjects(page, [project]);
+  await page.route('**/api/projects/projects/review', route => route.fulfill({ json: project }));
+  await page.route('**/api/jobs/links/projects/review', route => route.fulfill({ json: {
+    module: 'projects', recordId: project.id, job: null, canEdit: true,
+  } }));
+  await page.getByTestId('card-project-review').click();
+  const link = page.getByTestId('button-change-job');
+  await expect(link).toBeVisible();
+  await expect.poll(async () => (await measureRight(link)) - (await measureRight(page.getByTestId('project-contact-details')))).toBeLessThanOrEqual(1);
+
+  function measureRight(control: ReturnType<Page['getByTestId']>) {
+    return control.evaluate(el => el.getBoundingClientRect().right);
+  }
+});
+
 test('Projects editors keep write controls and keyboard focus after cancelling contact changes', async ({ page }) => {
   await openProjects(page, [sample]);
   await expect(page.getByTestId('button-new-project').filter({ visible: true })).toBeVisible();

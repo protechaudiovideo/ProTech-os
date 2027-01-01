@@ -32,10 +32,11 @@ function SessionList({ index, phone, choose }: {
     {!phone && index.canCreate && <div>
       <Button data-testid="connect-new" onClick={() => choose('new')}><Video />Start working session</Button>
     </div>}
-    {index.sessions.length > 0 ? <ListGroup>
-      {index.sessions.map(s => <ListRow key={s.id} title={s.purpose} testId={'connect-session-' + s.id}
-        meta={shortDate(s.createdAt)} onClick={() => choose(s.id)}
-        end={<StatusBadge dot={false} wrap tone={s.capture === 'stop_required' ? 'danger' : s.recap === 'ready' ? 'ok' : 'neutral'}>
+    {index.sessions.length > 0 ? <ListGroup className="@container">
+      {index.sessions.map(s => <ListRow key={s.id} testId={'connect-session-' + s.id} className="@max-2xs:gap-1 @max-2xs:px-2 @max-[14rem]:flex-col @max-[14rem]:items-start"
+        title={<span className="whitespace-normal">{s.purpose}</span>}
+        meta={<span className="whitespace-normal">{shortDate(s.createdAt)}</span>} onClick={() => choose(s.id)}
+        end={<StatusBadge dot={false} wrap className="@max-2xs:max-w-22 @max-2xs:text-center @max-[14rem]:max-w-full" tone={s.capture === 'stop_required' ? 'danger' : s.recap === 'ready' ? 'ok' : 'neutral'}>
           {status(s)}
         </StatusBadge>} />)}
     </ListGroup> : !index.unavailable && <p className="text-ink-muted">No working sessions are available to you on this job.</p>}

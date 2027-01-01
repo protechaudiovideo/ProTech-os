@@ -47,21 +47,23 @@ export function MaterialEditBar({ items, selected, statusOptions, locations, bus
   const blocked = selected.some(mustUnstage);
   return createPortal(
     <>
-      <div data-floating-bar="" className="project-toolbar fixed right-0 z-40 border-t border-line bg-surface">
+      <div data-floating-bar="" className="project-toolbar @container/toolbar fixed right-0 z-40 border-t border-line bg-surface">
         <div data-testid="floating-action-bar" className="mx-auto flex max-w-screen-2xl items-center gap-2 px-3 py-2 max-[360px]:gap-1 max-[360px]:px-2 md:gap-3 md:px-6">
-          <label className="flex min-h-control-row min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 text-small font-medium">
+          <label className="@container/selection flex min-h-control-row min-w-0 flex-1 cursor-pointer items-center gap-2 px-1 text-small font-medium">
             <Checkbox checked={count > 0 && count < items.length ? 'indeterminate' : count > 0} disabled={!items.length || busy}
               onCheckedChange={value => onSelect(items.map(i => i.id), value === true)}
               density="compact" aria-label="Select all filtered items" data-testid="checkbox-select-all-items" />
             <span aria-live="polite" className="min-w-0 tabular-nums">
               <span className={count ? undefined : 'sr-only'} data-testid="text-selected-count">{count}</span>
-              {count ? ' selected' : 'Select all'}
+              {count ? <span className="@max-[5rem]/selection:sr-only"> selected</span> : (
+                <><span className="@max-[5rem]/selection:hidden">Select all</span><span className="hidden @max-[5rem]/selection:inline">All</span></>
+              )}
             </span>
           </label>
           <Button variant="secondary" size="row" disabled={!targets.length || busy}
             onClick={() => onStage(targets)} data-testid="button-stage-selected"
             aria-label={`Stage ${targets.length} selected items in Locker`}>
-            {staging ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <PackageCheck />}
+            {staging ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <PackageCheck className="@max-[18rem]/toolbar:hidden" />}
             Stage{targets.length > 0 && targets.length < count ? ' ' + targets.length : ''}
           </Button>
           <Button variant="outline" size="row" iconOnly="always" aria-label="More actions" aria-haspopup="dialog"

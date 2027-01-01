@@ -104,3 +104,24 @@ test('returned support sample keeps its price and contact action on the same lin
   await action.click();
   await expect(card).toBeVisible();
 });
+
+test('closing terms after a resize reveals the focused button inside the review', async ({ page, isMobile }) => {
+  const width = isMobile ? 393 : 1440;
+  await page.setViewportSize({ width, height: isMobile ? 852 : 900 });
+  await page.route('**/api/service-access/sample/preview', route => route.fulfill({ json: { checkoutUrl: null } }));
+  await page.goto('/service-access/sample#practice');
+  await page.locator('#review').click();
+  const read = page.getByRole('button', { name: 'Read terms', exact: true });
+  await read.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await read.press('Enter');
+  const terms = page.getByRole('region', { name: 'Service plan terms document' });
+  await expect(terms).toBeVisible();
+  await page.setViewportSize({ width, height: 325 });
+  await expect(terms).toBeInViewport();
+  const top = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Escape');
+  await expect(terms).toHaveCount(0);
+  await expect(read).toBeFocused();
+  await expect(read).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(top);
+});

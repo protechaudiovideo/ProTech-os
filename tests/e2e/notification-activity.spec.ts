@@ -58,3 +58,23 @@ test('technicians cannot request company history or company notification switche
   await expect(page.getByTestId('mute-timeclock')).toBeVisible();
   await expect(page.getByTestId('toggle-row-notifyClockEvents')).toHaveCount(0);
 });
+
+test('long record names and changed values stay readable inside activity rows', async ({page}) => {
+  await login(page, 'admin@e2e.test');
+  const name = 'RackAudioProcessorSerialNumberAndWarrantyDocumentForNorthWestTowerLevelThreeProjectReference234567891234';
+  await page.route('**/api/activity?*', route => route.fulfill({json: {
+    items: [{ id:'a1', at:'2026-12-31T23:00:00Z', module:'inventory', action:'update', entity:'item',
+      entityId:'rack1', actor:'Sam', actorKind:'user', label:name, changes:[{ field:'name', before:name, after:name + 'B' }] }],
+    next:null, visibility:'all',
+  }}));
+  await page.goto('/activity/all');
+  const row = page.getByTestId('activity-row');
+  await row.getByRole('button').press('Enter');
+  await expect(row.locator('dd')).toContainText(name + 'B');
+  for (const width of [320, 820, 1440]) {
+    await page.setViewportSize({width, height:800});
+    for (const el of [row.getByRole('button'), row.locator('dd'), row.locator('dl')]) {
+      await expect.poll(() => el.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+});

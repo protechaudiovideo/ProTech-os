@@ -20,6 +20,7 @@ type ProductMatch = Exclude<InventoryCatalog, { status: "standalone" }>;
 
 interface ItemCatalogProps {
   item: Item;
+  itemMenu: React.RefObject<HTMLButtonElement | null>;
   catalog: ProductMatch;
   stockLocation?: string;
   stockLabel: string;
@@ -27,7 +28,7 @@ interface ItemCatalogProps {
 }
 
 /** Only the editor menu opens this dialog. The book icon goes directly to the catalog. */
-export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, onClose }: ItemCatalogProps) {
+export function ItemCatalogDialog({ item, itemMenu, catalog, stockLocation, stockLabel, onClose }: ItemCatalogProps) {
   const { product } = catalog;
   const suggested = catalog.status === "suggested";
   const save = useMutation({
@@ -54,7 +55,14 @@ export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, on
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent closeFirst viewport="dynamic" data-testid="dialog-item-catalog">
+      <DialogContent closeFirst viewport="dynamic" data-testid="dialog-item-catalog"
+        onCloseAutoFocus={event => {
+          // The originating menu option has unmounted. Return to its row instead.
+          const button = itemMenu.current;
+          if (!button?.isConnected || !button.getClientRects().length) return;
+          event.preventDefault();
+          button.focus({ preventScroll: true });
+        }}>
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">
             {suggested ? "Possible catalog match" : product.name}

@@ -220,3 +220,18 @@ test('a long detail title keeps its back arrow and single action beside it on ph
     }
   }
 });
+
+test('activity leaves the app name readable without expanding the phone header', async ({page}) => {
+  await login(page, 'admin@e2e.test');
+  await page.setViewportSize({width:320,height:568});
+  for (const path of ['/projects', '/layout', '/inventory', '/protrack']) {
+    await page.goto(path);
+    const header = page.locator('[data-shell-header]');
+    const title = header.getByTestId('text-app-title');
+    await expect(header.getByRole('link', {name:'Activity',exact:true})).toBeVisible();
+    await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+    await expect.poll(() => title.evaluate(el => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1);
+    const sizes = await header.evaluate(el => [el.clientHeight, parseFloat(getComputedStyle(el).minHeight)]);
+    expect(sizes[0]).toBeLessThanOrEqual(sizes[1] + 1);
+  }
+});

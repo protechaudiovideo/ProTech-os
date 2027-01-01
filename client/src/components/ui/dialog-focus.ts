@@ -25,6 +25,15 @@ export function useDialogReturnFocus() {
       if (target.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]') ||
           target.matches(':disabled') || !target.getClientRects().length) return;
       target.focus({ preventScroll: true });
+      // A resize while a child dialog was open can hide its opener inside
+      // the parent. Leave both the page and already visible controls alone.
+      const parent = target.closest('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]');
+      if (!parent || document.activeElement !== target) return;
+      const bounds = parent.getBoundingClientRect();
+      const trigger = target.getBoundingClientRect();
+      if (trigger.top < bounds.top || trigger.bottom > bounds.bottom) {
+        target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      }
     });
   }
 

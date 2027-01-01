@@ -170,23 +170,28 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     const panelContent = 'mt-0 min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-2xl [&_input]:text-base! [&_textarea]:text-base!';
     const right = sheet === 'add' || sheet === 'details';
     return (
-      <div className="relative flex h-full min-w-0 flex-col bg-surface-sunk" data-testid="layout-editor" data-layout="tablet">
+      <div className="@container relative flex h-full min-w-0 flex-col bg-surface-sunk" data-testid="layout-editor" data-layout="tablet">
         {!fullScreen && (
           <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-surface px-3" data-glass-off="" data-testid="tablet-toolbar">
-            <Button size="row" variant="secondary" type="button" className="max-w-[25%] shrink-0 gap-2 text-left"
+            <Button size="row" variant="secondary" type="button" className={cn('max-w-[25%] shrink-0 gap-2 text-left', !readOnly && '@max-5xl:max-w-36 @max-3xl:aspect-square')}
+              title={floor?.name ?? 'Add a floor'}
               aria-expanded={sheet === 'floors'} onClick={() => setSheet(sheet === 'floors' ? null : 'floors')} data-testid="button-toggle-floors">
               <LayersIcon />
-              <span className="min-w-0">
+              <span className={cn('min-w-0', !readOnly && '@max-3xl:sr-only')}>
                 <span className="block text-label leading-4">Floors</span>
                 <span className="block truncate text-[15px] font-semibold leading-5">{floor?.name ?? 'Add a floor'}</span>
               </span>
-              <ChevronDown />
+              <ChevronDown className={readOnly ? undefined : '@max-3xl:hidden'} />
             </Button>
-            <div className="min-w-0 flex-1 pl-2">
-              <div className="truncate text-[14px] font-semibold text-ink" data-testid="text-plan-name">{planName}</div>
+            <div className="min-w-24 flex-1 pl-2">
+              <div className="truncate text-[14px] font-semibold text-ink" title={planName} data-testid="text-plan-name">{planName}</div>
               <SaveBadge state={saveState} readOnly={readOnly} />
             </div>
-            <nav className="flex shrink-0 items-center gap-0.5" aria-label="Plan tools">
+            {/* The filter and Labels share this row with the drawing tools. Fit the
+                controls to the available text scale without reducing canvas height. */}
+            <nav className={cn('-mx-1 flex min-w-0 items-center gap-0.5 overflow-x-auto p-1',
+              !readOnly && '@max-5xl:[&>[data-action-surface=tool-icon]]:size-control-standard @max-3xl:[&>[data-action-surface=tool-icon]]:size-control-compact',
+            )} aria-label="Plan tools">
               {!readOnly && <>
                 <Button type="button" surface="tool-icon" title="Select" aria-label="Select" aria-pressed={tool.kind === 'select'} onClick={() => set({ kind: 'select' })} data-testid="tool-select"><MousePointer2 /></Button>
                 <Button type="button" surface="tool-icon" title="Pan" aria-label="Pan" aria-pressed={tool.kind === 'pan'} onClick={() => set({ kind: 'pan' })} data-testid="tool-pan"><Hand /></Button>

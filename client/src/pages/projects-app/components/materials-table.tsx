@@ -302,7 +302,7 @@ export function MaterialsTable({
     const color = statusColorMap.get(value);
     const swatch = color ? COLOR_CSS_MAP[color] : undefined;
     if (value === "ordered" && !color) {
-      return <span className="inline-flex min-w-0 items-center gap-1 text-label text-brand"><Truck />{label}</span>;
+      return <span className="inline-flex min-w-0 items-center gap-1 text-label text-brand"><Truck className="@max-[16rem]:hidden" />{label}</span>;
     }
     return (
       <StatusBadge dot={false} tone={tone} title={label}
@@ -740,7 +740,7 @@ export function MaterialsTable({
               </div>
 
               {expanded && (
-                <div className="pt-results-enter px-2 pb-2 @xs:px-3">
+                <div className="pt-results-enter px-2 pb-2 @max-[16rem]:px-1 @xs:px-3">
                   <div className="grid grid-cols-3 gap-2 text-center text-label">
                     {(["Required", "Ordered", "Pickup"] as const).map(label => (
                       <div key={label} className="min-w-0">
@@ -749,7 +749,7 @@ export function MaterialsTable({
                       </div>
                     ))}
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-1 @xs:gap-2">
+                  <div className="mt-2 grid grid-cols-3 gap-1 @max-[16rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] @xs:gap-2">
                     {renderStage(item, true)}
                     <Button type="button" size="sm" variant="ghost" inset="flush" className="min-w-0"
                       disabled={stagingPending || updateItemMutation.isPending}
