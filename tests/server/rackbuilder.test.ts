@@ -508,6 +508,42 @@ describe('Rack Builder API', () => {
       expect(view.wiring.signals.links[0].inspection).toBeUndefined();
       expect(view.wiring.signals.links[0].circuit).toBeUndefined();
     });
+    it('opens product ports, protects writes and reads back the same network link in web and MCP views', async () => {
+      const j = await job();
+      const parts = [['sw','Araknis','AN-620-SW-R-24-POE'],['rt','Araknis','AN-220-RT'],['wb','WattBox','WB-800-IPVM-12']];
+      const devices = [];
+      for (const [id,manufacturer,model] of parts) {
+        const d = await device({manufacturer,model,category:id==='wb'?'power':'networking'});
+        devices.push({id,modelId:d.id,name:model,uBottom:24-devices.length*3});
+      }
+      const rack = (await pm.post(API+'/jobs/'+j.id+'/racks').send({heightU:24,depthIn:24,type:'floor'}).expect(201)).body;
+      const url = API+'/racks/'+rack.id;
+      const doc = {...rack.doc,devices};
+      const created = (await pm.put(url).send({doc,expectedVersion:1}).expect(200)).body;
+      const network = {unit:'placement:wb',port:'network-1'};
+      const target = {unit:'placement:sw',port:'socket-12'};
+      const body = {doc,expectedVersion:created.version,expectedWiringRevision:created.wiringRevision,networkEdit:{network,target}};
+      await tech.put(url).send(body).expect(403);
+      await pm.put(url).send({...body,expectedWiringRevision:undefined}).expect(400);
+      await pm.put(url).send({...body,networkEdit:{network:{...network,port:'ups-1'},target}}).expect(409);
+      const saved = (await pm.put(url).send(body).expect(200)).body;
+      await pm.put(url).send(body).expect(409);
+      const bot = await createUser({email:'network-rack@example.com',role:'project_manager'});
+      const {token} = (await admin.post('/api/admin/tokens').send({name:'Rack',userId:bot.id,scopes:['rackbuilder:read','rackbuilder:write']}).expect(201)).body;
+      const call = (name:string,input:object)=>request(app).post('/api/agent/tools/rackbuilder_'+name).set('Authorization','Bearer '+token).send(input);
+      const lookup = (await call('signal_ports',{brand:'Araknis',model:'AN-220-RT'}).expect(200)).body.result;
+      expect(lookup.network.ports.map((p:any)=>p.role)).toEqual(['lan','wan']);
+      const read = (await call('rack_get',{rackId:rack.id,includeWiring:true}).expect(200)).body.result;
+      expect(read.illustratedPdf).toMatch(/copy=illustrated/);
+      expect(read.wiringRevision).toBe(saved.wiringRevision);
+      expect(read.wiring.network.links).toContainEqual({a:network,b:target,manual:true});
+      const args = {rackId:rack.id,expectedVersion:read.version,expectedWiringRevision:read.wiringRevision,change:{network,target:null}};
+      const disconnected = (await call('rack_edit_wiring',args).expect(200)).body.result;
+      expect(disconnected.wiring.network.links).not.toContainEqual(expect.objectContaining({a:network}));
+      const result = (await tech.get(url).expect(200)).body;
+      expect(result.wiring).toEqual(disconnected.wiring);
+      expect(result.wiring.panels[0].sockets.some((s:any)=>s.sourceKey===network.unit)).toBe(false);
+    });
     it('the bot edits one reviewed port, protecting human autosaves, locks and version history', async () => {
       const j = await job();
       const sw = await device({ manufacturer: 'Araknis', model: 'AN-220-SW-R-24-POE', category: 'networking' });
@@ -533,7 +569,7 @@ describe('Rack Builder API', () => {
       await call(edit, { ...args, doc }).expect(400);
       await call(edit, { ...args, change: { ...change, label: 'bad\nname' } }).expect(400);
       await call(edit, { ...args, change: { deviceId, from: 1, to: 2 } }).expect(409);
-      await call(edit, { ...args, change: { ...change, number: 25 } }).expect(409);
+      await call(edit, { ...args, change: { ...change, number: 27 } }).expect(409);
       const humanDoc = { ...doc, rack: { ...doc.rack, name: 'New room' } };
       const human = (await pm.put(url).send({ expectedVersion: 1, doc: humanDoc }).expect(200)).body;
       expect(human.version).toBe(before.version);
@@ -571,7 +607,7 @@ describe('Rack Builder API', () => {
         expect((await pm.put(url).send({ ...body, labelEdit: { ...labelEdit, label } })).status).toBe(400);
       }
       expect((await pm.put(url).send({ ...body, swap: { deviceId: 'sw', from: 1, to: 3 } })).status).toBe(400);
-      expect((await pm.put(url).send({ ...body, labelEdit: { ...labelEdit, number: 25 } })).status).toBe(409);
+      expect((await pm.put(url).send({ ...body, labelEdit: { ...labelEdit, number: 27 } })).status).toBe(409);
       expect((await pm.put(url).send(body)).status).toBe(200);
       expect((await pm.put(url).send({ expectedVersion: 1, doc })).status).toBe(200);
       const read = async (suffix = '') => (await tech.get(url + suffix)).body.wiring.panels[0].sockets[0];
@@ -705,7 +741,7 @@ describe('Rack Builder API', () => {
       expect(edited.body.version).toBe(2);
       expect((await pm.post(url + '/lock').send({ expectedVersion: 2 })).status).toBe(200);
 
-      const techPdf = await tech.get(`${API}/racks/${rack.id}/print.pdf`).buffer(true).parse((res, cb) => {
+      const techPdf = await tech.get(`${API}/racks/${rack.id}/print.pdf?labels=1`).buffer(true).parse((res, cb) => {
         const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
       });
       expect(techPdf.status).toBe(200);
@@ -728,7 +764,15 @@ describe('Rack Builder API', () => {
         const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
       });
       const oPdf = await pdfText(officePdf.body);
-      expect(oPdf.info.total).toBe(tPdf.info.total);
+      expect(oPdf.info.total).toBeLessThan(tPdf.info.total);
+      expect(oPdf.body).not.toContain('Avery 5160');
+      const illustrated = await tech.get(url + '/print.pdf?copy=illustrated').buffer(true).parse((res,cb)=>{
+        const chunks: Buffer[] = []; res.on('data',(c:Buffer)=>chunks.push(c)); res.on('end',()=>cb(null,Buffer.concat(chunks)));
+      });
+      expect(illustrated.status).toBe(200);
+      const art = await pdfText(illustrated.body);
+      expect(art.body).toContain('Illustrated copy');
+      expect(art.body).not.toMatch(/Avery 5160|[$]|1,499/);
       expect(oPdf.body).toMatch(/\$1,499\.00/);
       expect(oPdf.body).toMatch(/Equipment \$4,646\.00/);
     });

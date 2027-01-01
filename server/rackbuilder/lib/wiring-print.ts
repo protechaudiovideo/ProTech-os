@@ -1,16 +1,17 @@
+import { networkName, networkNote, networkPartner, switchEnd } from '@shared/network-ports';
 import { traceSocket } from '@shared/wiring-paths';
 import { describe, signalRuns, streamLink } from '@shared/signal-wiring';
 import { circuitSummary, circuitIssue } from '@shared/signal-circuit';
 import { routeSummary, routeIssue } from '@shared/signal-routing';
 import { inspectionLabels } from '@shared/signal-types';
-import { rgb, type PDFDocument, type PDFFont, type PDFPage } from 'pdf-lib';
-import { faceplateNote, loadSummary, socketName, socketRows, type WiringPlan } from '@shared/rack-wiring';
+import { rgb, type PDFDocument, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import { faceplateNote, loadSummary, socketName, socketRows, panelSockets, type WiringPanel, type WiringPlan } from '@shared/rack-wiring';
 
-const printable = (s: string) => s.replace(/[ΩΩ]/g,'ohm').replace(/→/g,'to').replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
+export const printable = (s: string) => s.replace(/[ΩΩ]/g,'ohm').replace(/→/g,'to').replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
 
 // Keep long custom names intact. Prefer word boundaries, breaking a long word
 // only when needed to fit the remaining lines in a fixed-size print label.
-function wrap(text: string, width: number, size: number, font: PDFFont, maxLines = Infinity) {
+export function wrap(text: string, width: number, size: number, font: PDFFont, maxLines = Infinity) {
   const lines: string[] = [];
   let rest = text;
   while (font.widthOfTextAtSize(rest, size) > width) {
@@ -26,7 +27,7 @@ function wrap(text: string, width: number, size: number, font: PDFFont, maxLines
 }
 
 export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
-  const labels = plan.panels.flatMap(p => p.sockets.flatMap(s => {
+  const labels = plan.panels.flatMap(p => panelSockets(p).flatMap(s => {
     if (!s.sourceKey) return [];
     // Keep the port and U number at the start, where the label cannot clip them.
     const text = printable(s.label);
@@ -49,7 +50,8 @@ export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
   return labels;
 }
 
-interface PageStyle {
+export interface PageStyle {
+  panels?: Map<WiringPanel, PDFImage>;
   regular: PDFFont;
   bold: PDFFont;
   header: (page: PDFPage, title: string) => number;
@@ -58,7 +60,7 @@ interface PageStyle {
 
 const dark = rgb(.12, .16, .22), muted = rgb(.36, .4, .46), white = rgb(1, 1, 1);
 const stripe = rgb(.95, .96, .97), teal = rgb(.03, .38, .34), amber = rgb(.55, .31, .06);
-function fit(s: string, width: number, size: number, font: PDFFont) {
+export function fit(s: string, width: number, size: number, font: PDFFont) {
   const text = printable(s);
   if (font.widthOfTextAtSize(text, size) <= width) return text;
   let n = Math.min(text.length, Math.ceil(width / size * 6));
@@ -66,7 +68,7 @@ function fit(s: string, width: number, size: number, font: PDFFont) {
   return text.slice(0, n) + '...';
 }
 
-export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer, bold, regular }: PageStyle) {
+export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer, bold, regular, panels }: PageStyle) {
   const left = 40, width = 532;
   let page: PDFPage, y = 0;
   const begin = (title: string) => {
@@ -76,15 +78,19 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
   };
   for (const p of plan.panels) {
     const power = p.kind === 'power';
+    const drawing = panels?.get(p);
     const start = (continued = false) => {
       begin((power ? 'Power' : 'Network') + ' wiring' + (continued ? ' (continued)' : ''));
       y -= 4;
       page.drawText(fit(p.name, width, 12, bold), { x: left, y, size: 12, font: bold, color: dark });
       y -= 16;
-      const info = [p.layout === 'schematic' ? 'Number guide - verify physical layout' : p.face + ' view',
+      const info = [!p.face || (!drawing && p.layout === 'schematic') ? 'Number guide - verify physical layout' : p.face + ' view',
         printable(loadSummary(p)),
-        p.sfp ? p.sfp + ' additional SFP uplinks reserved' : '', p.cameraOnly ? 'Recorder camera ports only' : ''].filter(Boolean);
-      page.drawText(info.join('  |  '), { x: left, y, size: 9, font: regular, color: muted });
+        p.sfpSockets?.length ? p.sfpSockets.length + ' dedicated optical ports' : p.sfp ? p.sfp + ' additional SFP uplinks reserved' : '', p.cameraOnly ? 'Recorder camera ports only' : ''].filter(Boolean);
+      for (const [i, text] of wrap(info.join('  |  '), width, 9, regular).entries()) {
+        if (i) y -= 12;
+        page.drawText(text, { x: left, y, size: 9, font: regular, color: muted });
+      }
       if (p.faceplate) {
         y -= 14;
         page.drawText(fit(faceplateNote(p), width, 9, regular), { x: left, y, size: 9, font: regular, color: dark });
@@ -92,8 +98,13 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       y -= 8;
     };
     start();
-    const rows = socketRows(p);
-    const pitch = Math.min(power ? 52 : 40, width / rows[0].length);
+    if (drawing) {
+      const height = width * drawing.height / drawing.width;
+      y -= height;
+      page!.drawImage(drawing, {x:left, y, width, height});
+    }
+    const rows = drawing ? [] : socketRows(p);
+    const pitch = Math.min(power ? 52 : 40, width / (rows[0]?.length || 1));
     for (const row of rows) {
       if (y < 85) start(true);
       row.forEach((s, i) => {
@@ -118,8 +129,13 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       y -= 25;
     }
     y -= 8;
-    for (const s of p.sockets) {
-      const lines = s.autoLabel != null ? wrap(printable(s.label), 390, 9, regular) : [fit(s.label, 390, 9, regular)];
+    for (const s of panelSockets(p)) {
+      const lines = wrap(printable(s.label), 390, 9, regular);
+      const end = !power && switchEnd(p,s);
+      const partner = end && networkPartner(plan,end);
+      if (partner && !s.label.includes(partner)) lines.push(...wrap(printable('To '+partner),390,9,regular));
+      const note = s.note || (end && networkNote(plan,end));
+      if (note) lines.push(...wrap(printable(note),390,9,regular));
       if (s.sourceKey && (s.path || p.feed)) {
         const trace = traceSocket(plan,p,s);
         for (const path of [trace.steps.join(' > '),trace.powerSteps && 'Supply · '+trace.powerSteps.join(' > '),...trace.warnings]) {
@@ -133,6 +149,43 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       lines.forEach((line, i) => page.drawText(line, { x: left + 76, y: y - 12 - i * 11, size: 9, font: regular, color: s.reserved ? amber : s.sourceKey ? dark : muted }));
       if (s.watts != null) page!.drawText(s.estimate && power ? 'Check load' : (s.estimate ? '~' : '') + s.watts + ' W', { x: left + 470, y: y - 12, size: 8, font: regular, color: s.estimate ? amber : muted });
       y -= height;
+    }
+  }
+  // Direct links (modem to router, WattBox to UPS, etc.) don't
+  // pass through a switch. Show both physical endpoints once.
+  const direct = plan.network?.links.filter(link =>
+    !link.a.port.startsWith('socket-') && !link.b.port.startsWith('socket-'));
+  if (direct?.length) {
+    if (y<120) begin('Network wiring');
+    y -= 19;
+    page!.drawText('Direct connections', {x:left,y,size:11,font:bold,color:dark});
+    y -= 6;
+    for (const link of direct) {
+      const from = networkName(plan,link.a);
+      const to = networkName(plan,link.b);
+      const heading = (from || 'Verify terminal')+'  to  '+(to || 'Verify terminal');
+      const lines = wrap(printable(heading),width,9,regular);
+      if (link.note) lines.push(...wrap(printable(link.note),width,9,regular));
+      if (y<52+lines.length*12) begin('Direct connections');
+      for (const line of lines) {
+        y -= 12;
+        page!.drawText(line, {x:left,y,size:9,font:regular,color:from && to ? dark : amber});
+      }
+      y -= 5;
+    }
+  }
+  if (plan.networkSkips?.length) {
+    if (y<120) begin('Network wiring');
+    y-=19;
+    page!.drawText('Do not patch', {x:left,y,size:11,font:bold,color:amber});
+    y-=5;
+    for (const skip of plan.networkSkips) {
+      for (const line of wrap(printable(skip.label+' - '+skip.reason),width,9,regular)) {
+        if (y<60) begin('Do not patch');
+        y-=12;
+        page!.drawText(line,{x:left,y,size:9,font:regular,color:dark});
+      }
+      y-=5;
     }
   }
   const signals = plan.signals;
@@ -154,7 +207,7 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       y -= 10;
     };
     for (const link of signalRuns(signals).flat()) {
-      const rows = [link.description || 'Check terminals'];
+      const rows = [link.description || describe(signals,link.from)+' to '+describe(signals,link.to)];
       const load = link.circuit && circuitIssue(signals,link);
       if (link.circuit) {
         rows.push(circuitSummary(signals,link));
@@ -179,9 +232,11 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     y -= 22;
     page!.drawText('Review before installation', { x: left, y, size: 11, font: bold, color: amber });
     for (const warning of plan.warnings) {
-      if (y < 65) begin('Wiring checks');
-      y -= 15;
-      page!.drawText(fit(warning, width, 9, regular), { x: left, y, size: 9, font: regular, color: dark });
+      for (const text of wrap(printable(warning), width, 9, regular)) {
+        if (y < 65) begin('Wiring checks');
+        y -= 13;
+        page!.drawText(text, { x: left, y, size: 9, font: regular, color: dark });
+      }
     }
   }
 }

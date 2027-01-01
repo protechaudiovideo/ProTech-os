@@ -72,7 +72,12 @@ function binaryMatrix(count: 4 | 8): SignalProfile {
       ...bank('in', count), ...bank('out', count, { arc: 'arc' }),
       ...series(count, i => port('audio-' + i, 'Audio out ' + i, 'analog', 'out', 'RCA L/R')),
       ...count === 8 ? series(2, i => port('balanced-' + (i + 6), 'Balanced out ' + (i + 6), 'balanced', 'out', '5-pin terminal')) : [],
-      serial('RJ45'), ir('in'),
+      // Manual 4.2. Only the 4x4 has an IR jack and an RJ45 serial port.
+      // Keep the 8x8 IR endpoint for an emitter on the front receiver.
+      serial(count === 4 ? 'RJ45' : '3-pin terminal'),
+      count === 4 ? ir('in') : port('ir-in', 'Front IR window', 'ir', 'in', 'IR emitter', {
+        face: 'front', note: 'Use a stick-on emitter over the front IR window. There is no rear IR jack.',
+      }),
     ],
     note: 'Audio outputs can follow the HDMI output or its TV audio return. Confirm the selected routing.',
   };
@@ -265,7 +270,11 @@ function match(brand: string, code: string): SignalProfile[] {
         ports: [
           ...bank('in', 4), hdmi('out', 1, 'Multiview out'),
           ...series(4, i => port('loop-' + i, 'HDMI loop ' + i, 'hdmi', 'out', 'HDMI')),
-          line('in'), port('audio-out', 'Audio out', 'balanced', 'out', '5-pin terminal'), serial(),
+          // The first bank and the multiview output retain the original
+          // unnumbered port IDs so existing cable assignments still resolve.
+          ...series(4, i => port(i === 1 ? 'audio-in' : 'audio-in-' + i, 'Audio in ' + i, 'analog', 'in', 'RCA L/R')),
+          ...series(4, i => port('audio-loop-' + i, 'Audio out ' + i, 'balanced', 'out', '5-pin terminal')),
+          port('audio-out', 'Multiview audio out', 'balanced', 'out', '5-pin terminal'), optical('out'), serial(),
         ],
       }];
       case 'ACAEXKIT': {
@@ -278,19 +287,34 @@ function match(brand: string, code: string): SignalProfile[] {
     if (code === 'MCRX1' || code === 'MCTX1RACK' || code === 'MCTX1')
       return [maxColor(code === 'MCRX1', code === 'MCTX1RACK')];
   }
-  if (brand === 'APPLE' && ['A1842', 'A2169', 'A2737', 'A2843'].includes(code))
-    return [{ label: 'Apple TV 4K', source: 'https://support.apple.com/en-us/101605', ports: [hdmi('out')] }];
+  if (brand === 'APPLE' && ['A1842', 'A2169', 'A2737', 'A2843'].includes(code)) {
+    // Ethernet and HDMI swap positions on the third-generation Ethernet model.
+    const page = code === 'A1842' ? '111929' : code === 'A2169' ? '111922' : '111839';
+    return [{ label: 'Apple TV 4K', source: 'https://support.apple.com/en-us/' + page,
+      ports: [hdmi('out')], note: code === 'A2737' ? 'A2737 · Wi-Fi only' : code }];
+  }
   if (brand === 'BARCO' && code === 'CLICKSHAREC10')
-    return [{ label: 'Barco ClickShare C-10', source: 'https://www.barco.com/en/product/clickshare-c-10', ports: [hdmi('out')] }];
+    return [{
+      label: 'Barco ClickShare C-10', source: 'https://www.barco.com/en/product/clickshare-c-10',
+      note: 'Check the generation before using USB-C for video. Only Gen 2 supports DisplayPort over USB-C.',
+      ports: [
+        hdmi('out', 1, 'HDMI out', { face: 'rear' }),
+        port('usb-a', 'USB-A', 'usb', 'out', 'USB-A', { face: 'front' }),
+        port('usb-c', 'USB-C', 'usb', 'out', 'USB-C', { face: 'front' }),
+      ],
+    }];
   if (brand === 'PANASONIC' && code === 'DPUB820K')
     return [{
       label: 'Panasonic DP-UB820-K', source: 'https://help.na.panasonic.com/wp-content/uploads/2023/02/DPUB820_TQBS0255_4_ENG.pdf#page=9',
-      ports: [hdmi('out', 1, 'HDMI video'), hdmi('out', 2, 'HDMI audio only', { protocol: 'audio-only' }), optical('out'), line('out')],
+      ports: [hdmi('out', 1, 'HDMI video'), hdmi('out', 2, 'HDMI audio only', { protocol: 'audio-only' }), optical('out'), line('out'),
+        port('usb-front', 'Front USB', 'usb', 'out', 'USB-A 2.0', { face: 'front' }),
+        port('usb-rear', 'Rear USB', 'usb', 'out', 'USB-A 3.0', { face: 'rear' })],
     }];
   if (brand === 'SONY' && code === 'UBPX700U')
     return [{
-      label: 'Sony UBP-X700/U', source: 'https://www.sony.com/electronics/support/home-video-blu-ray-disc-players-recorders/ubp-x700-u/articles/00170973',
-      ports: [hdmi('out', 1, 'HDMI 1 · A/V'), hdmi('out', 2, 'HDMI 2 · audio only', { protocol: 'audio-only' })],
+      label: 'Sony UBP-X700/U', source: 'https://www.sony.com/electronics/support/res/manuals/5045/33f93cdc6f99772031d6f8b2f8c6e208/50458691M.pdf#page=8',
+      ports: [hdmi('out', 1, 'HDMI 1 · A/V'), hdmi('out', 2, 'HDMI 2 · audio only', { protocol: 'audio-only' }),
+        coax('out'), port('usb-front', 'Front USB', 'usb', 'out', 'USB-A', { face: 'front' })],
     }];
   return [];
 }

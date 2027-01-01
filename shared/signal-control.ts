@@ -61,9 +61,9 @@ function gpio(n: number): SignalPort[] {
     ...bank(n, i => port('gpio-out-' + i, 'GPIO out ' + i, 'other', 'out', 'Open collector', { protocol: 'gpio-open-collector' })),
   ];
 }
-function lineIO(n: number): SignalPort[] {
+function lineIO(n: number, firstMic = 1): SignalPort[] {
   return [
-    ...bank(n, i => port('mic-in-' + i, 'Mic/line in ' + i, 'balanced', 'in', 'Euroblock')),
+    ...bank(n, i => port('mic-in-' + i, 'Mic/line in ' + (firstMic + i - 1), 'balanced', 'in', 'Euroblock')),
     ...bank(n, i => port('line-out-' + i, 'Line out ' + i, 'balanced', 'out', 'Euroblock')),
   ];
 }
@@ -105,7 +105,7 @@ function mixer(): SignalProfile {
     source: 'https://www.qsys.com/resource-files/productresources/mix/mp-m_series/q_mix_mp_m40_m80_usermanual.pdf#page=8',
     ports: [
       ...lineIO(8),
-      ...bank(8, i => port('rca-in-' + i, 'RCA in ' + i, 'analog', 'in', 'RCA pair', { note: 'Summed to mono.' })),
+      ...bank(8, i => port('rca-in-' + i, 'RCA in ' + (i + 8), 'analog', 'in', 'RCA pair', { note: 'Summed to mono.' })),
       port('hold', 'Music on hold', 'balanced', 'out', 'Euroblock'),
       ...bank(2, i => port('gpi-' + i, 'GPI ' + i, 'contact', 'in', 'Terminal block')),
       ...bank(2, i => port('mfc-' + i, 'MFC ' + i, 'other', 'out', 'RJ45 · MP-MFC', { protocol: 'mp-mfc' })),
@@ -254,9 +254,11 @@ export function controlProfiles(item: SignalIdentity): SignalProfile[] {
     case 'MP-M80': return [mixer()];
     case 'EA-COM-DSP-8-4': return [{
       label: 'Episode EA-COM-DSP-8-4',
-      source: 'https://www.snapav.com/shop/en/snapav/-dsps-mixers/ea-com-dsp-8-4',
-      ports: [...lineIO(4), ...bank(4, i => port('rca-in-' + i, 'RCA in ' + i, 'analog', 'in', 'RCA'))],
-      note: 'Physical audio only. Confirm MoIP streams in the DSP routing.',
+      source: 'https://help.snapone.com/ebms/Content/Topics-Hardware/OverviewDSPs.htm',
+      // Preserve existing mic-in-1…4 references. This chassis numbers its inputs across both banks.
+      ports: [...lineIO(4, 5), ...bank(4, i => port('rca-in-' + i, 'RCA in ' + i, 'analog', 'in', 'RCA')),
+        port('remote', 'Remote contact closure', 'contact', 'in', '2-pin terminal')],
+      note: 'RCA inputs 1–4 and balanced inputs 5–8. Confirm MoIP streams in the DSP routing.',
     }];
     default: return [];
   }

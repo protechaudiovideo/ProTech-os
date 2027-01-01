@@ -1,3 +1,5 @@
+import { networkPeer, networkReservations, connectNetwork, editNetwork, type NetworkEdit } from '@shared/network-ports';
+import { panelSockets } from '@shared/rack-wiring';
 import { circuitIssue } from '@shared/signal-circuit';
 import { routeIssue } from '@shared/signal-routing';
 import { changeSignals } from './signals';
@@ -57,6 +59,8 @@ const STALE = 'Someone else changed this rack. The latest version has been loade
 const SESSION_MS = 30 * 60 * 1000;
 const missing = () => new InputError('Rack not found', 404);
 
+const networkEnd = z.object({unit:z.string().min(1).max(384), port:z.string().min(1).max(64)}).strict();
+export const networkEditSchema = z.object({network:networkEnd, target:networkEnd.nullable()}).strict();
 export const wiringSwapSchema = z.object({ deviceId: z.string().min(1).max(100), from: z.number().int().positive(), to: z.number().int().positive() }).strict();
 export const wiringLabelSchema = z.object({
   deviceId: z.string().min(1).max(100),
@@ -67,7 +71,7 @@ export const wiringLabelSchema = z.object({
 // A human autosave can change the document and connections without advancing the version.
 // Compare the reviewed wiring and rack under the same row lock used by the editor.
 export function wiringRevision(doc: RackDoc, wiring: WiringPlan) {
-  return createHash('sha256').update(JSON.stringify([doc, wiring.panels, wiring.signals])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([doc, wiring.panels, wiring.signals, wiring.network, wiring.networkClients])).digest('hex');
 }
 
 export const rackDocSchema = z.object({
@@ -338,7 +342,7 @@ function wiringInventory(doc: RackDoc, job?: JobEquipment) {
 type LoadedPeer = PeerSignals & { stamp: string; runs: string[] };
 const runKey = (label: string) => label.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
 const explicitRuns = (wiring?: WiringPlan | null) => wiring?.panels.flatMap(p =>
-  p.sockets.flatMap(s => s.path?.run ? [runKey(s.path.run)] : [])) ?? [];
+  panelSockets(p).flatMap(s => s.path?.run ? [runKey(s.path.run)] : [])) ?? [];
 function checkRuns(peers: LoadedPeer[], plan: WiringPlan) {
   const runs = new Set(explicitRuns(plan));
   const conflict = peers.find(p => p.runs.some(r => runs.has(r)));
@@ -391,7 +395,9 @@ async function assertPeers(tx: Pick<typeof db, 'select'>, id: string, jobId: str
 function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
                    rackId = doc.rack.id, peers: PeerSignals[] = []) {
   const { lines, placements, remaining, endpoints } = wiringInventory(doc, job);
-  const plan = planWiring({ ...doc, devices: placements }, specs, endpoints, previous ?? undefined);
+  const inventory = { ...doc, devices: placements };
+  const plan = planWiring(inventory, specs, endpoints, previous ?? undefined, networkReservations(previous));
+  connectNetwork(plan,inventory,specs,endpoints,previous);
   const review = [...(job?.review ?? [])];
   plan.signals = projectSignals(localSignals(rackId, placements, specs, endpoints, previous?.signals), peers, review);
   const signals = plan.signals;
@@ -495,7 +501,7 @@ async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | WiringPathEdit | SignalChange, expectedWiringRevision?: string) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | WiringPathEdit | SignalChange | NetworkEdit, expectedWiringRevision?: string) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
@@ -517,7 +523,16 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
       throw new InputError('The rack or wiring changed. Read the current wiring before editing.', 409);
     }
     let wiring: WiringPlan | null = generated;
-    if (change && 'path' in change) {
+    if (change && 'network' in change) {
+      if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
+      const edited = editNetwork(generated,change);
+      if (!edited) throw new InputError('Check port availability, cable type and PoE requirements.',409);
+      wiring = wiringFor(doc,specMap(specs),equipment,edited,id,peers);
+      const peer = networkPeer(wiring,change.network);
+      if (peer?.unit!==change.target?.unit || peer?.port!==change.target?.port)
+        throw new InputError('This cable conflicts with the current plan. Review both ends.',409);
+      checkRuns(peers,wiring);
+    } else if (change && 'path' in change) {
       if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
       wiring = editWiringPath(generated, change);
       if (!wiring) throw new InputError(pathProblem(generated, change) ?? 'Check the wiring path and occupied patch positions.', 409);

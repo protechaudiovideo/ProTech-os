@@ -29,7 +29,8 @@ export async function attachNetwork(db: Db, jobId: string, endpoints: RackEndpoi
     const item = n.lineId && items.get(n.lineId);
     if (!item) continue;
     const e = byKey.get(unitKey(item.item, Number(n.id.slice(n.id.lastIndexOf('.') + 1)) - 1));
-    if (!e || (n.sku !== 'LAN' && hardwareFor(item.sku ?? '') !== hardwareFor(n.sku))) {
+    const expected = hardwareFor(n.sku);
+    if (!e || (n.sku !== 'LAN' && (!expected || hardwareFor(item.sku ?? '') !== expected))) {
       review.push('Compare ' + (n.label || n.sku) + ' with the accepted network map. The material or model changed.');
       continue;
     }
@@ -50,6 +51,8 @@ export async function attachNetwork(db: Db, jobId: string, endpoints: RackEndpoi
       sourceKey: end?.sourceKey ?? 'plan:' + l.id,
       label: [n.room, n.label || n.sku].filter(Boolean).join(' · '),
       watts: l.watts ?? 0,
+      // A validated inline injector powers the endpoint, not the switch port.
+      ...(n.injector && hardwareFor(n.injector)?.kind === 'injector' && { injector: n.injector }),
     });
   }
 }

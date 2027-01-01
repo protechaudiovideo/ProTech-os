@@ -84,7 +84,7 @@ it('uses physical Zigbee IO pins for two relays or mixed contacts without double
   expect(connect(c1, wire('relay-2', 'contact-1'))).toBeNull();
 });
 
-it('keeps DMX, PWM and DSP connections distinct', () => {
+it('keeps DMX and PWM connections distinct', () => {
   const gateway = unit('Creative Lighting', 'CRE-EDIDIO-10-1X');
   const decoder = unit('Control4', 'C4-DX-DEC-5');
   const tape = unit('Control4', 'C4-LP-RGBW-98');
@@ -93,5 +93,17 @@ it('keeps DMX, PWM and DSP connections distinct', () => {
   const red = { unit: tape.id, port: 'pwm-red' };
   expect(connect(start, { ...incoming, connect: red })).toBeNull();
   expect(connect(connect(start, incoming)!, { terminal: { unit: decoder.id, port: 'pwm-1' }, connect: red })?.links).toHaveLength(2);
-  expect(unit('Episode', 'Business Music Solution Digital Signal Processor - 8x4').ports).toHaveLength(12);
+});
+
+it('keeps saved mixer jack IDs while matching the input numbers printed on each rear panel', () => {
+  const dsp = unit('Episode', 'Business Music Solution Digital Signal Processor - 8x4');
+  expect(dsp.ports.filter(p => p.kind === 'analog' || p.kind === 'balanced')).toHaveLength(12);
+  expect(dsp.ports.find(p => p.id === 'remote')).toMatchObject({ kind: 'contact', direction: 'in' });
+  for (let i = 1; i <= 4; i++) {
+    expect(dsp.ports.find(p => p.id === 'mic-in-' + i)).toMatchObject({ label: 'Mic/line in ' + (4 + i), direction: 'in' });
+    expect(dsp.ports.find(p => p.id === 'rca-in-' + i)).toMatchObject({ label: 'RCA in ' + i, direction: 'in' });
+  }
+  const mixer = unit('QSC', 'MP-M80');
+  expect(mixer.ports.find(p => p.id === 'rca-in-1')?.label).toBe('RCA in 9');
+  expect(mixer.ports.find(p => p.id === 'rca-in-8')?.label).toBe('RCA in 16');
 });

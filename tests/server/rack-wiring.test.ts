@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { RackDoc, DeviceSpec } from '@shared/rackbuilder-rules';
-import { editWiringLabel, loadSummary, planWiring, socketRows, swapWiring, type RackEndpoint } from '@shared/rack-wiring';
+import { editWiringLabel, loadSummary, panelSockets, planWiring, socketRows, swapWiring, type RackEndpoint } from '@shared/rack-wiring';
 import { drawWiring, wiringLabels } from '../../server/rackbuilder/lib/wiring-print';
 
 function device(id: string, model: string, fields: Partial<DeviceSpec> = {}): DeviceSpec {
@@ -142,8 +142,9 @@ describe('rack wiring', () => {
     const [network, power] = panels;
     expect(network).toMatchObject({ face: 'Rear', usedW: 16, sfp: 2, budgetW: 190 });
     expect(network.sockets.map(s => s.label)).toEqual(expect.arrayContaining(['Camera – West Side', 'Camera – Driveway', 'Samsung TV – Living Room', 'Apple TV – Theater']));
-    expect(network.sockets.filter(s => s.sourceKey).map(s => s.sourceKey).sort()).toEqual(['a', 'east', 'r', 'tv', 'wb', 'west']);
-    expect(network.sockets[23]).toMatchObject({ reserved: true, sourceKey: 'r' });
+    expect(panelSockets(network).filter(s => s.sourceKey).map(s => s.sourceKey).sort()).toEqual(['a', 'east', 'r', 'tv', 'wb', 'west']);
+    expect(network.sockets[23].reserved).toBeUndefined();
+    expect(network.sfpSockets?.[0]).toMatchObject({ number: 25, reserved: true, sourceKey: 'r', pairedPort: 'lan-1' });
     expect(socketRows(network)[0].map(s => s.number)).toEqual([1,3,5,7,9,11,13,15,17,19,21,23]);
     expect(power.budgetW).toBe(1440);
     expect(socketRows(power).map(row => row.map(s => s.number))).toEqual([[1,2,3,4,5,6],[7,8,9,10,11,12]]);
@@ -249,7 +250,7 @@ describe('rack wiring', () => {
     expect(plan.panels).toHaveLength(2);
     const [network, power] = plan.panels;
     const keys = (sockets: typeof network.sockets) => sockets.filter(s => s.sourceKey).map(s => s.sourceKey).sort();
-    expect(keys(network.sockets)).toEqual(['amp','camera','click','controller','core','display','ir','mic','mx','pc','router','wb']);
+    expect(keys(panelSockets(network))).toEqual(['amp','camera','click','controller','core','display','ir','mic','mx','pc','router','wb']);
     expect(keys(power.sockets)).toEqual(['amp','click','core','ext','ir','mx','pc','router','sw','tvbox']);
     expect(network.usedW).toBe(31.9);
     expect(network.sockets.slice(0, 3).map(s => s.watts)).toEqual([15.4, 10, 6.5]);

@@ -34,7 +34,7 @@ describe('Wiring routes', () => {
     expect(panel.sockets[0].path).toBeUndefined();
     expect(panel.usedW).toBe(16);
     const result = traceSocket(after,panel,find(panel,'west'));
-    expect(result.steps).toEqual(['Uplink · Router – Closet',panel.name+' · Port 16',panel.name+' · Port 4',
+    expect(result.steps).toEqual(['Uplink · Router – Closet · LAN',panel.name+' · SFP 17',panel.name+' · Port 4',
       'Patch · Closet A 12','Run · West side CAT6','Jack · West wall 2','Camera – West side']);
     expect(result.warnings).toEqual([]);
     const removed = rack([sw], [camera('new','West side')], after);
@@ -45,10 +45,10 @@ describe('Wiring routes', () => {
     const prev=rack([sw,router,pdu,'WB-800-IPVM-6'],[west]);
     const edit={...input,path:{...path,feed:'Router · LAN 1'}};
     const saved=editWiringPath(prev,edit)!;
-    const uplink=saved.panels[0].sockets.find(s=>s.reserved)!;
+    const uplink=saved.panels[0].sfpSockets!.find(s=>s.reserved)!;
     expect(traceSocket(saved,saved.panels[0],find(saved.panels[0],'west')).steps.slice(0,3))
-      .toEqual(['Feed · Router · LAN 1',saved.panels[0].name+' · Port 16',saved.panels[0].name+' · Port 1']);
-    expect(traceSocket(saved,saved.panels[0],uplink).steps).toEqual(['Feed · Router · LAN 1',saved.panels[0].name+' · Port 16']);
+      .toEqual(['Feed · Router · LAN 1',saved.panels[0].name+' · SFP 17',saved.panels[0].name+' · Port 1']);
+    expect(traceSocket(saved,saved.panels[0],uplink).steps).toEqual(['Feed · Router · LAN 1',saved.panels[0].name+' · SFP 17']);
     const powered=editWiringPath(saved,{deviceId:pdu,number:1,path:{feed:'UPS · Outlet 1'}})!;
     const other=powered.panels[2];
     other.sockets[0].sourceKey='other';

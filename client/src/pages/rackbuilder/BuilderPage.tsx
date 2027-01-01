@@ -1,17 +1,18 @@
 import { peerRow } from '@/components/ui/peer-row';
 import { LayoutRow } from '@/components/ui/layout-stack';
-import { SearchSurface } from '@/components/ui/design-surface';
+import { SearchField } from '@/components/ui/search-field';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Segmented } from '@/components/ds/segmented';
 import { PageHeader } from '@/components/page-chrome';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
-// The one-screen rack builder (D-42, plan 5.10): left the short device list and "From this job" (Add all); centre the
+// The one-screen rack builder (D-42, plan 5.10): left the project and catalog tabs; centre the
 // front elevation (tap a device then a U, or drag on desktop); right the totals and the three checks. Every change is
 // saved to the server (no browser drafts); history is kept automatically. Lock for install, then Print.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Cable, Tags, AlertTriangle, ArrowLeftRight, CheckCircle2, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Search, Settings2,
+  Cable, Tags, AlertTriangle, ArrowLeftRight, CheckCircle2, History, LayoutList, Lock, MoreHorizontal, Move, Plus, Printer, Settings2,
   Sparkles, Star, Trash2, Undo2, Unlock, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,6 +62,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [listOpen, setListOpen] = useState(false);
   const [face, setFace] = useState<'front' | 'rear'>('front');
   const [labels, setLabels] = useState(false);
+  const [printLabels,setPrintLabels] = useState(false);
   const [wiringId, setWiringId] = useState<string | null>(()=>new URLSearchParams(window.location.search).get('wiring')==='1' ? '' : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -157,7 +159,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
   const updateWiring = useMutation({
-    mutationFn: async (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => {
+    mutationFn: async (edit: { networkEdit: import('@shared/network-ports').NetworkEdit } | { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => {
       await flush();
       if (pending.current) throw new Error('Save the rack before changing connections.');
       return put<RackView>(API + '/racks/' + rackId, { expectedVersion: version.current, doc, ...edit, expectedWiringRevision:server?.wiringRevision });
@@ -177,15 +179,18 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     onSuccess: (v) => { adopt(v); toast({ title: 'Unlocked. Changes start a new version.' }); },
     onError: (e: Error) => toast({ title: 'Could not unlock', description: e.message, variant: 'destructive' }),
   });
-  const print = async (copy: 'technician' | 'office') => {
+  const print = async (copy: 'technician' | 'office' | 'illustrated') => {
     // Open the window first (phones block pop-ups opened after a wait), then point it at the PDF once saved.
     const w = window.open('', '_blank');
     await flush();
-    const url = `${API}/racks/${rackId}/print.pdf${copy === 'office' ? '?copy=office' : ''}`;
+    const params = new URLSearchParams();
+    if (copy !== 'technician') params.set('copy',copy);
+    if (printLabels) params.set('labels','1');
+    const url = `${API}/racks/${rackId}/print.pdf${params.size ? '?'+params : ''}`;
     if (w) w.location.href = url; else window.location.href = url;
   };
 
-  const choosePrint = () => canManage ? setDialog('print') : void print('technician');
+  const choosePrint = () => { setPrintLabels(false); setDialog('print'); };
 
   if (rackQ.isLoading || !doc || !server || !totals) {
     return <p className="p-6 text-sm text-muted-foreground">{rackQ.error ? (rackQ.error as Error).message : 'Loading…'}</p>;
@@ -326,12 +331,14 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const choose = (id: string) => {
     if (armed) { if (armed.kind === 'move' && armed.id === id) setArmed(null); return; }
     const item = doc.devices.find(p => p.id === id);
-    const panel = server.wiring.panels.find(p => p.deviceId === id || p.deviceId === item?.groupId);
+    const network = server.wiring.network?.devices.find(d=>d.deviceId===id);
+    const panel = server.wiring.panels.find(p => p.deviceId === id || (!network && p.deviceId === item?.groupId));
     setSelected(selected === id ? null : id);
     if (panel) showWiring(panel.deviceId);
     else {
       const signal = server.wiring.signals?.units.find(u => u.placementId === id && u.ports.length);
       if (signal) showWiring(signal.id);
+      else if (network) showWiring('net:'+network.key);
     }
   };
 
@@ -456,16 +463,16 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               <Plus /><span>Add<span className="@max-xs:hidden"> device</span></span>
             </Button>}
             {!readOnly && <Button variant="outline" inset="compact" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
-            <Button variant={readOnly ? 'default' : 'outline'} inset="compact" onClick={choosePrint} aria-label={canManage ? "Print rack" : "Print technician copy without prices"} data-testid="button-print"><Printer /> Print</Button>
+            <Button variant={readOnly ? 'default' : 'outline'} inset="compact" onClick={choosePrint} aria-label="Print rack" data-testid="button-print"><Printer /> Print</Button>
           </div>
         )}
       </div>
 
       {canManage && <RulesDialog open={rulesOpen} onOpenChange={setRulesOpen} />}
       <Sheet open={wiringId !== null} onOpenChange={open => { if (!open && !updateWiring.isPending) setWiringId(null); }}>
-        <SheetContent side="bottom" onEscapeKeyDown={e=>{
+        <SheetContent side="bottom" centeredFromSm onEscapeKeyDown={e=>{
           if (e.target instanceof Element && e.target.closest('[data-wiring-path-draft]')) e.preventDefault();
-        }} className="mx-auto max-h-[90dvh] max-w-xl overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        }} className="max-h-[90dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name}</SheetDescription>
@@ -478,7 +485,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       </Sheet>
 
       <Sheet open={listOpen} onOpenChange={setListOpen}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-xl p-4">
+        <SheetContent side="bottom" centeredFromSm className="max-h-[85dvh] overflow-y-auto rounded-t-xl p-4">
           <SheetHeader className="mb-2 text-left">
             <SheetTitle>Add a device</SheetTitle>
             <SheetDescription>Tap one, then tap a U in the rack.</SheetDescription>
@@ -487,19 +494,26 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         </SheetContent>
       </Sheet>
 
-      {canManage && dialog === 'print' && (
+      {dialog === 'print' && (
         <Dialog open onOpenChange={open => { if (!open) setDialog(null); }}>
           <DialogContent className="max-w-sm">
             <DialogHeader>
               <DialogTitle>Print rack</DialogTitle>
-              <DialogDescription>Choose which PDF to open.</DialogDescription>
+              <DialogDescription>The illustrated PDF includes the front and rear rack views and device connections.</DialogDescription>
             </DialogHeader>
-            <Button data-testid="menu-print-technician" onClick={() => { setDialog(null); void print('technician'); }}>
+            <Button data-testid="menu-print-illustrated" onClick={() => { setDialog(null); void print('illustrated'); }}>
+              Illustrated copy · No prices
+            </Button>
+            <Button variant="outline" data-testid="menu-print-technician" onClick={() => { setDialog(null); void print('technician'); }}>
               Technician copy · No prices
             </Button>
-            <Button variant="outline" data-testid="menu-print-office" onClick={() => { setDialog(null); void print('office'); }}>
+            {canManage && <Button variant="outline" data-testid="menu-print-office" onClick={() => { setDialog(null); void print('office'); }}>
               Office copy · With prices
-            </Button>
+            </Button>}
+            <label className="flex items-center gap-2 text-small">
+              <Checkbox checked={printLabels} onCheckedChange={value=>setPrintLabels(value===true)}/>
+              Include cable labels and job QR codes
+            </label>
           </DialogContent>
         </Dialog>
       )}
@@ -565,19 +579,23 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
   const shown = devices.filter((d) => !term || `${d.manufacturer} ${d.model} ${d.category} ${d.aliases.join(' ')}`.toLowerCase().includes(term));
-  const remaining = lines.reduce((n, l) => n + Math.max(0, l.qty - (l.device ? placedCount(l.itemId) : 0)), 0);
+  const project = lines.flatMap(line => line.device ? [{ ...line, device: line.device }] : []);
+  const remaining = project.reduce((n, l) => n + Math.max(0, l.qty - placedCount(l.itemId)), 0);
   return (
-    <div className="space-y-4">
-      {lines.length > 0 && (
-        <section>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">From this job</h2>
-            {!readOnly && <Button size="sm" onClick={onAddAll} disabled={!remaining} data-testid="button-add-all"><LayoutList /> Add all{remaining ? ` (${remaining})` : ''}</Button>}
+    <Tabs defaultValue={project.length ? 'project' : 'all'}>
+      <TabsList aria-label="Device source" className="w-full">
+        <TabsTrigger value="project">This project</TabsTrigger>
+        <TabsTrigger value="all">All devices</TabsTrigger>
+      </TabsList>
+      <TabsContent value="project">
+        {project.length ? <>
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-small text-muted-foreground">
+            <span>{remaining ? `${remaining} left to place` : 'All matched devices placed'}</span>
+            {!readOnly && remaining > 0 && <Button size="sm" onClick={onAddAll} data-testid="button-add-all"><LayoutList /> Add all</Button>}
           </div>
           <ul className="space-y-1" data-testid="list-from-job">
-            {lines.map((l) => {
-              if (!l.device) return null;
-              const d = devices.find((device) => device.id === l.device!.id) ?? l.device;
+            {project.map((l) => {
+              const d = devices.find((device) => device.id === l.device.id) ?? l.device;
               const placed = placedCount(l.itemId);
               return (
                 <li key={l.itemId}>
@@ -588,15 +606,11 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
               );
             })}
           </ul>
-          {unmatched > 0 && <p className="mt-1.5 text-xs text-muted-foreground">{unmatched} other job {unmatched === 1 ? 'line is' : 'lines are'} not in the device list.</p>}
-        </section>
-      )}
-      <section>
-        <h2 className="mb-1.5 text-sm font-semibold">Devices</h2>
-        <SearchSurface variant="inline" className="relative mb-2">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" leadingIconInset aria-label="Search devices" data-testid="input-device-search" />
-        </SearchSurface>
+        </> : <p className="text-small text-muted-foreground">No rack devices matched this project. Choose one from All devices.</p>}
+        {unmatched > 0 && <p className="mt-1.5 text-small text-muted-foreground">{unmatched} project {unmatched === 1 ? 'item is' : 'items are'} missing from the device list.</p>}
+      </TabsContent>
+      <TabsContent value="all">
+        <SearchField inToolbar label="Search devices" className="mb-2" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-device-search" />
         <ul className="space-y-1">
           {shown.map((d) => (
             <li key={d.id}>
@@ -608,9 +622,9 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
           ))}
           {!shown.length && <li className="py-3 text-center text-sm text-muted-foreground">No devices match. <Link href="/devices" className="underline">Add one</Link></li>}
         </ul>
-      </section>
+      </TabsContent>
       {!readOnly && heightDevice && <DeviceHeightDialog device={heightDevice} onClose={() => setHeightDevice(null)} onPlace={onArm} />}
-    </div>
+    </Tabs>
   );
 }
 

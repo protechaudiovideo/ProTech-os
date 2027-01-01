@@ -60,6 +60,8 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** False for a sheet without the dimmed backdrop (ProTrack's non-modal package sheet draws its own). */
   showOverlay?: boolean;
+  /** Center a bottom sheet above phone widths without remounting its form on resize. */
+  centeredFromSm?: boolean;
   /** A solid dark panel over media, independent of the user's app theme. */
   tone?: 'media';
 }
@@ -67,7 +69,7 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showOverlay = true, tone, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+>(({ side = 'right', className, children, showOverlay = true, centeredFromSm, tone, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   const focus = useDialogReturnFocus();
   return (
     <SheetPortal>
@@ -82,6 +84,7 @@ const SheetContent = React.forwardRef<
         data-pt-side={side ?? 'right'}
         style={{ ...motionStyle('panel'), ...style }}
         className={cn(sheetVariants({ side }), useOverlayLayers().dialog,
+          centeredFromSm && side === 'bottom' && 'mx-auto max-w-xl sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border',
           tone === 'media' && 'dark bg-(--menu-surface-dark) print:hidden', className)}
         {...props}
       >

@@ -16,29 +16,28 @@ const models = [
 
 type Model = typeof models[number][1];
 
-export function compactFront(device: ArtDevice) {
+export function compactFront(device: ArtDevice, rear = false) {
   const name = [device.manufacturer, device.model].join(' ');
   if (/\b(?:mount|rack kit|bracket|remote|cable|adapter|stand|license|flasher)\b/i.test(name)) return;
   const model = models.find(([test]) => test.test(name))?.[1];
-  if (!model) return;
+  if (!model || (rear && model!=='ip2ir')) return;
   const mounted = model === 'core-nano' || model === 'proa250-1';
-  const art = <Faceplate model={model} />;
+  const art = <Faceplate model={model} rear={rear} />;
   if (device.width === 'half') return art;
   // A full-width allocation can still contain a half-rack unit and its extension ear.
-  if (mounted) return <span className="relative block h-full w-full">
-    <Panel />
-    <span className="absolute inset-y-0 left-[4.5%] w-[45.5%]">{art}</span>
-  </span>;
-  return <span className="block h-full w-[53%]">{art}</span>;
+  return <svg width="100%" height="100%" className="block" aria-hidden>
+    {mounted && <Panel />}
+    <svg x={mounted ? '4.5%' : 0} width={mounted ? '45.5%' : '53%'} height="100%">{art}</svg>
+  </svg>;
 }
 
-function Faceplate({ model }: { model: Model }) {
+function Faceplate({ model, rear }: { model: Model; rear: boolean }) {
   const mesh = useId();
   const chassis = '#20242a';
   const edge = '#414751';
   const black = '#0e1115';
   return <svg width="100%" height="100%" viewBox="0 0 460 90" preserveAspectRatio="xMidYMax meet"
-    data-front={model} aria-hidden="true" className="pointer-events-none block" fontFamily="Arial, sans-serif" fill="#e2e5eb">
+    data-front={rear ? undefined : model} data-rear={rear ? model : undefined} aria-hidden="true" className="pointer-events-none block" fontFamily="Arial, sans-serif" fill="#e2e5eb">
     {model === 'core-nano' && <>
       <defs>
         <pattern id={mesh} width="9.25" height="9.25" x="92" y="21" patternUnits="userSpaceOnUse">
@@ -114,15 +113,20 @@ function Faceplate({ model }: { model: Model }) {
     {model === 'ip2ir' && <g transform="translate(145 31)">
       <rect x="1" y="1" width="168" height="57" rx="5" fill={chassis} stroke={edge} />
       <rect x="8" y="8" width="153" height="42" fill={black} />
-      <rect x="84" y="9" width="77" height="40" fill="#bf2821" />
-      <rect x="13" y="15" width="34" height="29" fill="#c1bdb4" />
-      <path d="M16 22h7v-5h12v5h9v17H16Z" fill="#050507" />
-      <circle cx="60" cy="30" r="8" fill="#030305" stroke="#5d5f64" />
-      <circle cx="60" cy="30" r="2" fill="#e6dfc9" />
-      {[97,123,149].map(x => <g key={x}>
-        <rect x={x-2.5} y="15" width="5" height="5" fill="#201e23" />
-        <circle cx={x} cy="31" r="6.2" fill="#070709" stroke="#d2c7b3" strokeWidth="2" />
-      </g>)}
+      {rear ? <>
+        <rect x="9" y="9" width="151" height="40" fill="#bf2821" />
+        {[40,85,130].map(x => <g key={x} data-ir="output">
+          <rect x={x-2.5} y="14" width="5" height="4" fill="#201e23" />
+          <circle cx={x} cy="32" r="8" fill="#070709" stroke="#d2c7b3" strokeWidth="2" />
+        </g>)}
+      </> : <>
+        <rect x="13" y="15" width="34" height="29" fill="#c1bdb4" />
+        <path d="M16 22h7v-5h12v5h9v17H16Z" fill="#050507" />
+        <circle cx="72" cy="30" r="8" fill="#030305" stroke="#5d5f64" />
+        <circle cx="72" cy="30" r="2" fill="#e6dfc9" />
+        <circle cx="134" cy="30" r="6" fill="#1a1214" stroke="#414751" />
+        <text x="134" y="45" fontSize="6" textAnchor="middle">IR LEARN</text>
+      </>}
     </g>}
     {model === 'mini-pc' && <g transform="translate(110 12)">
       <rect x="1" y="1" width="238" height="76" rx="6" fill={chassis} stroke={edge} strokeWidth="2" />
