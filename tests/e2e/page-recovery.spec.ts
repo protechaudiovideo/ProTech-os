@@ -36,18 +36,15 @@ test.describe('without a worker', () => {
     await expect(files).toBeVisible();
     await page.goForward();
     await expect(recovery).toBeVisible();
-    const tab = recovery.getByRole('link', { name: 'Open in new tab' });
-    await expect(tab).toHaveAttribute('target', '_blank');
-    const started = await page.evaluate(() => performance.timeOrigin);
-    page.once('dialog', dialog => dialog.dismiss());
-    await recovery.getByRole('button', { name: 'Reload page' }).click();
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
-    await expect(recovery).toBeVisible();
+    await expect(recovery.getByRole('link', { name: 'Today' })).toHaveAttribute('href', '/');
+    await expect(recovery.locator('[target="_blank"]')).toHaveCount(0);
+    const tabs = page.context().pages().length;
     await page.unroute(driveBundle);
-    page.once('dialog', dialog => dialog.accept());
     await recovery.getByRole('button', { name: 'Reload page' }).click();
     await expect(page.getByTestId('input-drive-search')).toBeVisible();
     await expect(recovery).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(tabs);
+    await expect(page).toHaveURL(/\/files$/);
   });
 
   test('failed inbox reads are distinct from an empty inbox and can recover', async ({ page }) => {
