@@ -3,12 +3,13 @@ import { isProjectLibrary } from '@shared/projects/document-names';
 import { holdMessage, workRelease } from "./accepted-plan";
 import { registerDailyChecklists } from "./daily-checklist";
 import os from "node:os";
-import express, { type Express } from "express4";
+import express, { type Express, type RequestHandler } from "express4";
 import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { FIELD_HISTORY, isFieldHistory } from "./field-history";
 import { inventoryFulfillment } from "./inventory-fulfillment";
 import { adminItemPrices, canSeeProjectPrices, priceField, visibleItem, visibleProject } from "./item-prices";
 import { HttpError } from "../lib/http";
@@ -326,6 +327,18 @@ const projectDocumentUpload = multer({
   },
 });
 
+// MCP runs the registered route handlers directly. Attach these guards to
+// each write route so neither the app nor an agent can replay a field list.
+function editable(kind: "project" | "item"): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      const ids = kind === "item" ? { itemId: req.params.id } : { projectId: req.params.projectId ?? req.params.id };
+      if (await isFieldHistory(db, ids)) return res.status(409).json({ message: FIELD_HISTORY });
+      next();
+    } catch (err) { next(err); }
+  };
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -562,6 +575,7 @@ export async function registerRoutes(
     "/api/projects/:id/technician-checklist/generate",
     isAuthenticated,
     requireRole(["Admin", "Manager", "user", "Technician"]),
+    editable("project"),
     requireFeature("ai_checklist"),
     async (req, res) => {
       try {
@@ -674,6 +688,7 @@ export async function registerRoutes(
     "/api/projects/:id/technician-checklist",
     isAuthenticated,
     requireRole(["Admin", "Manager", "user", "Technician"]),
+    editable("project"),
     async (req, res) => {
       try {
         const parsed = z.object({
@@ -781,7 +796,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/projects/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/projects/:id", isAuthenticated, editable("project"), async (req, res) => {
     try {
       // Validate project update data
       const updateProjectSchema = z.object({
@@ -826,11 +841,22 @@ export async function registerRoutes(
 
   app.delete("/api/projects/:id", isAuthenticated, requireRole(["Admin", "Manager"]), async (req, res) => {
     try {
-      const documents = await storage.getProjectDocuments(req.params.id);
-      for (const document of documents) {
-        await deleteFromObjectStorage(document.storageKey);
-      }
-      await storage.deleteProject(req.params.id);
+      const id = req.params.id;
+      // A restrictive FK alone would reject the deletion too late, after
+      // removal of the document bytes. Lock the target against new children.
+      const protectedList = await db.transaction(async tx => {
+        const [row] = (await tx.execute<{ history_of_id: string | null }>(sql`
+          select history_of_id from projects.projects where id=${id} for update`)).rows;
+        if (!row) return false;
+        if (row.history_of_id || (await tx.execute(sql`
+          select 1 from projects.projects where history_of_id=${id} limit 1`)).rowCount) return true;
+        const documents = await tx.execute<{ storage_key: string }>(sql`
+          select storage_key from projects.project_documents where project_id=${id} for update`);
+        await tx.execute(sql`delete from projects.projects where id=${id}`);
+        for (const document of documents.rows) await deleteFromObjectStorage(document.storage_key);
+        return false;
+      });
+      if (protectedList) return res.status(409).json({ message: "This project has preserved field history and cannot be deleted." });
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting project:", error);
@@ -892,6 +918,7 @@ export async function registerRoutes(
     "/api/projects/:id/documents",
     isAuthenticated,
     requireRole(["Admin", "Manager"]),
+    editable("project"),
     requireFeature("project_documents"),
     projectDocumentUploadMiddleware,
     async (req, res) => {
@@ -1021,6 +1048,8 @@ export async function registerRoutes(
         }
 
         if (isProjectLibrary(document.category)) return res.status(403).json({message:"Preserve the source in its project library."});
+        if (await isFieldHistory(db, { projectId: document.projectId }))
+          return res.status(409).json({ message: FIELD_HISTORY });
         await deleteFromObjectStorage(document.storageKey);
         await storage.deleteProjectDocument(document.id);
         res.json({ success: true });
@@ -1031,7 +1060,7 @@ export async function registerRoutes(
     }
   );
 
-  app.post("/api/projects/:id/duplicate", isAuthenticated, async (req, res) => {
+  app.post("/api/projects/:id/duplicate", isAuthenticated, editable("project"), async (req, res) => {
     try {
       // Validate duplicate request
       const duplicateSchema = z.object({
@@ -1079,7 +1108,7 @@ export async function registerRoutes(
   });
 
   // @mcp projects_create_item
-  app.post("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
+  app.post("/api/projects/:projectId/items", isAuthenticated, editable("project"), async (req, res) => {
     try {
       if (!canSeeProjectPrices(req) && Object.keys(req.body).some(priceField)) {
         return res.status(403).json({ message: "Only administrators can edit project pricing." });
@@ -1179,7 +1208,7 @@ export async function registerRoutes(
   });
 
   // @mcp projects_update_item
-  app.patch("/api/items/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/items/:id", isAuthenticated, editable("item"), async (req, res) => {
     try {
       if (!canSeeProjectPrices(req) && Object.keys(req.body).some(priceField)) {
         return res.status(403).json({ message: "Only administrators can edit project pricing." });
@@ -1350,7 +1379,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/items/:id/duplicate", isAuthenticated, async (req, res) => {
+  app.post("/api/items/:id/duplicate", isAuthenticated, editable("item"), async (req, res) => {
     try {
       const original = await storage.getItem(req.params.id);
       if (!original) {
@@ -1369,7 +1398,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/items/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/items/:id", isAuthenticated, editable("item"), async (req, res) => {
     try {
       await storage.deleteItem(req.params.id);
       res.status(204).send();
@@ -1380,7 +1409,7 @@ export async function registerRoutes(
   });
 
   // Rename system or location for all items in a project
-  app.patch("/api/projects/:id/rename-group", isAuthenticated, async (req, res) => {
+  app.patch("/api/projects/:id/rename-group", isAuthenticated, editable("project"), async (req, res) => {
     try {
       const { field, oldValue, newValue } = req.body;
       if (!field || !oldValue || !newValue) {
@@ -1435,7 +1464,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/items/:id/comments", isAuthenticated, async (req, res) => {
+  app.post("/api/items/:id/comments", isAuthenticated, editable("item"), async (req, res) => {
     try {
       const user = (req as any).user;
       
@@ -1737,7 +1766,7 @@ export async function registerRoutes(
   // ProTech OS: the app's user list and role/status/delete routes are replaced by Admin → Users (D-07).
 
   // Google Calendar integration - pull client contact info from a matching calendar event
-  app.post("/api/projects/:id/sync-calendar", isAuthenticated, requireFeature("calendar_sync"), async (req, res) => {
+  app.post("/api/projects/:id/sync-calendar", isAuthenticated, editable("project"), requireFeature("calendar_sync"), async (req, res) => {
     try {
       const project = await storage.getProject(req.params.id);
       if (!project) {
@@ -1796,7 +1825,7 @@ export async function registerRoutes(
   });
 
   // Existing page/manual/MCP trigger; deterministic implementation.
-  app.post("/api/projects/:id/sync-packages", isAuthenticated, requireFeature("package_sync"), async (req, res) => {
+  app.post("/api/projects/:id/sync-packages", isAuthenticated, editable("project"), requireFeature("package_sync"), async (req, res) => {
     try {
       const { syncProjectPackages } = await import("./package-sync");
       res.json(await syncProjectPackages(req.params.id, (req as any).mcpFileLimit ? "mcp" : "project_request"));
@@ -1943,7 +1972,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/items/:id/manuals", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manual_matching"), async (req, res) => {
+  app.post("/api/items/:id/manuals", isAuthenticated, requireRole(["Admin", "Manager"]), editable("item"), requireFeature("manual_matching"), async (req, res) => {
     try {
       const { manualId } = req.body;
       if (!manualId) return res.status(400).json({ message: "manualId required" });

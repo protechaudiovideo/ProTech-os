@@ -85,3 +85,9 @@ Start with **Readiness** when the job has no equipment list. **Job links** shows
 - Business rules defaults use NextFab's ZIP 19122. Change orders bill $125 per technician hour up to $250 per hour total. Existing orders keep their own billing basis. The service rate remains separate.
 - `counts.racks` is registered by the job lifecycle (`server/lifecycle/index.ts`): racks linked to the job in Rack Builder. The lifecycle also adds `changeOrderLines`, `dailyReports` and `logins`.
 - Calculator designs (plan 5.11): besides admins and Customers managers, the owner of an Origin or KGEAR design, signed in with that calculator's "edit", may set or change its job (`canEditRecordLink`, DES-004 in [origin-calculator.md](origin-calculator.md#one-speaker--amp-calculator-plan-511)); the calculator asks for the job when saving.
+
+## Retaining completed field lists
+
+Keep one primary equipment list per job. Retain a separately verified completed field copy with its original ID, documents and items. The paired history reference requires a primary list on that same job and leaves the operational job column empty. Job summaries show the field evidence separately. Selection for purchasing, stock, package matching, duplication and automatic linking must exclude these records. Do not sum field quantities with the primary list. The history guard also protects the primary reference against deletion or reassignment.
+
+For full US installation addresses, the matcher recognizes known postal spellings in the street suffix and state positions. A mismatch on a unit, street number, ZIP, client, D-Tools identity or sold handoff still stops normal linking. Separate installation, billing and removal locations before correcting the operational address. Preserve original source documents and audit prior values. See [reviewed project history](../mcp.md#reviewed-project-history).

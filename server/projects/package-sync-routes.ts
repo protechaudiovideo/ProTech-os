@@ -3,6 +3,7 @@ import type { Express } from "express4";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
+import { FIELD_HISTORY, isFieldHistory } from "./field-history";
 import { items, packageItemLinks, packageSyncLog } from "@shared/schema/projects";
 import { isAuthenticated } from "./replit_integrations/auth";
 
@@ -29,6 +30,7 @@ export function registerPackageSyncRoutes(app: Express, database = db) {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('package-sync-links')::bigint)`);
           const [item] = await tx.select({ id: items.id, projectId: items.projectId }).from(items).where(eq(items.id, parsed.data.projectItemId));
           if (!item) return false;
+          if (await isFieldHistory(tx, { projectId: item.projectId }, true)) return "history";
           if (action === "link") await tx.insert(packageItemLinks).values({ ...parsed.data, setBy: actorId }).onConflictDoNothing();
           else {
             const removed = await tx.delete(packageItemLinks).where(and(
@@ -41,6 +43,7 @@ export function registerPackageSyncRoutes(app: Express, database = db) {
           }
           return true;
         });
+        if (result === "history") return void res.status(409).json({ message: FIELD_HISTORY });
         res.status(result ? 200 : 404).json({ success: result });
       } catch { res.status(500).json({ message: "Could not update package link" }); }
     });

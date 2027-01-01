@@ -17,6 +17,7 @@ type Job = { id: string; name: string; number: string | null; customerId: string
 type Candidate = Job & { client?: Client; label: string; address: string; issue?: string };
 type Row = Project & { selectable: boolean; selectionIssue?: string };
 const source = jobLinkReviewSource('timeclock');
+const historicalIssue = 'Historical job link';
 const addressKey = (s?: string | null) => (normAddress(s) || '').replace(/ (usa|united states( of america)?)$/, '').replace(/\bpennsylvania\b/g, 'pa')
   .replace(/\bnew jersey\b/g, 'nj').replace(/\bmeadow\b/g, 'mdw');
 function sameSite(a: string, b: string) {
@@ -99,12 +100,15 @@ export async function syncProjectDirectory() {
     const saved = await tx.select().from(projects);
     const identities = new Map(saved.map(p => [p.id, matches(p,directory)]));
     const reviews = await tx.select().from(matchReviews).where(eq(matchReviews.source,source));
+    // Reopening a completed job still needs an ordinary crew project. Its
+    // historical references provide context but cannot be used for punches.
+    const history = new Set(reviews.filter(r => r.status === 'resolved' && r.outcome === 'timeclock_history').map(r => r.sourceRef));
     const counts = { created: 0, linked: 0 };
     const repeatClients = new Set((await tx.execute<{ id: string }>(sql`
       select customer_id as id from core.projects where customer_id is not null
       group by customer_id having count(*) > 1`)).rows.map(c => c.id));
     for (const job of jobs) {
-      if (job.issue || saved.some(p => p.coreProjectId === job.id || p.id === job.id)) continue;
+      if (job.issue || saved.some(p => (p.coreProjectId === job.id && !history.has(p.id)) || p.id === job.id)) continue;
       const candidates = saved.filter(p => !p.coreProjectId && !!p.address &&
         (sameSite(p.address,job.address) || job.addresses.some(a => sameSite(a,p.address!)))
         && (!p.clientName || normName(p.clientName) === normName(p.name) || normName(p.name) === normName(job.name))
@@ -135,8 +139,16 @@ async function snapshot(admin: boolean, db: Db = getDb()) {
   const directory = await clients(db, admin);
   const jobs = await accepted(db,directory);
   const saved = await db.select().from(projects).orderBy(projects.id);
+  // Imported history can share a job with a currently dispatched project.
+  // It must never replace that project in a crew picker, even if it sorts first.
+  const history = new Set((await db.select({ id: matchReviews.sourceRef }).from(matchReviews)
+    .where(and(eq(matchReviews.source,source),eq(matchReviews.status,'resolved'),
+      eq(matchReviews.outcome,'timeclock_history')))).map(r => r.id));
   const used = new Set<string>();
   const rows: Row[] = saved.map(p => {
+    if (p.coreProjectId && history.has(p.id)) {
+      return { ...p, selectable:false, ...(admin ? { selectionIssue:historicalIssue } : {}) };
+    }
     const job = jobs.find(j => j.id === p.coreProjectId);
     let issue = p.status !== 'active' ? 'Archived' : !p.coreProjectId ? 'No verified job link'
       : !job ? 'Job is not active and accepted' : job.issue ?? (used.has(job.id) ? 'Duplicate job link' : undefined);
@@ -195,8 +207,9 @@ export async function selectableProject(id: string, db?: Db) {
 
 // Both review formats cover active rows and accepted jobs without an active directory entry.
 function missingJobs(rows: Row[], jobs: Candidate[]) {
-  return jobs.filter(j => !rows.some(p => p.coreProjectId === j.id && p.status === 'active'))
-    .map(job => ({ job, issue: job.issue || (rows.some(p => p.coreProjectId === job.id) ? 'Archived in Timeclock' : 'Not synced') }));
+  const current = rows.filter(r => r.selectionIssue !== historicalIssue);
+  return jobs.filter(j => !current.some(p => p.coreProjectId === j.id && p.status === 'active'))
+    .map(job => ({ job, issue: job.issue || (current.some(p => p.coreProjectId === job.id) ? 'Archived in Timeclock' : 'Not synced') }));
 }
 
 export async function directoryReview() {

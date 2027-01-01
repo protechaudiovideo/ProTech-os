@@ -119,5 +119,5 @@ export interface PhotoView {
   durationMs?: number;
   deletedAt: string | null;
   canEdit: boolean;
-  urls: { thumb: string; display: string; original: string; annotated: string | null };
+  urls: { thumb: string; display: string; original: string; appOriginal?: string; annotated: string | null };
 }

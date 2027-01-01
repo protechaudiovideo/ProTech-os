@@ -22,7 +22,7 @@ import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
 import { assembleVideo, removeVideoParts, storeVideoPart, videoParts } from './video';
 import { imageSize, mediaExtension, removeFiles, savePhoto, type PhotoBlob } from './api';
 import {
-  assertSee, assertTake, canDeletePhotos, canTakePhotos, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
+  assertSee, assertTake, canDeletePhotos, canTakePhotos, countPhotos, facets, fileFor, sourceOriginal, filterConditions, listPhotos, loadEditable, loadVisible,
   photoProject, photoProjects, photoTotals, photoWithNames, pickerJobs, type PhotoFilters,
 } from './service';
 
@@ -299,8 +299,8 @@ export function photosRoutes(db: Db) {
       .orderBy(photos.takenAt).limit(501);
     if (!rows.length) throw notFound('No photos to download.');
     if (rows.length > 500) throw badRequest('Download at most 500 photos at a time.', 'too_many');
-    const keys = new Map((await db.select({ id: files.id, key: files.storageKey, type: files.contentType }).from(files)
-      .where(inArray(files.id, rows.flatMap((x) => [x.photo.originalFileId, x.photo.annotatedFileId]).filter((x): x is string => !!x)))).map((f) => [f.id, f]));
+    const keys = new Map((await db.select({ id: files.id, key: files.storageKey, type: files.contentType, module: files.module, entity: files.entity, entityId: files.entityId }).from(files)
+      .where(inArray(files.id, rows.flatMap((x) => [x.photo.originalFileId, x.photo.annotatedFileId, sourceOriginal(x.photo)]).filter((x): x is string => !!x)))).map((f) => [f.id, f]));
     // archiver 8 exports ZipArchive and ships no types (as Sign uses it).
     // @ts-expect-error no type declarations for archiver 8
     const { ZipArchive } = (await import('archiver')) as { ZipArchive: new (o: object) => import('node:stream').Transform & { append(data: Buffer | string, o: { name: string; date?: Date }): void; finalize(): Promise<void> } };
@@ -320,7 +320,12 @@ export function photosRoutes(db: Db) {
       const folder = safeName(jobName ?? customerName ?? 'Photos');
       const when = localStamp(ph.takenAt);
       const base = uniqueName(used, `${folder}/${when}${ph.caption ? ` ${safeName(ph.caption).slice(0, 60)}` : ''}`);
-      for (const [fileId, suffix] of [[ph.originalFileId, ''], [ph.annotatedFileId, ' (marked up)']] as const) {
+      const masterId = sourceOriginal(ph);
+      const master = masterId && keys.get(masterId);
+      const originalId = master && master.module === 'photos' && master.entity === 'photo' &&
+        master.entityId === ph.id && master.key.startsWith('photos/') && master.type === 'image/jpeg'
+        ? master.id : ph.originalFileId;
+      for (const [fileId, suffix] of [[originalId, ''], [ph.annotatedFileId, ' (marked up)']] as const) {
         const f = fileId ? keys.get(fileId) : undefined;
         if (!f) continue;
         const data = await getStorage().get(f.key);
@@ -442,12 +447,15 @@ export function photosRoutes(db: Db) {
   // @mcp photos_get
   r.get('/:id/image/:variant', async (req, res) => {
     const p = currentPrincipal(req);
-    const variant = z.enum(['thumb', 'display', 'original', 'annotated']).parse(req.params.variant);
+    const variant = z.enum(['thumb', 'display', 'original', 'annotated', 'companycam']).parse(req.params.variant);
     const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
-    const fileId = fileFor(row, variant);
-    if (!fileId) throw notFound('This photo has no marked-up copy.');
+    const fileId = variant === 'companycam' ? sourceOriginal(row) : fileFor(row, variant);
+    if (!fileId) throw notFound('This photo has no such copy.');
     const [f] = await db.select().from(files).where(eq(files.id, fileId));
     const storage = getStorage();
+    if (variant === 'companycam' && (!f || f.module !== 'photos' || f.entity !== 'photo' ||
+      f.entityId !== row.id || !f.storageKey.startsWith('photos/') || f.contentType !== 'image/jpeg'))
+      throw notFound('This photo has no such copy.');
     if (f && isVideoType(f.contentType) && f.size > VIDEO_PART_BYTES && storage.signedReadUrl && req.query.download !== '1') {
       // Blob handles seeking directly after the normal access check. Never cache
       // a redirect past the lifetime of the short-lived private URL.

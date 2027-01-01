@@ -9,6 +9,7 @@ import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { isProjectProposal } from './proposal-documents';
+import { FIELD_HISTORY, isFieldHistory } from './field-history';
 import { auditLog } from '@shared/schema';
 
 export const libraryInput = z.object({ category: z.enum(projectLibraries), jobId: z.uuid().optional() }).strict();
@@ -64,6 +65,7 @@ export async function renameDocument(db: Db, p: Principal, id: string, input: z.
   return db.transaction(async tx => {
     const [doc] = await tx.select().from(docs).where(eq(docs.id,id)).for('update');
     if (!doc || !canReadDocument(p,doc)) throw notFound('Document not found');
+    if (await isFieldHistory(tx, { projectId: doc.projectId }, true)) throw conflict(FIELD_HISTORY);
     if (!crewDocument(doc) && !['Vendor Quote','Rack Design'].includes(doc.category))
       throw forbidden('Preserve signed originals and archived report sources.');
     if (doc.fileName !== input.expectedFileName) throw conflict('The file name changed. Reload and try again.');

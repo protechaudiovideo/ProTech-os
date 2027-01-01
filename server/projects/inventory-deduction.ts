@@ -2,6 +2,8 @@ import { checkStageSnapshot, type StageSnapshot } from "./staging";
 import { applyStockStage } from "./stock-stage";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "./db";
+import { FIELD_HISTORY, isFieldHistory } from "./field-history";
+import { conflict } from "../lib/http";
 import { guardProductCheck } from "./product-check";
 import { items, inventoryDeductionOutbox, type Item, type InsertItem } from "@shared/schema/projects";
 import { withPickupDefault } from "@shared/projects/item-defaults";
@@ -52,7 +54,9 @@ export async function enqueueAfterRestored(tx: Transaction, restoredEventId: str
     eq(inventoryDeductionOutbox.result, "restored"),
     isNotNull(inventoryDeductionOutbox.deliveredAt),
   ));
-  if (restored) await tx.update(inventoryDeductionOutbox).set({ pendingDeparture: null }).where(and(
+  if (!restored || await isFieldHistory(tx, { projectId: restored.projectId, itemId: restored.projectItemId }, true))
+    return false;
+  await tx.update(inventoryDeductionOutbox).set({ pendingDeparture: null }).where(and(
     eq(inventoryDeductionOutbox.projectItemId, restored.projectItemId),
     eq(inventoryDeductionOutbox.deductCycle, restored.deductCycle),
     eq(inventoryDeductionOutbox.eventKind, "deduct"),
@@ -68,6 +72,8 @@ export async function updateItemWithDeduction(
   return database.transaction(async tx => {
     const [before] = await tx.select().from(items).where(eq(items.id, id)).for("update");
     if (!before) return undefined;
+    if (await isFieldHistory(tx, { projectId: input.projectId ?? before.projectId, itemId: id }, true))
+      throw conflict(FIELD_HISTORY, "field_history");
     if (expectedStage) checkStageSnapshot(before, expectedStage);
     const updates = withPickupDefault(withoutInventoryNote(input), before.lastUpdatedStatus1, before.pickupLocation1);
     if (updates.inBinReady === "Taken" && !updates.lastUpdatedStatus1) {

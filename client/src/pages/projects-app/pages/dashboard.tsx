@@ -1,4 +1,4 @@
-import { projectDateLabel, projectDisplayName, projectScope } from '@shared/project-display';
+import { distinctProjectLabels, projectDisplayName, projectScope } from '@shared/project-display';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
@@ -86,6 +86,10 @@ function useProjectPreference(key: string) {
   return [value, change] as const;
 }
 
+function isCompleted(project: ProjectWithStats) {
+  return project.status === 'Complete' || !!project.historyOfId;
+}
+
 function clientTitle(project: ProjectWithStats) {
   return project.displayClientName?.trim() || project.clientName?.trim() || project.commercialName?.trim() || projectScope(project.name) || "Unnamed project";
 }
@@ -93,29 +97,16 @@ function clientTitle(project: ProjectWithStats) {
 // The same client can have several open scopes at a single site. Resolve
 // collisions before search so the label doesn't change as the user types.
 function projectLabels(projects: ProjectWithStats[]) {
-  const labels = new Map<string, string>();
-  const groups = new Map<string, ProjectWithStats[]>();
-  for (const project of projects) {
-    const label = projectDisplayName(project);
+  return distinctProjectLabels(projects.map(project => {
+    const scope = projectDisplayName(project);
+    const label = project.historyOfId ? `Field history · ${scope}` : scope;
     const title = clientTitle(project);
-    labels.set(project.id, compareNames(title, label) === 0 ? '' : label);
-    const key = [project.status === 'Complete', title, label, project.displaySiteAddress?.trim()].join('|').toLowerCase();
-    const group = groups.get(key) ?? [];
-    group.push(project);
-    groups.set(key, group);
-  }
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
-    group.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id));
-    for (const project of group) {
-      const label = labels.get(project.id) ?? '';
-      const date = projectDateLabel(project);
-      const peers = group.filter(p => projectDateLabel(p) === date);
-      const order = peers.length > 1 ? `Project ${peers.indexOf(project) + 1}` : '';
-      labels.set(project.id, [label, !label.includes(date) && date, order].filter(Boolean).join(' · '));
-    }
-  }
-  return labels;
+    return {
+      id: project.id, createdAt: project.createdAt, projectDate: project.projectDate,
+      group: JSON.stringify([isCompleted(project), title, project.displaySiteAddress?.trim()]),
+      label: compareNames(title, label) === 0 ? '' : label,
+    };
+  }));
 }
 
 function lastUpdate(project: ProjectWithStats) {
@@ -154,7 +145,7 @@ export default function Dashboard() {
   const filteredProjects = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return (projects ?? []).filter((project) =>
-      (statusFilter === "Active" ? project.status !== "Complete" : project.status === "Complete") &&
+      (statusFilter === "Complete") === isCompleted(project) &&
       [project.name, project.clientName, project.displayClientName, project.commercialName, project.dtoolsProjectNumber, project.displaySiteAddress, labels.get(project.id)]
         .some(value => value?.toLowerCase().includes(query))
     ).sort((a, b) => {
@@ -273,7 +264,7 @@ export default function Dashboard() {
                   <ProjectCard
                     key={project.id}
                     project={project}
-                    canEdit={canEdit}
+                    canEdit={canEdit && !project.historyOfId}
                     label={labels.get(project.id)}
                     index={i}
                     tiled={tiled}

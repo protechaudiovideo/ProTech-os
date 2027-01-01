@@ -1,3 +1,4 @@
+import './incremental';
 import { archiveFolders } from './folders';
 // Admin → Data move → CompanyCam and the Integrations card's connection (CCM-001.., CCM-050..). Admins only (signed in,
 // not a bot). The token is accepted here once, tested, sealed, and never sent back. Starts, stops and review

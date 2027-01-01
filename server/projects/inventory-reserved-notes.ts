@@ -30,9 +30,10 @@ export async function syncInventoryReservedNotes(itemIds?: string[], given: Opti
     if (!enabled.rows.length) return;
     const filter = itemIds ? Array.from(new Set(itemIds)) : undefined;
     if (filter && !filter.length) return;
-    const rows = await database.execute(sql`SELECT id FROM projects.items
-      ${filter ? sql`WHERE id IN (${sql.join(filter.map(id => sql`${id}`), sql`, `)})` : sql``}
-      ORDER BY id`);
+    const rows = await database.execute(sql`SELECT i.id FROM projects.items i
+      JOIN projects.projects p ON p.id=i.project_id WHERE p.history_of_id IS NULL
+      ${filter ? sql`AND i.id IN (${sql.join(filter.map(id => sql`${id}`), sql`, `)})` : sql``}
+      ORDER BY i.id`);
     const ids = rows.rows.map(row => String(row.id));
     const notes = new Map<string, string | null>();
     for (let start = 0; start < ids.length; start += 200) {
@@ -71,8 +72,9 @@ export async function syncInventoryReservedNotes(itemIds?: string[], given: Opti
         for (const [id, note] of Array.from(notes)) {
           // Deliberately bypass the item updater: no timestamp, activity,
           // quantity, status, link or deduction writes.
-          await tx.execute(sql`UPDATE projects.items SET inventory_reserved_note = ${note}
+          await tx.execute(sql`UPDATE projects.items i SET inventory_reserved_note = ${note}
             WHERE id = ${id}
+            AND EXISTS (SELECT 1 FROM projects.projects p WHERE p.id=i.project_id AND p.history_of_id IS NULL)
             AND inventory_reserved_note IS DISTINCT FROM ${note}`);
         }
     });

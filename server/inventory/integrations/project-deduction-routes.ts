@@ -11,6 +11,7 @@ import { conflictTitle, mountEvidence } from "./reserved-conflict-presentation";
 import { parseReservedNoteIds, readProjectReservedNotes } from "./project-reserved-notes";
 import { sendTestGavinAlert } from "./gavin-alert-outbox";
 import { isInternalProjectsKey } from "../projects-key";
+import { FIELD_HISTORY, isFieldHistory } from "../../projects/field-history";
 
 function failure(res: Response, error: unknown) {
   if (error instanceof DeductionNotFound || error instanceof ProjectFlagNotFound) return res.status(404).json({ message: error.message });
@@ -82,6 +83,15 @@ export function registerProjectDeductionRoutes(app: Express, requireAuth: Reques
     });
     try {
       const blocked = await db.transaction(async tx => {
+        if (input.projectId && await isFieldHistory(tx, { projectId: input.projectId }, true))
+          throw new ProjectEventConflict(FIELD_HISTORY);
+        // This older route also accepts a name-only event. Do not let that
+        // fallback replay a historical line against today's stock.
+        if (!input.itemId && (await tx.execute(sql`
+          select 1 from projects.projects p join projects.items i on i.project_id=p.id
+          where p.history_of_id is not null and lower(trim(p.name))=lower(trim(${input.projectName}))
+            and lower(trim(i.item_name))=lower(trim(${input.itemName})) limit 1`)).rowCount)
+          throw new ProjectEventConflict(FIELD_HISTORY);
         const pending = input.itemId ? [{ projectItemId: input.itemId }] : await tx.select({
           projectItemId: projectDeductionFlags.projectItemId,
         }).from(projectDeductionFlags).where(and(

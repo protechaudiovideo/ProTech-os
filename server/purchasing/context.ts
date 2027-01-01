@@ -80,8 +80,8 @@ export interface JobContext {
 
 type Row = Record<string, unknown>;
 
-/** The default queue contains active accepted lists. Exact lookups retain the
- * underlying evidence so saved orders can be checked even after a pause. */
+/** Exact lookups include paused jobs for order checks. Preserved field copies
+ * are never a purchasing or warehouse target, even for closed-job corrections. */
 export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?: boolean }): Promise<JobContext[]> {
   if (ids && !ids.length) return [];
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
@@ -103,7 +103,7 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
     left join core.customers c on c.id = cp.customer_id
     left join core.properties site on site.id = cp.property_id and site.customer_id = c.id
       and c.removed_at is null and c.merged_into_id is null and trim(site.address1) <> ''
-    where ${where}
+    where p.history_of_id is null and ${where}
     order by install_date asc nulls last, p.name asc, p.id asc`)).rows as Row[];
   if (!rows.length) return [];
   const flags = await db.select().from(jobFlags).where(inArray(jobFlags.projectId, rows.map((r) => String(r.id))));

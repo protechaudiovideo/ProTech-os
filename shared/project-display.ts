@@ -43,12 +43,45 @@ export function projectDisplayName(project: DisplayProject) {
     ['Project', projectDateLabel(project)].filter(Boolean).join(' · ');
 }
 
+type DisplayRow = Pick<DisplayProject, 'projectDate' | 'createdAt'> & { id: string; group: string; label: string };
+
+/** Distinguish repeated scopes in a directory without using source codes or reading any unlisted records. */
+export function distinctProjectLabels(rows: DisplayRow[]) {
+  const labels = new Map<string, string>();
+  const groups = new Map<string, DisplayRow[]>();
+  for (const row of rows) {
+    labels.set(row.id, row.label);
+    const key = JSON.stringify([row.group, row.label]).toLowerCase();
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id));
+    const byDate = new Map<string, DisplayRow[]>();
+    for (const row of group) {
+      const date = projectDateLabel(row);
+      const peers = byDate.get(date) ?? [];
+      peers.push(row);
+      byDate.set(date, peers);
+    }
+    for (const [date, peers] of byDate) {
+      peers.forEach(({ id, label }, index) => {
+        const order = peers.length > 1 ? `Project ${index + 1}` : '';
+        labels.set(id, [label, !label.includes(date) && date, order].filter(Boolean).join(' · '));
+      });
+    }
+  }
+  return labels;
+}
+
 // Restrict generated labels to known trades. Never put raw product text or private notes in a heading.
 const trades: [string, RegExp, RegExp][] = [
   ['Home theater', /\b(?:home )?theat(?:er|re)\b/i, /\bhome theat(?:er|re)\b/i],
   ['Network', /\b(?:network(?:ing)?|wi[- ]?fi|data)\b/i, /\b(?:routers?|access points?|network switches|network switch|wi[- ]?fi)\b/i],
   ['Audio', /\b(?:audio|music|av|a\/v|entertainment)\b/i, /\b(?:speakers?|soundbars?|subwoofers?|amplifiers?|audio|sonos)\b/i],
-  ['Video', /\b(?:video|tv|av|a\/v|entertainment)\b/i, /\b(?:televisions?|tvs?|projectors?|oled)\b/i],
+  ['Video', /\b(?:video|tv|av|a\/v|entertainment)\b/i, /\b(?:televisions?|tvs?|projectors?|projection screens?|oled)\b/i],
   ['Lighting', /\blighting\b/i, /\b(?:lighting|dimmers?|led strips?|led tape)\b/i],
   ['Shades', /\b(?:shades?|shading)\b/i, /\b(?:shades?|shading)\b/i],
   ['Security', /\b(?:security|cameras?|surveillance|alarm|cctv)\b/i, /\b(?:cameras?|doorbells?|nvr|alarm panel)\b/i],

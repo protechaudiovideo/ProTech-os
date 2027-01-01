@@ -3,6 +3,8 @@
 // crm_get_job_summary MCP tool. Later features add their own counts with registerJobCount (e.g. racks once
 // Rack Builder links to jobs, orders once purchasing exists).
 import { sql } from 'drizzle-orm';
+import { atLeast } from '@shared/modules';
+import { hasScope } from '../access/middleware';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import type { JobLinkModule } from '@shared/job-links';
 import type { Db } from '../db';
@@ -27,6 +29,8 @@ export interface JobSummary {
    * list's latest report is reconciled; null when no list has a report yet.
    */
   equipment: { reconciled: boolean | null; needsReview: number };
+  /** Retained field lists are accessible without repeating their equipment. */
+  fieldHistory: Array<{ id: string; name: string }>;
   /** Records in each module that belong to this job. */
   links: Record<JobLinkModule, Array<{ id: string; name: string }>>;
   /**
@@ -56,7 +60,7 @@ export interface JobSummary {
 type CountFn = (db: Db, job: { id: string; customerId: string | null }) => Promise<number | null>;
 const extraCounts = new Map<string, CountFn>();
 
-/** Lets another module add a per-job count to the summary (e.g. `racks`, `orders`). */
+/** Lets another module add a per-job count to the summary (e.g. `racks`). */
 export function registerJobCount(name: string, fn: CountFn) {
   extraCounts.set(name, fn);
 }
@@ -72,26 +76,40 @@ export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?
   if (!p) return null;
   const customerId = p.customer_id ? String(p.customer_id) : null;
   const site = resolvedSite ?? await jobIntakes(db, coreProjectId);
-  const [links, history] = await Promise.all([
+  const [links, history, fieldHistory] = await Promise.all([
     linkedRecords(db, coreProjectId), viewer && p.dtools_id ? importedHistory(db, coreProjectId, viewer) : null,
+    viewer && viewer.via !== 'device' && atLeast(viewer.access.projects ?? 'none', 'view') && hasScope(viewer, 'projects', 'view')
+      ? db.execute<{id:string; name:string}>(sql`select id, name from projects.projects
+          where history_job_id=${coreProjectId} order by name, id`).then(r => r.rows) : [],
   ]);
   const ids = (m: JobLinkModule) => links[m].map((r) => r.id);
   const inList = (list: string[]) => (list.length ? sql.join(list.map((v) => sql`${v}`), sql`, `) : sql`null`);
   const projectIds = ids('projects');
   const timeclockIds = ids('timeclock');
 
-  const [equipmentLines, timeEntries, packages, signDocuments] = await Promise.all([
+  const [equipmentLines, timeEntries, packages, orders, signDocuments] = await Promise.all([
     projectIds.length ? one(db, sql`select count(*)::int as n from projects.items i where i.project_id in (${inList(projectIds)}) and ${sql.raw(COUNTED_ITEM_SQL)}`) : 0,
     timeclockIds.length ? one(db, sql`select count(*)::int as n from timeclock.time_entries where project_id in (${inList(timeclockIds)})`) : 0,
     one(db, jobPackageCount(coreProjectId)),
+    // Count once through the primary list when an order predates its CRM link.
+    // A held field copy or disagreement between job IDs cannot supply an order.
+    one(db, sql`select count(*)::int as n from purchasing.orders o
+      left join projects.projects m on m.id=o.project_id
+      where o.status <> 'cancelled' and m.history_of_id is null
+        and coalesce(o.core_project_id,m.core_project_id)=${coreProjectId}
+        and (o.core_project_id is null or m.core_project_id is null or m.core_project_id=o.core_project_id)`),
     viewer && !canReadJobSign(viewer) ? null : customerId
       ? one(db, sql`select count(*)::int as n from ${JOB_SIGN} js where js.job_id=${coreProjectId}`) : 0,
   ]);
   const counts: JobSummary['counts'] = {
-    equipmentLines, racks: null, timeEntries, packages, signDocuments, intakes: site.current,
+    equipmentLines, racks: null, timeEntries, packages, orders, signDocuments, intakes: site.current,
     proposals: links.proposals.length + (history?.quotes.length ?? 0), designs: links.origin.length + links.kgear.length,
   };
-  for (const [name, fn] of extraCounts) counts[name] = await fn(db, { id: coreProjectId, customerId });
+  // Extensions can fill an empty count, but cannot replace a complete spine count
+  // with an older module's direct-link-only calculation.
+  for (const [name, fn] of extraCounts) {
+    if (counts[name] === undefined || name === 'racks') counts[name] = await fn(db, { id: coreProjectId, customerId });
+  }
 
   let equipment: JobSummary['equipment'] = { reconciled: null, needsReview: 0 };
   if (projectIds.length) {
@@ -122,7 +140,7 @@ export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?
     address: p.site_address ? String(p.site_address) : null,
     history,
     equipment,
-    links,
+    links, fieldHistory,
     source,
     proposalDrafts: drafts,
     counts,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function openProjects(page: Page, projects: unknown[], access: 'view' | 'edit' = 'edit') {
-  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { projects: access } };
+async function openProjects(page: Page, projects: unknown[], access: 'view' | 'edit' = 'edit', integrations = false) {
+  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { projects: access, inventory: integrations ? 'edit' : 'none' } };
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/engineering/tests') return route.fulfill({ json: { tasks: [], editor: false } });
@@ -11,7 +11,9 @@ async function openProjects(page: Page, projects: unknown[], access: 'view' | 'e
       role: access === 'edit' ? 'manager' : 'user',
     } });
     if (path === '/api/projects/projects') return route.fulfill({ json: projects });
-    if (path === '/api/projects/settings/features') return route.fulfill({ json: { features: { exports: true } } });
+    if (path === '/api/projects/settings/features') return route.fulfill({ json: {
+      features: { exports: true, package_sync: integrations, inventory_app: integrations, inventory_webhook: integrations },
+    } });
     return route.fulfill({ json: [] });
   });
   await page.goto('/jobs');
@@ -232,4 +234,46 @@ test('Projects shows the assigned site, keeps numbers searchable and never guess
     await expect(results).toContainText('15 Spruce St');
     await search.fill('');
   }
+});
+
+test('field history preserves the job and equipment links without allowing another stock sync', async ({ page }) => {
+  const jobId = crypto.randomUUID();
+  const customerId = crypto.randomUUID();
+  const original = { ...sample, id: 'original', status: 'Complete', coreProjectId: jobId };
+  const history = { ...sample, status: 'Complete', coreProjectId: null, historyOfId: original.id, historyJobId: jobId };
+  const stockRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/reservation-overview') || (request.method() !== 'GET' && request.url().includes('/api/projects/'))) {
+      stockRequests.push(request.url());
+    }
+  });
+  await openProjects(page, [original, history], 'edit', true);
+  await page.route('**/api/projects/projects/review', route => route.fulfill({ json: history }));
+  await page.route('**/api/projects/projects/review/items', route => route.fulfill({ json: [{
+    id: 'speaker', projectId: sample.id, itemName: 'Speaker', qtyRequired: 1, qtyInstalled: 1, lastUpdatedStatus1: 'Inventory',
+  }] }));
+  await page.route('**/api/jobs/links/projects/review', route => route.fulfill({ json: {
+    module: 'projects', recordId: history.id, coreProjectId: jobId, historyOfId: original.id, canEdit: true,
+    job: { id: jobId, name: original.name, customerId, customerName: original.clientName },
+  } }));
+  await page.getByTestId('tab-complete').click();
+  const card = page.getByTestId('card-project-review');
+  await expect(card).toContainText('Field history');
+  await expect(page.getByTestId('card-project-original')).not.toContainText('Field history');
+  await page.getByTestId('button-project-menu-review').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Export']);
+  await page.keyboard.press('Escape');
+  await card.click();
+  await expect(page.getByTestId('text-project-name')).toHaveText('Field history · Media room');
+  await expect(page.getByTestId('link-current-equipment')).toHaveAttribute('href', '/jobs/projects/original');
+  await expect(page.getByTestId('link-job')).toHaveAttribute('href', '/projects/' + jobId);
+  await expect(page.getByTestId('link-project-customer')).toHaveAttribute('href', '/customers/' + customerId);
+  await page.getByTestId('button-item-menu-speaker').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['View Details']);
+  await page.keyboard.press('Escape');
+  for (const id of ['button-change-job', 'button-edit-project-name', 'button-sync-packages', 'button-add-item',
+    'button-toggle-edit-mode', 'job-stock', 'button-stage-selected', 'button-ready-toggle-speaker', 'button-toggle-ready-speaker']) {
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  }
+  expect(stockRequests).toEqual([]);
 });

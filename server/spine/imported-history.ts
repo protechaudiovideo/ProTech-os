@@ -33,7 +33,7 @@ export async function importedMaterials(db: Db, jobId: string, viewer?: Principa
     from core.projects j
     join core.customers c on c.id=j.customer_id and c.removed_at is null and c.merged_into_id is null
     join intake.job_sites s on s.job_id=j.id
-    join projects.projects m on m.dtools_project_id=j.dtools_id and m.core_project_id is null
+    join projects.projects m on m.dtools_project_id=j.dtools_id and m.core_project_id is null and m.history_of_id is null
     where j.id=${jobId} and trim(j.dtools_id)<>''
       and not exists (select 1 from core.match_reviews r
         where r.source=${jobLinkReviewSource('projects')} and r.source_ref=m.id and r.status<>'pending')

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./db";
 import { dropdownOptions, featureSettings, items, projects, itemActivityLog,
   packageItemLinks, packageSyncState, packageSyncLog, PACKAGE_SYNC_SETTING_ID } from "@shared/schema/projects";
@@ -66,6 +66,7 @@ export async function syncProjectPackages(projectId: string, trigger: string,
   if (!(await packageSyncEnabled(database))) return { ...empty, disabled: true };
   const [project] = await database.select().from(projects).where(eq(projects.id, projectId));
   if (!project) throw new Error("Project not found");
+  if (project.historyOfId) return { ...empty, disabled: true };
   const links = await database.select().from(packageItemLinks);
   const projectItemIds = new Set((await database.select({ id: items.id }).from(items)
     .where(eq(items.projectId, projectId))).map(item => item.id));
@@ -78,6 +79,7 @@ export async function syncProjectPackages(projectId: string, trigger: string,
     if (!(await packageSyncEnabled(tx, true))) return { ...empty, disabled: true };
     const [currentProject] = await tx.select().from(projects).where(eq(projects.id, projectId)).for("share");
     if (!currentProject) throw new Error("Project not found");
+    if (currentProject.historyOfId) return { ...empty, disabled: true };
     const projectItems = await tx.select().from(items).where(eq(items.projectId, projectId)).orderBy(asc(items.id)).for("update");
     const currentLinks = await tx.select().from(packageItemLinks);
     const options = await tx.select().from(dropdownOptions).where(eq(dropdownOptions.type, "status"));
@@ -209,7 +211,8 @@ export async function syncProjectPackages(projectId: string, trigger: string,
 
 export async function sweepProjectPackages(database: Database = db, tracker: Tracker = fetchTrackerPackages) {
   if (!(await packageSyncEnabled(database))) return;
-  const active = await database.select({ id: projects.id }).from(projects).where(eq(projects.status, "Active"));
+  const active = await database.select({ id: projects.id }).from(projects)
+    .where(and(eq(projects.status, "Active"), isNull(projects.historyOfId)));
   for (const project of active) {
     if (!(await packageSyncEnabled(database))) return;
     try { await syncProjectPackages(project.id, "background", database, tracker); }

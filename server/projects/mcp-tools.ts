@@ -177,8 +177,10 @@ tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 const initialImport = { name: "import_initial_equipment", method: "POST", scope: "write", confirm: true } as const;
 export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
-  list_projects: "List materials projects with stored name and displayProjectName, which may describe equipment. Use the project ID to distinguish repeat work. Requires projects:read.",
-  get_project: "Read the materials project, displayProjectName (may be equipment-derived), and its coreProjectId for Project Details and Rack Layout. OS admins also receive originalProposalDocumentId when a proposal PDF can be identified. Requires projects:read.",
+  update_project: "Update verified project fields only. Field history is read-only. Requires projects:write. Single project results may contain private contact and WiFi details.",
+  delete_project: "Delete an authorized project with explicit confirmation. Lists with field history and their retained records are protected. Requires Projects management.",
+  list_projects: "List materials projects with stored name and displayProjectName, which may describe equipment. Use the project ID to distinguish repeat work. historyOfId and historyJobId identify retained field history. Count equipment only on the primary list. Requires projects:read.",
+  get_project: "Read the materials project, displayProjectName (may be equipment-derived), and its coreProjectId for Project Details and Rack Layout. Historical field lists have historyOfId and historyJobId, with no separate equipment commitment. OS admins also receive originalProposalDocumentId when a proposal PDF can be identified. Requires projects:read.",
   list_project_documents: "List crew uploads and floor plans. See projects_list_file_library for quotes, rack designs and restricted originals. See projects_list_field_reports for reports. Requires projects:read. Admins can check get_project for the original proposal.",
   rename_project_document: "Rename a project file using exact expectedFileName and descriptive displayName. Preserve extension and include brand, system, purpose, reference and revision when known. Does not change the original bytes or access. Signed proposals and report sources are protected.",
   upload_project_document: "Upload an intentional project file with fileName and canonical base64 data in file, up to 5 MiB. Set body.displayName with brand, system, purpose, reference and revision. Use Vendor Quote for dealer prices (OS admin with purchasing read), Rack Design for rack specs (rackbuilder read). Proposals require OS admin. Never upload reports or manuals here. Save reviewed text via projects_create_field_report, and manuals via projects_upload_manual. Requires projects:write.",
@@ -206,7 +208,7 @@ const extraDescriptions: Record<string, string> = {
 // Deliberate field allowlist: no authentication records, actor identities,
 // contact details, storage paths, signed URLs, integration errors or secrets.
 const safeFields = new Set([
-  'displayProjectName',
+  'displayProjectName', 'historyOfId', 'historyJobId',
   ...Object.keys(project.shape).filter(k => !["clientEmail", "clientPhone", "siteAddress", "clientName", ...WIFI_PASSWORD_KEYS].includes(k)),
   ...Object.keys(item.shape).filter(k => !["serialMacIp", "backend"].includes(k)),
   ...FEATURE_DEFINITIONS.map(f => f.id),
