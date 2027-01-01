@@ -1,4 +1,5 @@
 import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm';
+import { isClientSupplied } from '@shared/projects/equipment-status';
 import { isActiveLot, type StockOption } from '@shared/fulfillment';
 import { custody, requirements, type Requirement } from '@shared/schema/fulfillment';
 import type { BusinessRules } from '@shared/business-rules';
@@ -33,8 +34,13 @@ export type Material = {
   supplier: string | null;
   installed: string | null;
   installedUnits?: number;
+  stagedUnits?: number;
+  group?: string | null;
   eta: string | null;
 };
+export function inventorySource(m: Pick<Material, 'status' | 'supplier' | 'group'>) {
+  return norm(m.status) === 'inventory' && !isClientSupplied(m.status, m.supplier) && !/^returns?$/.test(norm(m.group));
+}
 export function fullyInstalled(m: Material) {
   return norm(m.installed) === 'yes' || m.status === 'installed' || (m.quantity > 0 && (m.installedUnits ?? 0) >= m.quantity);
 }
@@ -58,6 +64,7 @@ export async function loadMaterials(db: Db, by: { itemIds: string[] } | { projec
       i.model_part_sku as model,i.brand,i.system,i.location as room,
       coalesce(i.qty_required,0) as quantity,coalesce(i.qty_ordered,0) as ordered,coalesce(i.qty_from_locker,0) as locker,
       lower(trim(coalesce(i.last_updated_status_1,''))) as status,i.who_supplies_item as supplier,i.installed,coalesce(i.qty_installed,0) as "installedUnits",
+      i."group",coalesce(i.qty_staged,case when lower(trim(i.in_bin_ready)) in ('yes','taken') then i.qty_required else 0 end) as "stagedUnits",
       i.estimated_arrival_date::text as eta
     from projects.items i join projects.projects p on p.id=i.project_id where ${filter}
     order by i.id ${lock ? sql`for update of i` : sql``}`);
@@ -316,6 +323,8 @@ export function accountedFor(m: { ordered: number; locker: number }, rooms: Room
   return Math.max(m.ordered, delivered) + Math.max(m.locker, stock);
 }
 export async function lockItem(db: Db, id: string) {
+  // Use the same row → item lock order as Projects staging and purchase approval.
+  await db.execute(sql`select id from projects.items where id=${id} for update`);
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${id})::bigint)`);
 }
 export async function lockOrder(db: Db, id: string) {

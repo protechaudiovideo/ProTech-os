@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { z } from "zod";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { useParams, Link, useLocation } from "wouter";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useIsMutating } from "@tanstack/react-query";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -68,6 +68,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { MaterialEditBar } from "../components/material-edit-bar";
 import { useProjectStaging } from "../components/use-project-staging";
+import { materialError, stageSnapshot } from "../lib/material-inventory";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,7 +80,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { Project, ProjectItemView as Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
-import { JobInventoryLink } from "@/pages/inventory-app/components/reservations";
+import { JobInventoryLink, useReservations } from "@/pages/inventory-app/components/reservations";
 import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
 import { MaterialsPath } from "../components/materials-path";
 import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
@@ -401,6 +402,11 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
     staleTime: 0,
     refetchOnWindowFocus: !isEditMode,
   });
+  // Reuse the Inventory shortcut's access-checked response. Only confirmed
+  // movements may be described as deducted, including after a page reload.
+  const reservations = useReservations(id, itemsRevision, undefined, !!id && !!features?.inventory_app && !!items);
+  const stockLines = new Map((reservations.isError ? [] : reservations.data?.stockLines ?? [])
+    .map(line => [line.projectItemId, line]));
 
   const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
     queryKey: ["/api/dropdown-options"],
@@ -499,22 +505,24 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
   );
   const pickupLocationOptions = dropdownOptions.filter(opt => opt.type === "pickup_location" && opt.isActive);
 
+  const editingRows = useIsMutating({ mutationKey: ["/api/projects", id, "edit-item"] }) > 0;
   const bulkUpdateMutation = useMutation({
-    mutationFn: async ({ itemIds, updates }: { itemIds: string[]; updates: Partial<Item> }) => {
-      await Promise.all(itemIds.map(itemId =>
-        apiRequest("PATCH", `/api/items/${itemId}`, updates)
+    mutationFn: async ({ rows, updates }: { rows: Item[]; updates: Partial<Item> }) => {
+      return Promise.allSettled(rows.map(item =>
+        apiRequest("PATCH", `/api/items/${item.id}`, { ...updates, expectedStage: stageSnapshot(item) })
       ));
-      return itemIds.length;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "items"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to update items",
+    onSuccess: async (results, { rows }) => {
+      // Include conflicts and uncertain saves when refreshing a mixed selection.
+      await Promise.all([
+        ...rows.map(row => queryClient.invalidateQueries({ queryKey: ["/api/items", row.id] })),
+        queryClient.invalidateQueries({ queryKey: ["/api/projects", id] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true }),
+      ]);
+      const errors = results.filter(result => result.status === "rejected");
+      if (errors.length) toast({
+        title: `${errors.length} of ${rows.length} changes unconfirmed`,
+        description: materialError(errors[0].reason),
         variant: "destructive",
       });
     },
@@ -1370,7 +1378,8 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
                                     expandedItemId={expandedItemId}
                                     onExpandItem={setExpandedItemId}
                                     onStageItems={staging.stageItems}
-                                    stagingPending={staging.pending}
+                                    stockLines={stockLines}
+                                    stagingPending={staging.pending || bulkUpdateMutation.isPending}
                                     selectedItems={selectedItems}
                                     onToggleSelect={toggleSelect}
                                     onBatchSelect={batchSelect}
@@ -1412,9 +1421,9 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
       {isEditMode && itemView === "system" && (
         <MaterialEditBar items={filteredItems} selected={selected}
           statusOptions={statusOptions} locations={pickupLocationOptions}
-          busy={staging.pending || bulkUpdateMutation.isPending || deleteItemsMutation.isPending}
+          busy={staging.pending || editingRows || bulkUpdateMutation.isPending || deleteItemsMutation.isPending}
           staging={staging.pending} onStage={staging.stageItems}
-          onApply={updates => bulkUpdateMutation.mutate({ itemIds: selected.map(item => item.id), updates })}
+          onApply={updates => bulkUpdateMutation.mutate({ rows: selected, updates })}
           onSelect={batchSelect} onDelete={() => setShowDeleteDialog(true)} onDone={exitEditMode} />
       )}
       {canEdit && staging.dialog}

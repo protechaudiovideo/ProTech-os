@@ -111,15 +111,15 @@ function itemIds(rows: LinkedItem[]) {
   return [...new Set(rows.flatMap(r => r.projectItemId ? [r.projectItemId] : []))].sort();
 }
 
-// The flag and verification writers use lockItem followed by the materials row.
+// Projects and room custody lock the materials row before the item advisory lock.
 // Acquire those same transaction locks in stable order, batching multi-item carts.
 export async function lockPurchaseItems(db: Db, rows: LinkedItem[]) {
   const ids = itemIds(rows);
   if (!ids.length) return;
   const list = sql.join(ids.map(id => sql`${id}`), sql`,`);
+  await db.execute(sql`select id from projects.items where id in (${list}) order by id for update`);
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(item)::bigint)
     from (select unnest(array[${list}]::text[]) as item order by item) ordered`);
-  await db.execute(sql`select id from projects.items where id in (${list}) order by id for update`);
 }
 
 // An approval predating a resolved check is stale, even if the SKU is unchanged.
@@ -362,7 +362,7 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
         else if (l.quantity > need) holds.push('This cart exceeds the remaining shortage.');
         if (need > 0 && hasStockConflict(m, stock)) holds.push(stockConflictHold);
         if (need > 0 && stock.some((s) => availableFor(s, m.itemId) > 0 && matchesStock(m, s)))
-          holds.push('Reserve matching usable stock before ordering the remaining units.');
+          holds.push('Mark Inventory in Projects to reserve matching stock before ordering the remaining units.');
       }
     }
   }

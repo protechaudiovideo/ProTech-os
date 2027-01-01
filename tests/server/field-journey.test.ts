@@ -677,6 +677,7 @@ async function completeJourney({
       },
       status,
     );
+  await db.execute(sql`update projects.items set last_updated_status_1='Inventory' where id=${network.itemId}`);
   await reserve(409);
   const paid = await response(
     "Settle only the simulated deposit",

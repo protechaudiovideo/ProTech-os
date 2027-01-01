@@ -152,6 +152,7 @@ export interface StockOption {
   available: number;
 }
 export interface CustodyLot {
+  stockDeducted?: boolean;
   pullHold?: string;
   id: string;
   requirementId: string;
@@ -196,6 +197,8 @@ export interface RoomRequirement {
   remaining: number;
 }
 export interface WarehouseItem {
+  /** Eligible to reserve only after the Inventory source was selected in Projects. */
+  inventorySource?: boolean;
   checkVersion?: string;
   productCheck?: import('./product-checks').ProductCheck | null;
   inventoryOnly?: boolean;

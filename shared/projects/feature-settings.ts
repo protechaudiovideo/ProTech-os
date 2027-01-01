@@ -27,8 +27,8 @@ export const FEATURE_DEFINITIONS = [
   },
   {
     id: "inventory_webhook",
-    label: "Inventory app — status updates",
-    description: "Send item status changes to the inventory application.",
+    label: "Inventory deductions at staging",
+    description: "Deduct warehouse stock once when a person marks an Inventory line staged in Projects.",
     category: "Integrations",
     parent: "inventory_app",
   },

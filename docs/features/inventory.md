@@ -19,16 +19,29 @@ copy (see the Phase 0 diff report).
 
 See [Receiving and staging](room-fulfillment.md) for room reservations, the daily warehouse list, pickup and receipt, counted stock, inspection, serialized units, required testing, bins, van custody, replacements and returns.
 
-ProTech Inventory is the source of truth for ProTech's own stock: what is on hand in the van, the
-packout, the warehouse and the Projects lockers. Technicians use it on their phones (mobile-first; the
-Replit app had an edit lock, removed in ProTech OS, where editing follows the person's Inventory role). Admins use it on a desktop for settings, users and the
-audit log. Bots (GrokBot, Gavin, buyer bots) read and update it through the MCP endpoint. The Projects
-app reserves, moves and deducts stock through API-key webhooks.
+Use **Warehouse**, **Van** or **Packout** to check physical stock. **All locations** searches across them. The number between the quantity buttons is the on-hand count. Available stock excludes units held for jobs. For example, reserving two of five leaves five on hand and three available. Staging those two leaves three on hand and three available.
+
+Only a person marking an equipment line **Inventory** in Projects requests a reservation. A catalog match, supplier receipt, locker location or delivery status alone cannot reserve stock. Open **Inventory → Projects** to review reservations, confirm staging or find completed pulls in History. See [Projects integration](#projects-integration) for matching, undo and the treatment of older records.
 
 ## Screens
 
+The current ProTech OS app uses the same stock and project controls on desktop and phone.
+
+| Screen | How to use it |
+| --- | --- |
+| Inventory | Warehouse opens first. Switch to Van or Packout, search or filter by product group. Desktop shows grouped rows in columns. Use Groups on a phone. Van also offers a Shelf view. |
+| Linked item | The catalog icon opens the linked product inside ProTech OS. Back returns to the stock list. Keep miscellaneous supplies standalone. Reviewing a link does not change stock. |
+| Projects → Reservations | Review matched lines, items needing a match and stock physically set aside in older project folders. |
+| Projects → Staging | Stage eligible lines with Projects permissions. Open Receiving and staging for warehouse checks, room allocations, scans, pickup and returns. |
+| Projects → History | Review completed staging after the last Inventory line leaves the active list. The project and stock history remain intact. |
+
+### Original app screen reference
+
+The original app paths and files below describe the migration baseline. The current screens live under `client/src/pages/inventory-app/`.
+
 | Route | Page file | What it shows |
-| --- | --- | --- |
+| --- | --- |
+
 | `/login` | `client/src/pages/login.tsx` | Email + password sign-in. Also the return point for MCP OAuth sign-in (`returnTo`). |
 | `/signup` | `client/src/pages/signup.tsx` | Self sign-up (name, email, password, confirm). |
 | `/forgot-password` | `client/src/pages/forgot-password.tsx` | Request a reset; always shows "if an account exists…". |
@@ -58,7 +71,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 | `items` | Stock records: category (device/equipment/consumable(=Sundries)/wire), quantity, low-stock threshold, wire length + low-stock length, consumable status, sundry tracking mode, cost, sale price, tags, image URL, barcode, group, variant label, condition, ordered flag, low-stock dismissed, sourceItemId (Projects line id), projectStatus, originFolderId, sort order | Links to Projects lines via `source_item_id` (partial unique index) |
 | `audit_logs` | Every change: user, action, entity, location path, before/after JSON | Audit trail; user set null on user delete |
 | `project_inventory_deductions` | Ledger of Projects deduction events per (project_item_id, deduct_cycle), result, reason, qty before/after, restore fields | Permanent dedup keys; no FK cascades on purpose |
-| `project_item_inventory_links` | Manual Projects line → inventory item mapping | Set by a tech/admin |
+| `project_item_inventory_links` | Explicit Projects line to stock item mapping | A mapping alone neither selects Inventory nor deducts units |
 | `project_deduction_flags` | Review flags: `revert` and `reserved_conflict`, details JSON, resolvedAt | One open flag per kind per line (partial unique indexes) |
 | `alert_outbox` | Queued Gavin webhook alerts per flag, attempts, next attempt, status | Transactional outbox |
 | `sms_approved_numbers` | Phone allowlist for the SMS bridge | Unused since Dec 14 2026 (cut list A2); kept until Ben approves dropping it |
@@ -80,7 +93,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 | Slack incoming webhook | Low-stock, low-wire and "order placed" messages | Stored in `app_settings.slack_webhook_url` (DB, not env) | Slack webhooks (provider key in Vercel) |
 | ClickSend | Inbound SMS commands webhook + reply texts | Stored in `app_settings` (`clicksend_username`, `clicksend_api_key`, `clicksend_number`) | Removed from Inventory (cut list A2, Dec 14 2026); Auto SMS keeps its own ClickSend client |
 | MCP (Streamable HTTP + OAuth 2.1) | Bot access to all inventory functions | `SESSION_SECRET`; issuer hard-coded `https://protechinventory.replit.app` | One ProTech OS MCP endpoint, tools kept by name under an inventory prefix, GrokBot token |
-| Projects app → Inventory | Legacy status webhook, exactly-once deductions, reserved notes, test alert | `PROJECTS_API_KEY` (`x-api-key`), `PROJECT_DEDUCTION_REVERT_MODE` | Becomes an in-codebase call between the Projects and Inventory modules (keep the HTTP routes until Projects moves) |
+| Projects app → Inventory | Explicit Inventory selection, staging and review history | Project and stock records in ProTech OS | Older status deliveries can report conflicts without moving stock |
 | Gavin alert webhook | Signed stock-conflict alerts to the Gavin bot | `GAVIN_ALERT_WEBHOOK_URL`, `GAVIN_ALERT_WEBHOOK_SECRET`, `REPLIT_DEPLOYMENT` | Outbound webhook / GrokBot notification; outbox sender → Vercel Schedule (every minute) |
 | Background timer | `setInterval` every 60 s to drain `alert_outbox` (`server/integrations/gavin-alert-outbox.ts:191`) | — | Vercel Schedule |
 | Replit local disk `uploads/` | Item photos (multer disk storage, served at `/uploads`) | — | Vercel Blob (private) |
@@ -331,16 +344,12 @@ folder; long-press on an item also turns select mode on.
 - **Proof:** Same-data comparison of ranked results for a fixed query set.
 
 #### INV-038 Search filters, sort and persisted query
-- **What:** Category and location filters (Projects is left out of the location list), sort by name/quantity/status/updated, ascending/descending; the query is kept in session storage and the mobile bottom-bar search drives the page.
-- **Why:** Inferred.
-- **Where:** `client/src/pages/search.tsx`, `main-layout.tsx:86-107`.
-- **Proof:** Browser test.
+
+Warehouse, Van and Packout are the primary physical views. All locations is a separate control. Product groups, text search and category filters narrow the list. Location, group and search context survive a visit to a linked product. The stock page follows result pages for longer searches. See `client/src/pages/inventory-app/pages/search.tsx` and `components/inventory/stock-navigation.tsx` in that app.
 
 #### INV-039 Search shows reserved stock separately
-- **What:** Results include reserved Projects copies, shown as reserved rows under their origin folder with "N available, M reserved" totals.
-- **Why:** MCP `search_items` description; Notion "Purchasing and inventory - owner instructions" (S134 inventory gate) — https://app.notion.com/p/419ef63881a6812ab3a1db6e5102ba94. Note: Notion still says unscoped search skips Projects (Open question 3).
-- **Where:** `client/src/pages/search.tsx:107-180`, `:290-320`, `client/src/components/inventory/reserved-item-row.tsx`.
-- **Proof:** Browser + server test with a reserved fixture.
+
+Ordinary stock rows show physical quantity and distinguish available from reserved units. Projects lists job reservations and historical physical copies separately. A held unit cannot count as available to a second job. For agent searches use `area: "stock"` for ordinary rows and `area: "projects"` for physical project copies. See `server/inventory/availability.ts` and `tests/server/inventory/availability.test.ts`.
 
 #### INV-040 Inventory overview and stats
 - **What:** `/inventory` shows each location's folder, item and low-stock counts; `/api/stats` also returns the 10 most recently updated items and the low-stock list. Projects items are excluded from counts and recents.
@@ -559,40 +568,34 @@ test), the SMS logs page, the SMS settings card and the SMS MCP tools. Auto SMS 
 ### Projects integration
 
 #### INV-073 Legacy Projects status webhook
-- **What:** `POST /api/integrations/projects/webhook` (API key). Locker: create/find "Projects › <project>" folder and create/update the item (same-name items combine quantities). Inventory: move the matching non-Projects item into the project folder (recording its origin folder), else combine or create. Van / On-Site: delete the item from the project folder and delete the folder when empty. Auto-creates the "Projects" location. `itemId` is stored as `sourceItemId` for dedupe. All actions audited.
-- **Why:** replit.md "External Projects Integration (API)".
-- **Where:** `server/routes.ts:2930-3321`.
-- **Proof:** Server test per status.
+
+The legacy `POST /api/integrations/projects/webhook` endpoint still checks the API key and request body. Locker, Inventory, Van and On-Site deliveries return `no_action` with `stockChanged: false` unless they need review. Replays cannot create items or folders, overwrite quantities, move stock or delete a project copy. See `server/inventory/integrations/project-deduction-routes.ts` and `tests/server/inventory-features.test.ts`.
+
+Package tracking updates shipping progress only. A delivered or processed package does not mark the equipment Inventory or Staged. See `tests/server/projects/package-sync-integration.test.ts`.
 
 #### INV-074 Reserved-stock guard on the legacy webhook
-- **What:** Before the legacy handler runs, a guard returns `needs_review` (no stock change) when the line has an open stock-conflict flag, when the target is reserved for another project, or when it would consume a reserved copy whose origin is unknown.
-- **Why:** Code comment `project-deduction-routes.ts:55-56` ("Guard the legacy handler…"); Notion Gavin rules "never take another project's stock" — https://app.notion.com/p/419ef63881a6812ab3a1db6e5102ba94.
-- **Where:** `server/integrations/project-deduction-routes.ts:57-103`.
-- **Proof:** Server test (`npm run test:reserved` covers this today).
 
-#### INV-075 Exactly-once deductions (deduct events)
-- **What:** `POST /api/integrations/projects/deduct` (API key, strict body). Only Inventory → Van / Onsite / On-Site / Installed deducts; other transitions are recorded as `ignored`. One ledger row per (projectItemId, deductCycle); applied/ignored rows return `already_processed` forever. Runs in one transaction with an advisory lock per Projects line and row locks; stock never goes negative; one `project_deduction` audit per applied cycle. The production revert mode is `flag` (Replit `.replit` `[userenv.production]`).
-- **Why:** replit.md "Exactly-once Projects Inventory Deductions".
-- **Where:** `server/integrations/project-deductions.ts:192` (`receiveProjectDeduction`), `shared/project-deductions.ts`.
-- **Proof:** Server test (`npm run test:projects:deduct`).
+An open stock conflict, a target held for another job or a potential withdrawal from an unknown origin returns `needs_review`. All leave stock unchanged. See `tests/server/inventory/reserved-items.test.ts`.
+
+#### INV-075 Exactly-once deductions on staging
+
+A person selects **Inventory** in Projects. The line requests its **From Inventory** quantity or, if that is blank or zero, the required quantity. A matched hold reduces availability while on-hand quantity stays the same. Marking that line **Staged** deducts the requested quantity and releases the hold together. Repeated saves, retries and subsequent Van, On-Site or Installed statuses cannot deduct that quantity again. Before handoff, Undo restores the same quantity to the original shelf. A line with room allocations uses room staging. Review any older line marked Staged without a recorded deduction before correcting it. The legacy deduction endpoint cannot initiate a new withdrawal.
+
+For room allocations, only Inventory lines can reserve or pull stock. Reserved, pulled, inspected and bench-tested units stay held until staging. Each staged stock lot deducts once, including split quantities. Supplier receipts never deduct stock. A return to the original shelf removes an undeducted room hold or restores previously deducted units once. Migration `0144_custody_stock_stage` marks older pulls already deducted so staging cannot deduct them again.
+
+See `server/projects/stock-stage.ts`, `tests/server/projects/stock-stage.test.ts`, `server/purchasing/custody.ts`, `tests/server/fulfillment.test.ts`, `tests/server/stock-identity.test.ts` and `tests/server/staging-stock-only.test.ts`.
 
 #### INV-076 Deduction matching order
-- **What:** 1) the reserved copy in Projects › exact project folder; 2) an explicit link; 3) exactly one matching item outside Projects (name case-insensitive, barcode = modelPartSku exact). Ambiguous/no match → `needs_match` with candidate IDs.
-- **Why:** replit.md "Matching".
-- **Where:** `server/integrations/project-deductions.ts:68` (`matchingItem`).
-- **Proof:** Server test.
+
+An explicit inventory item link takes priority. Without a link, look for a unique exact SKU or barcode. Only when that lookup finds no result can a unique normalized item name match, and the SKU must agree if both sides supply one. Verify the exact warehouse item. An unresolved or ambiguous match needs review. Catalog and purchasing records alone cannot authorize a stock withdrawal.
 
 #### INV-077 Deduction unit and location safety
-- **What:** Wire / per-foot items → `needs_match` `non_each_unit`. Van stock → `needs_review` `van_stock`; packout → `packout_stock`; candidates spanning warehouse and van/packout → `van_vs_warehouse`. Status-tracked sundries, invalid or insufficient quantity, and reserved copies with unknown origin → `needs_review`.
-- **Why:** replit.md "Units", "Location safety", "Stock safety" (never take mobile stock by guess).
-- **Where:** `server/integrations/project-deductions.ts:136-170` (`attempt`).
-- **Proof:** Server test table.
+
+Direct project staging needs a single counted warehouse row with enough available units for the full request after protecting other holds. Never infer a withdrawal from a mobile location, a status-tracked item or wire footage. For room allocations use the verified stock and quantity on the lot.
 
 #### INV-078 Project isolation and stock-conflict flags
-- **What:** Stock reserved for another project is never taken, even through a link. Instead a `reserved_conflict` flag opens (one open per line), with title "Stock conflict" or "Needs mount / stock conflict" (when category or a tag is exactly "mount"). While open, every deduct/retry/link on that line returns `needs_review`.
-- **Why:** Notion "Purchasing and inventory - owner instructions" ("never take another project's stock"); code comments.
-- **Where:** `project-deductions.ts:40-48`, `:172-215`; `server/integrations/reserved-conflict-presentation.ts`.
-- **Proof:** Server test.
+
+An open `reserved_conflict` blocks legacy deductions, retries and links for that line. An older standalone sender can still raise a review for another project's reserved copy or a copy with unknown origin. The legacy receiver cannot use a name, barcode or mapping to deduct that stock. See `server/inventory/integrations/project-deductions.ts`.
 
 #### INV-079 Gavin stock-conflict alerts (outbox)
 - **What:** A new conflict flag queues one alert in the same transaction. A sender (on wake and every 60 s) posts `{flagId, text}` signed with HMAC-SHA256 (`X-Hub-Signature-256`) and `Idempotency-Key`, HTTPS only, 8 s timeout, no redirects, up to 6 attempts with exponential backoff and a 60 s lease; each attempt is audited. Missing URL/secret leaves the queue untouched.
@@ -606,23 +609,17 @@ test), the SMS logs page, the SMS settings card and the SMS MCP tools. Auto SMS 
 - **Where:** `gavin-alert-outbox.ts:112` (`sendTestGavinAlert`), `server/mcp/test-reserved-conflict-alert.ts`.
 - **Proof:** Server test with loopback mock.
 
-#### INV-081 Reverts in flag mode
-- **What:** A revert to Inventory after an applied deduction opens one review flag (never restores stock); while open, later events are coalesced into it; replays return the original flag; no applied deduction → `ignored_no_deduction`.
-- **Why:** replit.md "Flag-mode reverts".
-- **Where:** `server/integrations/project-deduction-flags.ts:16` (`recordProjectRevert`).
-- **Proof:** Server test.
+#### INV-081 Historical reversals in flag mode
 
-#### INV-082 Reverts in restore mode and re-deduct cycles (off in production)
-- **What:** With `PROJECT_DEDUCTION_REVERT_MODE=restore`, a revert restores exactly the deducted quantity to the same item once (tracked by restore event IDs); a missing item opens a `restore_target_missing` flag. Cycle N > 1 is allowed only after cycle N-1 was applied and restored, and prefers the previous item.
-- **Why:** replit.md "Restore-mode reverts", "Re-deduct in restore mode".
-- **Where:** `server/integrations/project-deduction-restores.ts`, `project-deduction-mode.ts`, `project-deductions.ts:57-66`.
-- **Proof:** Server test (`project-deduction-restores.test.ts`).
+A legacy return against a historical Inventory departure to Van, Onsite, On-Site or Installed can open a review flag. A flagged return leaves stock unchanged. These status messages cannot undo a staged movement. See `server/inventory/integrations/project-deduction-flags.ts`.
+
+#### INV-082 Historical restores
+
+With `PROJECT_DEDUCTION_REVERT_MODE=restore`, eligible historical returns restore the deducted quantity to the original item once. A missing item triggers a review. The mode cannot restore a Staged entry or start another deduction cycle from a status update. See `tests/server/inventory/project-deduction-restores.test.ts`.
 
 #### INV-083 Deduction review tools
-- **What:** List the ledger (filters, paging, current `revertMode`); link a Projects line to an item (then retry once); retry the latest pending deduction with its original quantity; list flags (open/resolved/all); resolve a flag (idempotent, audited, never changes stock). Viewers read only.
-- **Why:** replit.md "Resolution API", "Flag review".
-- **Where:** `server/integrations/project-deduction-routes.ts:123-171`.
-- **Proof:** Server role test.
+
+Read the ledger and unresolved flags. A link records and audits a line-to-item mapping. Retry reads the saved outcome. Neither performs a deduction. Resolving a flag records review without moving stock. Viewers retain read access. See `tests/server/inventory/project-deductions.test.ts`.
 
 #### INV-084 Reserved notes for Projects
 - **What:** `GET /api/integrations/projects/reserved-notes?itemIds=` (API key, 1–200 IDs) returns plain-text notes per Projects line: "Reserved for X. Not available", "Origin unknown", "Location unconfirmed", "Open flag: …", or "Available". Read only.
@@ -631,10 +628,8 @@ test), the SMS logs page, the SMS settings card and the SMS MCP tools. Auto SMS 
 - **Proof:** Server test.
 
 #### INV-085 Reserved stock and origin tracking
-- **What:** Moving an item from a normal folder into Projects records its origin folder (forward only; clients cannot set it). Reserved items show available 0 / reserved N, the project name, a link, and "Location unconfirmed" when the origin is unknown. Location and folder pages list reserved items that came from them, with available/reserved totals per folder.
-- **Why:** Code comment `server/storage.ts:447`; Notion Gavin standing rules (reserve exact usable stock).
-- **Where:** `shared/reserved-items.ts`, `server/reserved-inventory.ts`, `server/storage.ts:446-468`, `server/routes.ts:1738-1744`, `location.tsx:953-969`, `:2222-2240`.
-- **Proof:** Server test (`npm run test:reserved`).
+
+Historical copies physically moved into project folders remain separate from new Projects holds. Preserve known origins and flag an unknown origin for review. Manual physical transfers keep their existing audit trail. Creating or editing an item in Inventory cannot assign or clear a Projects source ID. This prevents an invented transfer from hiding a real hold. See `server/inventory/routes.ts`, `server/inventory/storage.ts` and `tests/server/inventory/reserved-items.test.ts`.
 
 ### MCP (bot access)
 
@@ -724,15 +719,19 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 | `delete_section` | write (destructive) | Delete section | `DELETE /api/folder-sections/:id` |
 | `reorder_folder_contents` | write | Order mixed sections/groups/items | `POST /api/folders/:folderId/reorder-contents` |
 | `list_items` | read | Items in a folder | `GET /api/items` |
-| `search_items` | read | Ranked search incl. reserved items | `GET /api/items/search` |
+| `search_items` | read | Search by location, group, area or catalog status | `GET /api/items/search` |
+| `check_availability` | read | On hand, held and available by name | `GET /api/availability` |
+| `reservation_overview` | read | Physical copies and, with Projects access and the connection enabled, explicit requests, review reasons and confirmed staging. Pending rows overlap stockLines | `server/inventory/extra-tools.ts` |
+| `staging` | read | Warehouse checks, project rooms and lot history | `server/purchasing/warehouse-routes.ts` |
+| `set_catalog_link` | write | Link a product or keep an item standalone, preserving stock | `PATCH /api/items/:id/catalog` |
 | `get_item` | read | One item with reservation fields | `GET /api/items/:id` |
 | `read_item_image` | read | Item photo as MCP image (≤ 3 MB) | `GET /api/items/:id` + `/uploads/…` |
 | `find_item_by_barcode` | read | Item + folder + location by barcode | `GET /api/items/barcode/:barcode` |
 | `list_items_by_order` | read | Items in manual order | `GET /api/items/by-sort-order` |
 | `filter_items_by_tags` | read | Folder items by tags | `GET /api/items/filter-by-tags` |
 | `list_low_stock` | read | Low-stock items | `GET /api/items/low-stock` |
-| `create_item` | write | Create item | `POST /api/items` |
-| `update_item` | write | Update item (always audited/alerted) | `PATCH /api/items/:id` |
+| `create_item` | write | Create stock without a Projects source ID | `POST /api/items` |
+| `update_item` | write | Edit stock while preserving any Projects source ID | `PATCH /api/items/:id` |
 | `duplicate_item` | write | Copy item to a folder without Projects identity | `GET` then `POST /api/items` |
 | `delete_item` | write (destructive) | Delete item | `DELETE /api/items/:id` |
 | `batch_update_items` | write | Set qty / delta / status / folder for many | `POST /api/items/batch` |
@@ -769,10 +768,10 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 | `confirm_voice_command` | write | Apply parsed command. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/confirm` |
 | `create_item_from_voice` | write | Create item from voice. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/create` |
 | `delete_item_from_voice` | write (destructive) | Delete item from voice. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/delete` |
-| `sync_project_item` | write (admin, destructive) | Legacy Projects webhook with server key | `POST /api/integrations/projects/webhook` |
+| `sync_project_item` | write (admin) | Check a legacy delivery for review issues without moving stock | `POST /api/integrations/projects/webhook` |
 | `list_project_deductions` | read | Deduction ledger + revertMode | `GET /api/integrations/projects/deductions` |
-| `link_project_item` | write (destructive) | Link line → item, retry once | `POST /api/integrations/projects/links` |
-| `retry_project_deduction` | write (destructive) | Retry latest pending deduction | `POST /api/integrations/projects/deductions/:projectItemId/retry` |
+| `link_project_item` | write | Save an audited mapping without a deduction | `POST /api/integrations/projects/links` |
+| `retry_project_deduction` | write | Read the previous outcome without a deduction | `POST /api/integrations/projects/deductions/:projectItemId/retry` |
 | `list_project_deduction_flags` | read | Revert / conflict flags | `GET /api/integrations/projects/deduction-flags` |
 | `resolve_project_deduction_flag` | write | Resolve a flag (no stock change) | `POST /api/integrations/projects/deduction-flags/:flagId/resolve` |
 | `send_test_reserved_conflict_alert` | write (open world) | One test alert to Gavin, 60 s cooldown | `server/mcp/test-reserved-conflict-alert.ts` |
@@ -781,7 +780,7 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 
 1. **Tool count.** The code has 80 MCP tools (61 for a technician token). Notion (Rowan SOP §7) expects "tools=74" and says "No OAuth", but OAuth sign-in exists and docs/mcp.md documents it. Which bots use which path today, so GrokBot's routine keeps working after the move?
 2. **Password reset is not usable.** The reset token is only written to the server log; no email is sent and the client has no reset page. Keep this flow, drop it (ProTech OS login replaces it), or build email reset?
-3. **Search and Projects stock.** Notion (S134, Gavin rules) says plain search skips the Projects location. The current code returns reserved Projects items in `search_items` and the search page. Which is intended? Bot instructions may need updating.
+3. **Search and Projects stock.** Resolved for the current interface. See [Search shows reserved stock separately](#inv-039-search-shows-reserved-stock-separately).
 4. **Item photos in production.** Photos are saved to the app's local disk (`uploads/`). The Replit workspace has 1 photo. On Autoscale the published app's disk is not permanent, so production photo URLs may point to missing files. How should we export photos (plan §8 open point)?
 5. **SMS rules vs docs.** replit.md says SMS only auto-applies at ≥ 0.9 confidence and never creates items. The code applies a single match at ≥ 0.6 and creates new items for "add/set … to <location>" when nothing matches. Which behavior should ProTech OS keep?
 6. **D-Tools alias import.** replit.md says Part Number and Short Description also become aliases; the code only maps Model → "Brand Model". Keep code behavior?
@@ -808,11 +807,11 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 | Light/dark toggle | Removed (D-41): the ProTech OS shell's theme applies. |
 | Brand and account corner (D-41) | The sidebar and phone header read "Inventory" (renamed from "Inventory Pro", D-41) with no logo tile or "Inventory Manager" subtitle. The profile block (name, role, theme, sign out) and the phone account menu were removed; the shell shows who is signed in and signs out. |
 
-**Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. Since Dec 14 2026 (cut list A1/A2/A3) the 16 voice, alias, SMS and flush tools are gone too: 61 `inventory_*` tools with `check_availability`. Open questions 5 and 6 (SMS rules, D-Tools alias import) no longer apply. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
+**Migration decisions.** Agents use ProTech OS tokens and the `inventory_*` tools visible to their roles. The original user management, voice, alias, SMS and alert flush tools were removed. The old API key and chat tables stayed outside ProTech OS. Existing low-stock thresholds remain in place. Historical reversal mode defaults to `flag`. Setting `PROJECT_DEDUCTION_REVERT_MODE` to `restore` applies only to eligible historical returns.
 
-**Projects → Inventory.** The Projects module's outbox delivers stock events to this module's own receiver over a private 127.0.0.1 server with a per-process key (`server/inventory/projects-link.ts`, job `projects-inventory-sync` every minute), and reads reserved-stock notes the same way. Nothing calls the Replit apps. `PROJECTS_API_KEY` still works for the Replit Projects app if it is set. Locking fix: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses, so `integrations/project-deductions.ts` locks by the bare table name.
+**Projects → Inventory.** [Staging](#inv-075-exactly-once-deductions-on-staging) handles stock withdrawals. The internal connection retains compatibility with older queued events and reserved notes. Status deliveries cannot start new deductions.
 
-**Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, a Projects item moving to the van taking stock out once, Gavin alerts held while outbound is off). The app's four integration scripts, ported: `tests/server/inventory/` (25 tests: deductions, restores, Projects link, reserved items). Browser: `tests/e2e/inventory.spec.ts`. Screenshot: `docs/parity/inventory-location-desktop.png`.
+**Tests.** See the feature map below and the desktop and mobile flows in `tests/e2e/inventory-catalog.spec.ts`, `tests/e2e/inventory-mobile-flow.spec.ts`, `tests/e2e/inventory-reservations.spec.ts` and `tests/e2e/inventory-projects.spec.ts`.
 
 **Phase 6 (data move).** Copier `server/datamove/copiers/inventory.ts` (`SRC_INVENTORY_DATABASE_URL`; tests `tests/server/datamove/projects-inventory.test.ts`). Copied with their ids and columns: locations, folders, groups, sections, items (photo URLs as stored; the photos come from the export bundle, open question 4), audit log, the Projects deduction ledger, explicit Projects links, review flags, the Gavin alert outbox (unsent alerts stay held until `OUTBOUND_ENABLED=true`), SMS approved numbers and log, voice aliases, and the settings row (production's replaces the one ProTech OS start-up creates; the ClickSend username, API key and number are copied as stored, in plain text as the app kept them). Since Dec 14 2026 (cut list A1/A2) nothing reads the SMS tables, the voice aliases or the ClickSend columns; they are copied so nothing is lost until Ben approves dropping them. **The ClickSend key should still be rotated** in ClickSend (audit A-SMS-03: the same key was exposed in Auto SMS settings responses and logs). Projects item ids are kept on both sides, so reserved copies, the ledger, links and flags still point at the copied Projects items (checked in the test, which then runs `projects-inventory-sync` on the copied data). `audit_logs.user_id` gets the ProTech OS user with the same email, or empty if none (listed). Not copied: users, sessions, MCP tokens and OAuth tables, the chat tables and `api_keys` (open question 7), and the Slack webhook URL (ignored by ProTech OS, D-16). If Inventory started in ProTech OS before the copy, its seeded default locations and folders stay beside production's (shown as extra rows).
 
@@ -873,7 +872,7 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", every outsi
 | INV-049 “Order placed” alert (changed: notification) | features: marking an item ordered sends one “Order placed” notification |
 | INV-050 Slack settings (changed: Slack URL ignored) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: the old Slack settings are still accepted by the API, alerts go to notifications, nothing is posted to Slack; browser: Settings shows no Slack card |
 | INV-051 Audit log of every change | features: every kind of change lands in the audit log; deductions: one audit per applied ledger, flag and resolution; restores: one restore audit per restored cycle |
-| INV-052 Move audit source and actor | reserved: manual project-to-project moves and splits record who, when, source (api/mcp/ui); forward moves … the webhook audit names its service actor |
+| INV-052 Move audit source and actor | Manual moves and splits preserve the actor, source and origin. Legacy deliveries leave the audit trail intact. |
 | INV-053 Audit log page | features: lists the newest 500, filters, “Deleted User”; browser: INV-053/054 log shows who changed what |
 | INV-054 Audit log CSV export | features: audit CSV header and rows; browser: INV-053/054 CSV download |
 | INV-055 Inventory CSV export | features: inventory CSV lists every non-reserved item with folder and location |
@@ -894,19 +893,19 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", every outsi
 | INV-070 SMS dedupe and logging — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
 | INV-071 SMS reply texts (changed: held until OUTBOUND_ENABLED) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
 | INV-072 SMS settings, approved numbers, test — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
-| INV-073 Legacy Projects status webhook | features: Locker creates/combines, Inventory moves in, Van removes item and empty folder, audited, wrong key refused; reserved: forward moves … legacy webhook |
-| INV-074 Reserved-stock guard on the legacy webhook | reserved: an open reserved_conflict hard-locks … the legacy webhook; mount titles … unknown-origin stock is never consumed |
-| INV-075 Exactly-once deductions | deductions: scenarios 1-10; untracked quantities, oversell serialization (11-15); module: takes stock out when a Projects item goes to the van |
-| INV-076 Deduction matching order | deductions: scenarios 1-10 (matching and reserved-copy priority); revert flags, packout rules, explicit links (16-20) |
-| INV-077 Deduction unit and location safety | deductions: untracked quantities … (non_each_unit, van_stock, van_vs_warehouse, status sundry, insufficient); revert flags, packout rules (16-20) |
+| INV-073 Legacy Projects status webhook | Inventory feature tests cover invalid credentials, invalid status, delayed updates and replays. |
+| INV-074 Reserved-stock guard on the legacy webhook | Reserved items tests cover open conflicts, foreign copies and unknown origins. |
+| INV-075 Exactly-once staging | `projects/stock-stage.test.ts`, `fulfillment.test.ts` and `staging-stock-only.test.ts` |
+| INV-076 Deduction matching order | `projects/stock-stage.test.ts` and `inventory/availability.test.ts` |
+| INV-077 Deduction unit and location safety | `projects/stock-stage.test.ts` and `stock-identity.test.ts` |
 | INV-078 Project isolation and conflict flags | reserved: another project’s reservation blocks deduction and opens one conflict flag; hard-locks …; mount titles … |
 | INV-079 Gavin alerts outbox (changed: held until OUTBOUND_ENABLED) | link: a foreign reserved pull opens one review flag and one untouched outbox row; outbox sender (local 127.0.0.1 receiver only); module: keeps Gavin alerts queued while outbound is off |
 | INV-080 Gavin test alert | link: test-alert endpoint …; inventory_send_test_reserved_conflict_alert … one shared cooldown |
-| INV-081 Reverts in flag mode | deductions: revert flags … (16-20); one-open-flag lifecycle |
-| INV-082 Restore mode and re-deduct cycles | restores: all five tests |
-| INV-083 Deduction review tools | deductions: MCP tools: retries, filtered reads and role restrictions; revert flags … (resolve, viewer refused) |
+| INV-081 Historical reversals in flag mode | `inventory/project-deductions.test.ts` |
+| INV-082 Historical restores | `inventory/project-deduction-restores.test.ts` |
+| INV-083 Deduction review tools | `inventory/project-deductions.test.ts` and `inventory/reserved-items.test.ts` |
 | INV-084 Reserved notes for Projects | link: reserved notes: key and batch checks, plain-text notes, read-only |
-| INV-085 Reserved stock and origin tracking | reserved: search, availability and the reserved sections; forward moves record the origin |
+| INV-085 Reserved stock and origin tracking | `inventory-features.test.ts` and `inventory/reserved-items.test.ts` |
 | INV-086 MCP endpoint (changed: one ProTech OS endpoint, inventory_*) | module: offers the app’s tools as inventory_*; features: 61 inventory_* tools on /mcp (76 of the 80 before cut list A1/A2/A3), calls go through the app’s routes |
 | INV-087 MCP role filtering and live re-check (changed: ProTech OS levels and scopes) | features: role filtering and live re-check (view-level token, admin tools refused, role change, deactivated); deductions: MCP tools … role restrictions |
 | INV-088 Manual MCP tokens (changed: ProTech OS bot tokens) | platform: only the token hash is stored …; tokens cannot reach admin routes, and revoked tokens stop working; browser: Settings offers no MCP-token controls (was a bug, fixed) |

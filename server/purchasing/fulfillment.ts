@@ -27,6 +27,7 @@ import {
   getContext,
   fullyInstalled,
   hasStockConflict,
+  inventorySource,
   isOriginalStock,
   loadMaterials,
   matchedStock,
@@ -224,6 +225,7 @@ export const canVerifyProduct = (p: Principal) =>
 // quantity, so a zero free count does not prevent pulling a verified unit.
 function pullHold(m: Material, lot: Lot, stock: Stock[]) {
   if (lot.state === 'reserved' && fullyInstalled(m)) return 'Review the existing installation before pulling stock.';
+  if (lot.state === 'reserved' && !inventorySource(m)) return 'Mark Inventory in Projects or release this reservation.';
   if (lot.state === 'reserved' && !stock.some((row) => row.id === lot.inventoryId && matchesStock(m, row)))
     return 'Stock details changed. Check the exact part and model or release this reservation.';
 }
@@ -252,7 +254,7 @@ type StockCandidate = { counted: number; inventoryOnly: boolean; priority: numbe
 // A fully covered or ambiguous item can have no purchase request. Look at
 // possible stock keys and the special routes that never allow a purchase.
 // matchedStock() still controls eligibility, existing reservations and identity.
-async function stockCandidates(db: Db, rules: BusinessRules) {
+async function stockCandidates(db: Db, rules: BusinessRules, forStaging: boolean) {
   const words = rules.vendorRouting.routes
     .filter((route) => route.steps.some((step) => parseStep(step).inventoryOnly))
     .flatMap((route) => routeKeywords(route.items));
@@ -279,6 +281,7 @@ async function stockCandidates(db: Db, rules: BusinessRules) {
         coalesce(i.qty_installed,0)) as counted
     from projects.items i join projects.projects p on p.id=i.project_id
     where lower(trim(coalesce(p.status,''))) not in ('archived','completed','complete')
+      ${forStaging ? sql`and lower(trim(i.last_updated_status_1))='inventory'` : sql``}
       and i.qty_required > greatest(0, i.qty_ordered, i.qty_installed, i.qty_staged)
       and coalesce(i.qty_from_locker,0)=0 and lower(trim(coalesce(i.installed,''))) <> 'yes'
       and lower(trim(coalesce(i."group",''))) not in ('return','returns')
@@ -387,7 +390,9 @@ export async function warehouseToday(db: Db): Promise<WarehouseTask[]> {
 async function sharedStock(
   db: Db, rules: BusinessRules, directory?: JobContext[], extraIds?: string[], detail?: string,
 ) {
-  const [candidates, checks] = await Promise.all([stockCandidates(db, rules), openProductChecks(db)]);
+  // Purchasing can estimate an unmarked item's shortage. Only an explicit
+  // Inventory selection may create a warehouse reservation task.
+  const [candidates, checks] = await Promise.all([stockCandidates(db, rules, !!extraIds), openProductChecks(db)]);
   const held = new Set(checks.keys());
   const tasks = extraIds && !detail;
   const itemIds = [...new Set([...(extraIds ?? []), ...candidates.keys(), ...(tasks ? checks.keys() : [])])];
@@ -418,7 +423,7 @@ async function sharedStock(
     const { visits, review } = context;
     for (const m of lines) {
       const candidate = candidates.get(m.itemId);
-      if (!candidate || held.has(m.itemId) || materialBasis(m, review).hold) continue;
+      if (!candidate || (extraIds && !inventorySource(m)) || held.has(m.itemId) || materialBasis(m, review).hold) continue;
       const assigned = rooms.filter((r) => r.projectId === m.projectId && r.itemId === m.itemId);
       if (assigned.some((r) => roomHold(m, r, review, visits))) continue;
       const needed = m.quantity - Math.max(candidate.counted, accountedFor(m, assigned));
@@ -587,7 +592,8 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
   const { visits, review } = scope.contexts.get(projectId) ?? await getContext(db, job.coreProjectId);
   board.visits = visits.filter((v) => !v.cancelled).map(({ materials, ...visit }) => visit);
   for (const m of materials) {
-    const plan = plans.get(m.itemId);
+    const fromInventory = inventorySource(m);
+    const plan = fromInventory ? plans.get(m.itemId) : undefined;
     const options = plan?.options ?? lookup(m);
     const assigned = rooms.filter((r) => r.itemId === m.itemId && r.projectId === m.projectId);
     const unassigned = m.quantity - assigned.reduce((n, r) => n + r.quantity, 0);
@@ -595,6 +601,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
     const hold = check ?? materialBasis(m, review).hold;
     board.items.push({
       ...checkFields(job, m, latest.get(m.itemId), assigned),
+      inventorySource: fromInventory,
       inventoryOnly: candidates.get(m.itemId)?.inventoryOnly,
       countedElsewhere: plan?.countedElsewhere || undefined,
       stockCheck: plan?.check,
@@ -608,6 +615,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
         hold ??
         (!job.depositCleared ? 'Awaiting work release. Planning and physical receipts remain available.' : null),
       stock: options.flatMap((s) => {
+        if (!fromInventory && !assigned.some(r => r.lots.some(lot => isUsable(lot.state)))) return [];
         const match = matchesStock(m, s);
         // A previously pulled unit can go back to its original shelf. That
         // does not make ambiguous stock eligible for a new reservation.
@@ -615,7 +623,8 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
           isUsable(lot.state) && isOriginalStock(m, s, lot.inventoryId)))) return [];
         return [{
           id: s.id, name: s.name, location: s.location, folder: s.folder,
-          available: match && !check && !fullyInstalled(m) && job.active && job.depositCleared ? availableFor(s, m.itemId) : 0,
+          available: fromInventory && match && !check && !fullyInstalled(m) && !m.stagedUnits && job.active && job.depositCleared
+            ? availableFor(s, m.itemId) : 0,
         }];
       }),
       rooms: assigned.map((r) => {

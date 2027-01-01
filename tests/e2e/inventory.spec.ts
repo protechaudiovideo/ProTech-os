@@ -328,7 +328,7 @@ test('INV-038: search finds items, filters by category, and keeps the query afte
 test('Inventory search keeps the location ID in the request and the location name in the filter', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 700 });
   await login(page, 'tech@e2e.test');
-  await page.goto('/inventory');
+  await page.goto('/inventory?location=all');
   await page.getByTestId('button-filters').click();
   await page.getByTestId('select-filter-location').click();
   const filtered = page.waitForRequest(request => {

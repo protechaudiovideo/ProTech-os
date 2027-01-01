@@ -30,15 +30,21 @@ registerTool({
 
 registerTool({
   name: 'inventory_reservation_overview', module: 'inventory', access: 'read', strictInput: true,
-  description: 'Review physical reservation folders and origin gaps. With Projects read and integration enabled, also show related job links and pending stock promises. When disconnected, pending demand is unknown. Offset pages both collections.',
+  description: 'Read stock held for projects. With Projects read and the integration enabled, stockLines lists explicit Inventory requests, issues to review and confirmed Staged deductions. Also returns roomStock and legacy physical folders. Pending demand overlaps stockLines. Do not add them together. When disconnected, project details are unknown. Offset pages each collection. Only a person in Projects can stage or undo.',
   input: { projectId: projectKey.optional(), ...page },
   async handler({ projectId, offset, limit }, { principal, db }) {
     const canRead = projectsAllowed(principal);
     if (projectId && !canRead) throw forbidden('Project filtering requires Projects read.');
-    const { connected, folders, pending } = await reservationOverview(canRead, projectId, db);
+    const { connected, folders, pending, roomStock = [], stockLines = [] } = await reservationOverview(canRead, projectId, db);
     pending.sort((a, b) => a.projectItemId.localeCompare(b.projectItemId));
-    return { connected, folders: folders.slice(offset, offset + limit), pending: connected ? pending.slice(offset, offset + limit) : null,
-      nextOffset: offset + limit < Math.max(folders.length, pending.length) ? offset + limit : null };
+    const end = offset + limit;
+    return {
+      connected, folders: folders.slice(offset, end),
+      pending: connected ? pending.slice(offset, end) : null,
+      roomStock: connected ? roomStock.slice(offset, end) : null,
+      stockLines: connected ? stockLines.slice(offset, end) : null,
+      nextOffset: end < Math.max(folders.length, pending.length, roomStock.length, stockLines.length) ? end : null,
+    };
   },
 });
 

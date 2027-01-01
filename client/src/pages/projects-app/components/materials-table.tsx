@@ -28,13 +28,16 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MoreHorizontal, ChevronDown, Info, CheckCircle2, Circle, Clock3, Package, PackageCheck, PackagePlus, ChevronUp, Pencil, Truck, Copy, AlertCircle } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Info, CheckCircle2, Circle, Clock3, Package, PackageCheck, PackagePlus, ChevronUp, Pencil, Truck, Copy, AlertCircle, Boxes } from "lucide-react";
 import type { ProjectItemView as Item } from "@shared/schema/projects";
+import type { ProjectStockLine } from "@shared/inventory/reservation-overview";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
+import { useFeatureSettings } from "../hooks/use-feature-settings";
+import { inventoryChoice, inventoryStatus, materialError, mustUnstage, stageSnapshot, unstageFirst } from "../lib/material-inventory";
 
 // Give display values and native editors the same space. The wrapper clips
 // only the unscaled layout box. Its inset focus ring stays visible.
@@ -69,6 +72,7 @@ interface MaterialsTableProps {
   onExpandItem?: (itemId: string | null) => void;
   onStageItems?: (items: Item[]) => void;
   stagingPending?: boolean;
+  stockLines?: ReadonlyMap<string, ProjectStockLine>;
   selectedItems?: Set<string>;
   onToggleSelect?: (itemId: string) => void;
   onBatchSelect?: (itemIds: string[], selected: boolean) => void;
@@ -101,6 +105,7 @@ function lineStatus(item: Item) {
   if (isClientSupplied(status, item.whoSuppliesItem)) {
     return { label: "Client supplied", Icon: Package, color: "text-ink-muted" };
   }
+  if (inventoryStatus(status)) return { label: "Inventory", Icon: Boxes, color: "text-brand" };
   if (item.fulfilledFromInventory) return { label: "Fulfilled", Icon: CheckCircle2, color: "text-ok" };
   if (!label || label.toLowerCase() === "not ordered") {
     if ((item.qtyOrdered ?? 0) + (item.qtyFromLocker ?? 0) < (item.qtyRequired ?? 0)) {
@@ -114,12 +119,40 @@ function lineStatus(item: Item) {
 export function MaterialsTable({
   canEdit, items: allItems, planned = false, onItemClick, projectId,
   isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches,
-  editLayout = "quick", expandedItemId, onExpandItem, onStageItems, stagingPending = false,
+  editLayout = "quick", expandedItemId, onExpandItem, onStageItems, stagingPending = false, stockLines,
 }: MaterialsTableProps) {
   // PRO-303 option F: never render dropped rows (qty 0, never ordered),
   // on desktop or mobile, even if a caller passes them in.
   const items = allItems.filter((item) => !isDroppedItem(item));
   const { toast } = useToast();
+  const { features } = useFeatureSettings();
+  const inventoryHint = (item: Item, compact = false) => {
+    if (!features?.inventory_app || !inventoryStatus(item.lastUpdatedStatus1) || !canStageItem(item)) return "";
+    const line = stockLines?.get(item.id);
+    if (line && line.inBinReady === item.inBinReady &&
+        (line.updatedAt ? Date.parse(line.updatedAt) : null) === (item.updatedAt ? +new Date(item.updatedAt) : null)) {
+      if (line.status === "staged") return line.quantity + " deducted" + (!compact && line.canUndo ? " · Unstage to restore" : "");
+      if (line.status === "reserved") return line.quantity + " reserved" + (compact ? "" : " · Stage to deduct");
+      return compact ? "Check stock" : line.reason || "Check stock";
+    }
+    if (!features.inventory_webhook) return "Deductions off";
+    if (item.inBinReady === "Yes") return "";
+    if (item.inBinReady === "Taken" || item.installed === "Yes") return "";
+    return "Stage to deduct";
+  };
+  const renderInventoryHint = (item: Item) => {
+    const hint = inventoryHint(item);
+    if (!hint) return null;
+    const review = stockLines?.get(item.id)?.status === "review";
+    return (
+      <span className={cn("shrink-0 tabular-nums @3xl:hidden @4xl:inline", review ? "text-warn" : "text-ink-muted")}
+        title={hint} data-testid={`inventory-hint-${item.id}`}>
+        <span aria-hidden>· </span>
+        <span className="hidden @5xl:inline">{review ? "Check stock" : hint}</span>
+        <span className="@5xl:hidden">{inventoryHint(item, true)}</span>
+      </span>
+    );
+  };
   const pendingDrawer = useRef<{ id: string; readOnly: boolean } | null>(null);
 
   const [mobilePicker, setMobilePicker] = useState<{
@@ -133,7 +166,7 @@ export function MaterialsTable({
   });
 
   const statusOptions = sortStatusOptionsForDisplay(
-    dropdownOptions.filter(opt => opt.type === "status"),
+    dropdownOptions.filter(opt => opt.type === "status" && opt.isActive),
   );
   const statusColorMap = new Map<string, string>();
   statusOptions.forEach(opt => {
@@ -181,8 +214,11 @@ export function MaterialsTable({
   };
 
   const updateItemMutation = useMutation({
-    mutationFn: async ({ itemId, updates }: { itemId: string; updates: Partial<Item> }) => {
-      return apiRequest("PATCH", `/api/items/${itemId}`, updates);
+    mutationKey: ["/api/projects", projectId, "edit-item"],
+    mutationFn: async ({ itemId, updates, expectedStage }: {
+      itemId: string; updates: Partial<Item>; expectedStage?: ReturnType<typeof stageSnapshot>;
+    }) => {
+      return apiRequest("PATCH", `/api/items/${itemId}`, { ...updates, expectedStage });
     },
     onMutate: async ({ itemId, updates }) => {
       await queryClient.cancelQueries({ queryKey: ["/api/projects", projectId, "items"] });
@@ -195,23 +231,25 @@ export function MaterialsTable({
             ? { fulfilledFromInventory: false } : {}),
         } : item)
       );
-      return { previousItems };
+      return { previous: previousItems?.find(item => item.id === itemId) };
     },
-    onError: (_err, _vars, context) => {
-      if (context?.previousItems) {
-        queryClient.setQueryData(["/api/projects", projectId, "items"], context.previousItems);
+    onError: (error, _vars, context) => {
+      const previous = context?.previous;
+      if (previous) {
+        queryClient.setQueryData<Item[]>(["/api/projects", projectId, "items"], old =>
+          old?.map(row => row.id === previous.id ? previous : row));
       }
       toast({
-        title: "Error",
-        description: "Failed to update item",
+        title: "Could not update item",
+        description: materialError(error),
         variant: "destructive",
       });
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "items"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
-    },
+    onSettled: (_response, _error, { itemId }) => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["/api/items", itemId] }),
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] }),
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true }),
+    ]),
   });
 
   const duplicateItemMutation = useMutation({
@@ -230,11 +268,17 @@ export function MaterialsTable({
   });
 
   const orderLabel = (item: Item) => {
+    if (inventoryStatus(item.lastUpdatedStatus1)) return ["Inventory", inventoryHint(item)].filter(Boolean).join(". ");
     const status = equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set";
     return item.fulfilledFromInventory ? `Fulfilled from inventory (${status})` : status;
   };
 
   const getStatusBadge = (item: Item) => {
+    if (inventoryStatus(item.lastUpdatedStatus1)) {
+      return <span className="inline-flex min-w-0 items-center gap-1 text-label text-brand">
+        <Boxes aria-hidden className="hidden @xs:block" />Inventory
+      </span>;
+    }
     if (item.fulfilledFromInventory) {
       return <span title="Fulfilled from inventory" className="inline-flex min-w-0 items-center gap-1 text-label text-ok">
         <CheckCircle2 className="hidden @xs:block" />Fulfilled
@@ -299,6 +343,17 @@ export function MaterialsTable({
   const NA_STATUSES = ["couriered", "client supplied", "on-site", "onsite", "returned"];
 
   const updateStatus = (itemId: string, newStatus: string) => {
+    const current = items.find(item => item.id === itemId);
+    if (!current || stagingPending) return;
+    if (inventoryStatus(newStatus) && dropdownOptions.some(opt => opt.type === "status" && inventoryStatus(opt.value) && !opt.isActive)
+        && !statusOptions.some(opt => inventoryStatus(opt.value))) {
+      toast({ title: "Inventory status is disabled in Projects settings.", variant: "destructive" });
+      return;
+    }
+    if (inventoryStatus(newStatus) && mustUnstage(current)) {
+      toast({ title: unstageFirst, variant: "destructive" });
+      return;
+    }
     const isNAStatus = NA_STATUSES.includes(newStatus.toLowerCase());
     const updates: Record<string, any> = { lastUpdatedStatus1: newStatus };
     if (newStatus.toLowerCase() === "couriered" &&
@@ -313,21 +368,18 @@ export function MaterialsTable({
       }
     } else if (newStatus.toLowerCase() === "van") {
       updates.inBinReady = "Taken";
-    } else {
-      const currentItem = items.find(i => i.id === itemId);
-      if (currentItem && NA_STATUSES.includes((currentItem.lastUpdatedStatus1 || "").toLowerCase())) {
-        updates.inBinReady = "No";
-      }
+    } else if (NA_STATUSES.includes((current.lastUpdatedStatus1 || "").toLowerCase())) {
+      updates.inBinReady = "No";
     }
-    updateItemMutation.mutate({ itemId, updates });
+    updateItemMutation.mutate({ itemId, updates, expectedStage: stageSnapshot(current) });
   };
 
-  const updateReadyStatus = (itemId: string, newStatus: string) => {
+  const updateReadyStatus = (item: Item, newStatus: string) => {
     const updates: Record<string, any> = { inBinReady: newStatus };
     if (newStatus === "Taken") {
       updates.lastUpdatedStatus1 = "Van";
     }
-    updateItemMutation.mutate({ itemId, updates });
+    updateItemMutation.mutate({ itemId: item.id, updates, expectedStage: stageSnapshot(item) });
   };
 
   const updateItemName = (itemId: string, itemName: string) => {
@@ -358,7 +410,7 @@ export function MaterialsTable({
           </DropdownMenuItem>
         )}
         {isEditMode && canStageItem(item) && item.inBinReady !== "Taken" && (
-          <DropdownMenuItem disabled={stagingPending} onSelect={() => updateReadyStatus(item.id, "Taken")}
+          <DropdownMenuItem disabled={stagingPending || updateItemMutation.isPending} onSelect={() => updateReadyStatus(item, "Taken")}
             data-testid={`menu-ready-${item.id}-taken`}>
             <Truck /> Mark taken
           </DropdownMenuItem>
@@ -562,12 +614,14 @@ export function MaterialsTable({
     const staged = item.inBinReady === "Yes";
     const taken = item.inBinReady === "Taken";
     const Icon = staged ? PackageCheck : taken ? Truck : PackagePlus;
+    const hint = inventoryHint(item);
     return (
       <Button type="button" variant={staged || taken ? "outline" : "secondary"} size="sm" inset="flush"
         className="w-full min-w-0" data-testid={testId} aria-pressed={staged}
         aria-label={`${staged ? "Unstage" : taken ? "Clear taken status for" : "Stage in Locker:"} ${item.itemName || "item"}`}
+        aria-description={hint || undefined} title={hint || undefined}
         disabled={stagingPending || updateItemMutation.isPending}
-        onClick={() => staged || taken ? updateReadyStatus(item.id, "No") : onStageItems?.([item])}>
+        onClick={() => staged || taken ? updateReadyStatus(item, "No") : onStageItems?.([item])}>
         <span className={cn("inline-flex min-w-0 items-center gap-1 text-label", staged && "text-ok")}>
           <Icon aria-hidden /> {staged ? "Staged" : taken ? "Taken" : "Stage"}
         </span>
@@ -595,6 +649,7 @@ export function MaterialsTable({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" size="sm" variant="ghost" inset="flush" className="w-full min-w-0"
+          disabled={stagingPending || updateItemMutation.isPending}
           aria-label={`Order status for ${item.itemName || "item"}: ${orderLabel(item)}`}
           data-testid={`button-status-${item.id}`}>
           {getStatusBadge(item)}
@@ -604,10 +659,11 @@ export function MaterialsTable({
         {statusOptions.map((opt) => (
           <DropdownMenuItem
             key={opt.id}
+            disabled={inventoryStatus(opt.value) && mustUnstage(item)}
             onClick={() => updateStatus(item.id, opt.value)}
             data-testid={`menu-status-${item.id}-${opt.value}`}
           >
-            {equipmentStatusLabel(opt.value)}
+            {inventoryStatus(opt.value) ? inventoryChoice(!!features?.inventory_app, mustUnstage(item)) : equipmentStatusLabel(opt.value)}
           </DropdownMenuItem>
         ))}
         <DropdownMenuItem
@@ -646,6 +702,8 @@ export function MaterialsTable({
     selectedItems.has(item.id) && "bg-brand-soft/60 shadow-[inset_2px_0_0_var(--color-brand)]",
     item.lastUpdatedStatus1?.trim().toLowerCase() === "returned" && "opacity-60",
   );
+  const pickerRow = mobilePicker && items.find(item => item.id === mobilePicker.itemId);
+  const blockInventory = !!pickerRow && mustUnstage(pickerRow);
 
   // Fit the editor to its actual pane. An iPad with both sidebars showing has
   // much less space for a table than the same screen with the sidebar closed.
@@ -667,6 +725,7 @@ export function MaterialsTable({
                       <span title={model} className="truncate" data-testid={`text-model-${item.id}`}>{model}</span>
                       <span aria-hidden>·</span>
                       <LaborLine items={[item]} product planned={planned} />
+                      {renderInventoryHint(item)}
                       {editLayout === "quick" && (
                         <Button type="button" variant="ghost" tone="brand" size="inline" className="ml-auto shrink-0"
                           aria-expanded={true} aria-label={`Collapse ${name}`} onClick={() => onExpandItem?.(null)}
@@ -693,6 +752,7 @@ export function MaterialsTable({
                   <div className="mt-2 grid grid-cols-3 gap-1 @xs:gap-2">
                     {renderStage(item, true)}
                     <Button type="button" size="sm" variant="ghost" inset="flush" className="min-w-0"
+                      disabled={stagingPending || updateItemMutation.isPending}
                       aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
                       aria-label={`Order status for ${name}: ${orderLabel(item)}`}
                       data-testid={`button-status-${item.id}`}
@@ -744,8 +804,10 @@ export function MaterialsTable({
               <TableCell><div className="grid place-items-center">{renderCheckbox(item)}</div></TableCell>
               <TableCell>
                 {renderName(item)}
-                <span className="block truncate pl-1.5 text-left text-label text-ink-muted"
-                  title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>{item.modelPartSku || "—"}</span>
+                <span className="flex min-w-0 gap-1 pl-1.5 text-left text-label text-ink-muted">
+                  <span className="truncate" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>{item.modelPartSku || "—"}</span>
+                  {renderInventoryHint(item)}
+                </span>
               </TableCell>
               <TableCell>{renderQuantity(item, "Required")}</TableCell>
               <TableCell>{renderQuantity(item, "Ordered")}</TableCell>
@@ -768,7 +830,8 @@ export function MaterialsTable({
           value={mobilePicker.currentValue}
           options={[
             ...statusOptions.map((opt) => ({
-              label: equipmentStatusLabel(opt.value),
+              label: inventoryStatus(opt.value) ? inventoryChoice(!!features?.inventory_app, blockInventory) : equipmentStatusLabel(opt.value),
+              disabled: inventoryStatus(opt.value) && blockInventory,
               value: opt.value,
             })),
             { label: "Clear", value: "", className: "text-muted-foreground" },

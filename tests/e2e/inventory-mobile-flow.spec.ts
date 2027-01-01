@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
 const gap = (page: Page) => page.locator('.pilot-search')
   .evaluate(bar => window.innerHeight - bar.getBoundingClientRect().bottom);
 
-test('Show in folder reveals the grouped result above search and Back works on the first tap', async ({ page }) => {
+test('stock stays flat and old folder links still reveal the grouped result above search', async ({ page }) => {
   await page.goto('/inventory');
   const id = (key: string) => page.getByTestId(key);
   const name = id('text-name-i24');
@@ -45,7 +45,7 @@ test('Show in folder reveals the grouped result above search and Back works on t
   if (phone) {
     await expect.poll(() => gap(page)).toBe(14);
     await expect(name).toHaveCSS('font-size', '13px');
-    // The flat view has one small icon per group. Keep the original folder group when locating the item.
+    // The flat view has one small icon per group. Keep the original group on a legacy link.
     const heading = id('button-group-install-supplies');
     await expect(heading).toContainText('Install supplies');
     const groupIcon = (await heading.locator('svg').first().boundingBox())!;
@@ -67,7 +67,9 @@ test('Show in folder reveals the grouped result above search and Back works on t
     await expect(quantity).toHaveText('2');
   }
   await id('button-item-menu-i24').click();
-  await page.getByRole('menuitem', { name: 'Show in folder' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Show in folder' })).toHaveCount(0);
+  await page.goto('/inventory/location/warehouse/stock?highlight=i24');
   await expect(page).toHaveURL(/\/location\/warehouse\/stock/);
   await expect(id('button-group-mount-supplies')).toHaveAttribute('aria-expanded', 'true');
   const row = id('row-item-i24');
@@ -81,7 +83,7 @@ test('Show in folder reveals the grouped result above search and Back works on t
       return box.y + box.height <= (await page.locator('.pilot-search').boundingBox())!.y;
     }).toBe(true);
   }
-  // The universal back button returns to Inventory when the user came from a result.
+  // Entering a saved link directly returns to the parent location on the first tap.
   {
     const back = page.getByRole('button', { name: 'Go back', exact: true });
     await back.scrollIntoViewIfNeeded();
@@ -100,10 +102,15 @@ test('Show in folder reveals the grouped result above search and Back works on t
       })).toBe(true);
       await back.tap({ position: { x: 16, y: 20 } });
     } else await back.click();
-    await expect(page).toHaveURL(/\/inventory\/?$/);
+    await expect(page).toHaveURL(/\/inventory\/location\/warehouse$/);
   }
-  await expect(name).toBeVisible();
-  if (phone) await expect.poll(() => gap(page)).toBe(14);
+  await expect(id('row-folder-f')).toBeVisible();
+  if (phone) {
+    await id('section-picker').tap();
+    await page.getByRole('menu').getByTestId('nav-search').tap();
+    await expect(name).toBeVisible();
+    await expect.poll(() => gap(page)).toBe(14);
+  }
 });
 
 test('the shared dock tracks the visual viewport and clears the keyboard on dismissal', async ({ page }) => {
@@ -138,12 +145,11 @@ test('Inventory search stays at the screen edge through short and scrolling page
   const picker = id('section-picker');
   const menu = page.getByRole('menu');
   let current = 'nav-search';
-  for (const tab of ['nav-inventory', 'nav-low stock', 'nav-search']) {
+  for (const tab of ['nav-low stock', 'nav-search']) {
     await picker.tap();
     await expect(menu.getByTestId(current)).toHaveAttribute('aria-current', 'page');
     await menu.getByTestId(tab).tap();
     await expect(menu).toHaveCount(0);
-    if (tab === 'nav-inventory') await expect(id('card-location-wh')).toBeVisible();
     if (tab === 'nav-low stock') await expect(id('button-refresh-stock')).toBeVisible();
     await expect(search).toHaveCount(tab === 'nav-search' ? 1 : 0);
     current = tab;
@@ -155,8 +161,8 @@ test('Inventory search stays at the screen edge through short and scrolling page
     main.style.transform = 'translateZ(0)';
     main.style.setProperty('--shell-accessory-bottom', '90px');
   });
-  await id('button-item-menu-i24').tap();
-  await page.getByRole('menuitem', { name: 'Show in folder' }).tap();
+  // Simulate following a legacy deep link inside the shell to retain its compositing layer.
+  await page.evaluate(() => history.pushState(null, '', '/inventory/location/warehouse/stock?highlight=i24'));
   await expect(id('row-item-i24')).toBeInViewport({ ratio: 1 });
   await expect.poll(() => fieldGap(folder)).toBe(14);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

@@ -6,6 +6,7 @@ import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Download,
   Ellipsis,
@@ -67,8 +68,7 @@ export function StagingBoard({
   if (sort === 'Project') tasks.sort((a, b) => a.project.localeCompare(b.project));
   const inventorySearch = !!data && !data.connected;
   const openInventory = () => {
-    sessionStorage.setItem('search:query', search.trim());
-    go('/');
+    go('?location=all&q=' + encodeURIComponent(search.trim()));
   };
   return (
     <>
@@ -171,6 +171,11 @@ export function StagingBoard({
           </DropdownMenu>
         }
       />
+      <div className="pb-2">
+        <Button asChild variant="link" size="inline">
+          <Link href="/reservations?view=staging"><ChevronLeft /> Project staging</Link>
+        </Button>
+      </div>
       {error ? (
         <LoadError label="warehouse tasks" error={error} retry={refresh} />
       ) : !data ? (

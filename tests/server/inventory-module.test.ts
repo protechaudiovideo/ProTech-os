@@ -73,7 +73,7 @@ describe('Inventory module', () => {
     expect(who.body.result.user).toMatchObject({ email: 'grok@example.com', role: 'technician' });
   });
 
-  it('takes stock out of Inventory when a Projects item goes to the van, inside ProTech OS', async () => {
+  it('takes stock out of Inventory once on Staged before a Projects item goes to the van, inside ProTech OS', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     const pm = await loggedIn('pm@example.com');
     const locations = (await pm.get('/api/inventory/locations')).body as Array<{ id: string; name: string }>;
@@ -85,11 +85,17 @@ describe('Inventory module', () => {
     const job = (await pm.post('/api/projects/projects').send({ name: 'Theater job' })).body.id as string;
     const line = await pm.post(`/api/projects/projects/${job}/items`).send({ itemName: 'Sonos Amp', qtyRequired: 2, lastUpdatedStatus1: 'Inventory' });
     expect(line.status, JSON.stringify(line.body)).toBe(201);
+    expect((await pm.get(`/api/inventory/items/${stock.body.id}`)).body)
+      .toMatchObject({quantity: 5, promisedQuantity: 2, availableQuantity: 3});
+    const stage = await pm.patch(`/api/projects/items/${line.body.id}`).send({inBinReady: 'Yes'});
+    expect(stage.status, JSON.stringify(stage.body)).toBe(200);
+    expect((await pm.get(`/api/inventory/items/${stock.body.id}`)).body)
+      .toMatchObject({quantity: 3, promisedQuantity: 0, availableQuantity: 3});
     const moved = await pm.patch(`/api/projects/items/${line.body.id}`).send({ lastUpdatedStatus1: 'Van' });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
 
-    // The once-a-minute job delivers the queued event to the Inventory module (never to the Replit apps).
-    expect(await runProjectsInventorySync()).toMatch(/^1 stock event/);
+    // The old delivery queue must have nothing to deduct on handoff.
+    expect(await runProjectsInventorySync()).toMatch(/^0 stock event/);
     const after = await pm.get(`/api/inventory/items/${stock.body.id}`);
     expect(after.body.quantity).toBe(3);
     const ledger = await pm.get('/api/inventory/integrations/projects/deductions');

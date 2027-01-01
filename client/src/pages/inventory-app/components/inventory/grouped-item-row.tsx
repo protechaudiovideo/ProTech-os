@@ -45,7 +45,6 @@ interface GroupedItemRowProps {
   onEdit?: (item: Item) => void;
   onDuplicate?: (item: Item) => Promise<void>;
   onMove?: (item: Item) => void;
-  onItemClick?: (item: Item) => void;
   selectable?: boolean;
   selectedIds?: Set<string>;
   onSelectChange?: (itemId: string, selected: boolean) => void;
@@ -73,7 +72,7 @@ interface GroupedItemRowProps {
   hideDragHandle?: boolean;
 }
 
-export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId, folderId, items = [], onEdit, onDuplicate, onMove, onItemClick, selectable, selectedIds, onSelectChange, isDropTarget, onDragOver, onDragLeave, onDrop, onItemDragStart, onItemDragEnd, onParentTouchDragOver, onParentTouchDrop, draggable, isDragTarget, isGroupBeingDragged, onGroupDragStart, onGroupDragEnd, onGroupDragOver, onGroupDrop, expanded, onToggle, highlightItemId, hideDragHandle }: GroupedItemRowProps) {
+export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId, folderId, items = [], onEdit, onDuplicate, onMove, selectable, selectedIds, onSelectChange, isDropTarget, onDragOver, onDragLeave, onDrop, onItemDragStart, onItemDragEnd, onParentTouchDragOver, onParentTouchDrop, draggable, isDragTarget, isGroupBeingDragged, onGroupDragStart, onGroupDragEnd, onGroupDragOver, onGroupDrop, expanded, onToggle, highlightItemId, hideDragHandle }: GroupedItemRowProps) {
   // Keep rows alive after the first expansion. A pending quantity save
   // belongs to its row and must survive an immediate Collapse all.
   const [opened, setOpened] = useState(expanded);
@@ -363,7 +362,6 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
               <ItemRow
                 item={item}
                 onEdit={onEdit}
-                onLocate={onItemClick ? () => onItemClick(item) : undefined}
                 onDuplicate={onDuplicate}
                 onMove={onMove}
                 selectable={selectable}

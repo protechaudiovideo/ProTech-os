@@ -187,14 +187,14 @@ it('does not clear a returned pair on evidence of only one linked replacement', 
 
 it('keeps the held line out of shelf previews and pulls without suppressing the same product in another room', async () => {
   const { line, flag, board, jobId } = await fixture();
-  const held = await line('Patio', { group: 'A' });
-  const other = await line('Deck', { group: 'B' });
+  const held = await line('Patio', { group: 'A', createdAt: new Date('2020-01-01') });
+  const other = await line('Deck', { group: 'B', lastUpdatedStatus1: 'Inventory' });
   const legacy = await line('Hall', { qtyStaged: 1, lastUpdatedStatus1: 'Locker' });
   await shelf(1);
   await flag(held);
   await flag(legacy);
   const detail = await board();
-  expect(detail.items.find(i => i.itemId === held)).toMatchObject({ hold: productCheckHold, stock: [{ available: 0 }] });
+  expect(detail.items.find(i => i.itemId === held)).toMatchObject({ hold: productCheckHold, inventorySource: false, stock: [] });
   expect(detail.items.find(i => i.itemId === other)).toMatchObject({ hold: null, stockCheck: { status: 'available' } });
   const tasks = await warehouseToday(db);
   expect(tasks.filter(t => t.itemId === held)).toMatchObject([{ action: productCheckHold }]);
@@ -202,14 +202,14 @@ it('keeps the held line out of shelf previews and pulls without suppressing the 
   const readiness = await computeReadiness(db, jobId);
   expect(readiness.lines.find(l => l.id === legacy)).toMatchObject({ onHand: 1, staged: true, hold: productCheckHold, ready: false });
   expect(readiness.pullList.flatMap(g => g.items.map(i => i.id))).not.toContain(legacy);
-  // An existing Inventory promise still consumes stock even when the line is held.
-  await db.update(items).set({ lastUpdatedStatus1: 'Inventory' }).where(eq(items.id, legacy));
+  // An explicitly marked line still holds its units through a product review.
+  await db.update(items).set({ lastUpdatedStatus1: 'Inventory' }).where(eq(items.id, held));
   expect((await board()).items.find(i => i.itemId === other)?.stock[0]?.available).toBe(0);
 });
 
 it('stops existing units and new reservations while allowing plans, incoming goods, corrections and release', async () => {
   const { line, flag, board, plan, record } = await fixture();
-  const itemId = await line('Patio', { qtyRequired: 8 });
+  const itemId = await line('Patio', { qtyRequired: 8, lastUpdatedStatus1: 'Inventory' });
   const inventoryId = await shelf(2);
   const requirementId = await plan(itemId, 'Patio', 7);
   const target = async () => ({ requirementId, revision: (await roomRecords(db, [itemId]))[0]!.revision });

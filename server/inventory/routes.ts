@@ -1,5 +1,5 @@
 import { itemPower } from '@shared/rack-power';
-import { availabilityFor } from "./availability";
+import { availabilityFor, withPromises } from "./availability";
 import express, { type Express, type Request, type Response, type NextFunction } from "express4";
 import { createServer, type Server } from "http";
 import { randomBytes } from "crypto";
@@ -32,9 +32,7 @@ import {
   insertLocationSchema,
   updateAppSettingsSchema,
   batchUpdateItemsSchema,
-  projectWebhookSchema,
   type User,
-  type ProjectWebhookResponse,
   type ConsumableStatus,
   type Folder,
   type Location,
@@ -44,7 +42,6 @@ import { z } from "zod";
 import { matchesInventoryText, searchAndRank } from "./search-scoring";
 import { inventoryBrowseFilters, inventoryCatalogInput } from "@shared/inventory-catalog";
 import { setInventoryCatalog, withInventoryCatalog } from "./catalog";
-import { generateSlug, generateUniqueSlug } from "./utils/slug";
 
 
 const SALT_ROUNDS = 12;
@@ -1118,7 +1115,9 @@ export async function registerRoutes(
       const item = await storage.getItem(req.params.id);
       if (!item) return res.status(404).json({ message: "Item not found" });
       const [row] = await withInventoryCatalog([await itemWithReservation(item)]);
-      res.json(withArtwork(row));
+      // Use the same allocation as search, without adding project names to the item details.
+      const [{ promisedQuantity, availableQuantity }] = await withPromises([row]);
+      res.json(withArtwork({ ...row, promisedQuantity, availableQuantity }));
     } catch (error) {
       next(error instanceof HttpError ? error : new Error("Could not load inventory items"));
     }
@@ -1144,6 +1143,11 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Viewers cannot create items" });
       }
       
+      // A source ID identifies a historical Projects transfer. A caller-created
+      // one could suppress the real hold for that line.
+      if (req.body?.sourceItemId != null) {
+        return res.status(400).json({ message: "Only Projects can assign a source item." });
+      }
       const data = insertItemSchema.parse({ ...req.body, originFolderId: undefined });
       
       // Resolve groupId from groupName if provided
@@ -1189,6 +1193,13 @@ export async function registerRoutes(
       const existingItem = await storage.getItem(req.params.id);
       if (!existingItem) {
         return res.status(404).json({ message: "Item not found" });
+      }
+
+      if (req.body?.sourceItemId !== undefined) {
+        if (req.body.sourceItemId !== existingItem.sourceItemId) {
+          return res.status(400).json({ message: "The Projects source item cannot be changed." });
+        }
+        delete req.body.sourceItemId;
       }
 
       let guards: QuantityGuards | undefined;
@@ -1871,401 +1882,9 @@ export async function registerRoutes(
   });
 
   // ==========================================
-  // External Projects Integration Webhook
+  // Projects integration
   // ==========================================
   registerProjectDeductionRoutes(app, requireAuth);
-  app.post("/api/integrations/projects/webhook", async (req: Request, res: Response) => {
-    try {
-      const apiKey = req.headers["x-api-key"] as string;
-      const expectedKey = process.env.PROJECTS_API_KEY;
-      
-      if (!expectedKey || apiKey !== expectedKey) {
-        return res.status(401).json({ success: false, message: "Unauthorized: Invalid or missing API key" });
-      }
-
-      const parsed = projectWebhookSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return res.status(400).json({ 
-          success: false, 
-          message: "Invalid request body", 
-          errors: parsed.error.flatten().fieldErrors 
-        });
-      }
-
-      const { projectName, itemName, quantity, status, category, itemId: sourceItemId } = parsed.data;
-
-      const statusToProjectStatus: Record<string, "inventory" | "locker" | "van" | "on_site"> = {
-        "Locker": "locker",
-        "Inventory": "inventory",
-        "Van": "van",
-        "On-Site": "on_site",
-      };
-      const projectStatusValue = statusToProjectStatus[status];
-
-      const PROJECTS_LOCATION_NAME = "Projects";
-      
-      let projectsLocation = await storage.getLocationByName(PROJECTS_LOCATION_NAME);
-      if (!projectsLocation) {
-        const slug = generateSlug(PROJECTS_LOCATION_NAME);
-        projectsLocation = await storage.createLocation({
-          name: PROJECTS_LOCATION_NAME,
-          type: "warehouse",
-          slug,
-          sortOrder: 999,
-        });
-        await storage.createAuditLog({
-          action: "create",
-          entityType: "location",
-          entityId: projectsLocation.id,
-          entityName: PROJECTS_LOCATION_NAME,
-          locationPath: PROJECTS_LOCATION_NAME,
-        });
-      }
-
-      const existingBySourceId = sourceItemId ? await storage.findItemBySourceItemId(sourceItemId) : undefined;
-
-      if (status === "Locker") {
-        let projectFolder = await storage.getFolderByNameAndLocation(projectName, projectsLocation.id);
-        if (!projectFolder) {
-          const existingFolders = await storage.getFoldersByLocation(projectsLocation.id);
-          const existingSlugs = existingFolders.map(f => f.slug).filter(Boolean) as string[];
-          const folderSlug = generateUniqueSlug(projectName, existingSlugs);
-          projectFolder = await storage.createFolder({
-            locationId: projectsLocation.id,
-            name: projectName,
-            slug: folderSlug,
-            sortOrder: existingFolders.length,
-          });
-          await storage.createAuditLog({
-            action: "create",
-            entityType: "folder",
-            entityId: projectFolder.id,
-            entityName: projectName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-          });
-        }
-
-        if (existingBySourceId) {
-          await storage.updateItem(existingBySourceId.id, {
-            name: itemName,
-            quantity,
-            projectStatus: projectStatusValue,
-            folderId: projectFolder.id,
-          });
-          await storage.createAuditLog({
-            action: "update",
-            entityType: "item",
-            entityId: existingBySourceId.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { quantity: existingBySourceId.quantity, name: existingBySourceId.name },
-            afterValues: { quantity, name: itemName },
-          });
-
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "item_updated",
-            details: {
-              projectName,
-              itemName,
-              folderId: projectFolder.id,
-              itemId: existingBySourceId.id,
-            },
-          };
-          return res.json(response);
-        }
-
-        const existingItems = await storage.getItemsByFolder(projectFolder.id);
-        const existingItem = existingItems.find(
-          i => i.name.toLowerCase() === itemName.toLowerCase()
-        );
-
-        if (existingItem) {
-          const combinedQuantity = (existingItem.quantity || 0) + (quantity || 0);
-          const updateData: Record<string, any> = { quantity: combinedQuantity, projectStatus: projectStatusValue };
-          if (sourceItemId && !existingItem.sourceItemId) updateData.sourceItemId = sourceItemId;
-          await storage.updateItem(existingItem.id, updateData);
-          await storage.createAuditLog({
-            action: "update",
-            entityType: "item",
-            entityId: existingItem.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { quantity: existingItem.quantity },
-            afterValues: { quantity: combinedQuantity, note: "Combined with same-name item" },
-          });
-
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "item_updated",
-            details: {
-              projectName,
-              itemName,
-              folderId: projectFolder.id,
-              itemId: existingItem.id,
-            },
-          };
-          return res.json(response);
-        }
-
-        const newItem = await storage.createItem({
-          folderId: projectFolder.id,
-          name: itemName,
-          category: category || "equipment",
-          quantity,
-          projectStatus: projectStatusValue,
-          sortOrder: existingItems.length,
-          ...(sourceItemId ? { sourceItemId } : {}),
-        });
-        await storage.createAuditLog({
-          action: "create",
-          entityType: "item",
-          entityId: newItem.id,
-          entityName: itemName,
-          locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-          afterValues: { name: itemName, quantity, category, projectStatus: projectStatusValue },
-        });
-
-        const response: ProjectWebhookResponse = {
-          success: true,
-          action: "item_created",
-          details: {
-            projectName,
-            itemName,
-            folderId: projectFolder.id,
-            itemId: newItem.id,
-          },
-        };
-        return res.json(response);
-
-      } else if (status === "Inventory") {
-        let projectFolder = await storage.getFolderByNameAndLocation(projectName, projectsLocation.id);
-        if (!projectFolder) {
-          const existingFolders = await storage.getFoldersByLocation(projectsLocation.id);
-          const existingSlugs = existingFolders.map(f => f.slug).filter(Boolean) as string[];
-          const folderSlug = generateUniqueSlug(projectName, existingSlugs);
-          projectFolder = await storage.createFolder({
-            locationId: projectsLocation.id,
-            name: projectName,
-            slug: folderSlug,
-            sortOrder: existingFolders.length,
-          });
-          await storage.createAuditLog({
-            action: "create",
-            entityType: "folder",
-            entityId: projectFolder.id,
-            entityName: projectName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-          });
-        }
-
-        if (existingBySourceId) {
-          const oldFolderId = existingBySourceId.folderId;
-          await storage.updateItem(existingBySourceId.id, {
-            name: itemName,
-            folderId: projectFolder.id,
-            groupId: null,
-            groupName: null,
-            projectStatus: projectStatusValue,
-            ...(quantity > 0 ? { quantity } : {}),
-          });
-          await storage.createAuditLog({
-            action: "update",
-            entityType: "item",
-            entityId: existingBySourceId.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { folderId: oldFolderId, name: existingBySourceId.name },
-            afterValues: { folderId: projectFolder.id, name: itemName, projectStatus: projectStatusValue },
-          });
-
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "item_updated",
-            details: {
-              projectName,
-              itemName,
-              folderId: projectFolder.id,
-              itemId: existingBySourceId.id,
-            },
-          };
-          return res.json(response);
-        }
-
-        const matchingItems = await storage.findItemByName(itemName);
-        const nonProjectItem = matchingItems.find(
-          i => i.folder.locationId !== projectsLocation!.id
-        );
-
-        if (nonProjectItem) {
-          const oldFolderName = nonProjectItem.folder.name;
-          const oldLocation = await storage.getLocation(nonProjectItem.folder.locationId);
-          const fromPath = `${oldLocation?.name || "Unknown"} > ${oldFolderName}`;
-
-          await storage.updateItem(nonProjectItem.id, {
-            folderId: projectFolder.id,
-            groupId: null,
-            groupName: null,
-            projectStatus: projectStatusValue,
-            ...(sourceItemId ? { sourceItemId } : {}),
-          });
-          if (quantity > 0) {
-            await storage.updateItem(nonProjectItem.id, { quantity });
-          }
-          await storage.createAuditLog({
-            action: "move",
-            entityType: "item",
-            entityId: nonProjectItem.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { folderId: nonProjectItem.folderId, location: fromPath },
-            afterValues: { folderId: projectFolder.id, location: `${PROJECTS_LOCATION_NAME} > ${projectName}` },
-          });
-
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "item_moved",
-            details: {
-              projectName,
-              itemName,
-              folderId: projectFolder.id,
-              itemId: nonProjectItem.id,
-              movedFrom: fromPath,
-            },
-          };
-          return res.json(response);
-        }
-
-        const folderItems = await storage.getItemsByFolder(projectFolder.id);
-        const sameNameItem = folderItems.find(
-          i => i.name.toLowerCase() === itemName.toLowerCase()
-        );
-
-        if (sameNameItem) {
-          const combinedQuantity = (sameNameItem.quantity || 0) + (quantity || 0);
-          const updateData: Record<string, any> = { quantity: combinedQuantity, projectStatus: projectStatusValue };
-          if (sourceItemId && !sameNameItem.sourceItemId) updateData.sourceItemId = sourceItemId;
-          await storage.updateItem(sameNameItem.id, updateData);
-          await storage.createAuditLog({
-            action: "update",
-            entityType: "item",
-            entityId: sameNameItem.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { quantity: sameNameItem.quantity },
-            afterValues: { quantity: combinedQuantity, note: "Combined with same-name item" },
-          });
-
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "item_updated",
-            details: {
-              projectName,
-              itemName,
-              folderId: projectFolder.id,
-              itemId: sameNameItem.id,
-            },
-          };
-          return res.json(response);
-        }
-
-        const newItem = await storage.createItem({
-          folderId: projectFolder.id,
-          name: itemName,
-          category: category || "equipment",
-          quantity,
-          projectStatus: projectStatusValue,
-          sortOrder: folderItems.length,
-          ...(sourceItemId ? { sourceItemId } : {}),
-        });
-        await storage.createAuditLog({
-          action: "create",
-          entityType: "item",
-          entityId: newItem.id,
-          entityName: itemName,
-          locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-          afterValues: { name: itemName, quantity, category, projectStatus: projectStatusValue, note: "Item not found in existing inventory, created new" },
-        });
-
-        const response: ProjectWebhookResponse = {
-          success: true,
-          action: "item_created",
-          details: {
-            projectName,
-            itemName,
-            folderId: projectFolder.id,
-            itemId: newItem.id,
-          },
-        };
-        return res.json(response);
-
-      } else if (status === "Van" || status === "On-Site") {
-        const projectFolder = await storage.getFolderByNameAndLocation(projectName, projectsLocation.id);
-        if (!projectFolder) {
-          const response: ProjectWebhookResponse = {
-            success: true,
-            action: "no_action",
-            details: {
-              projectName,
-              itemName,
-              folderDeleted: false,
-            },
-          };
-          return res.json(response);
-        }
-
-        const itemToRemove = existingBySourceId
-          ? existingBySourceId
-          : (await storage.getItemsByFolder(projectFolder.id)).find(
-              i => i.name.toLowerCase() === itemName.toLowerCase()
-            );
-
-        if (itemToRemove) {
-          await storage.deleteItem(itemToRemove.id);
-          await storage.createAuditLog({
-            action: "delete",
-            entityType: "item",
-            entityId: itemToRemove.id,
-            entityName: itemName,
-            locationPath: `${PROJECTS_LOCATION_NAME} > ${projectName}`,
-            beforeValues: { name: itemName, quantity: itemToRemove.quantity, status },
-          });
-        }
-
-        const remainingCount = await storage.getItemCountByFolder(projectFolder.id);
-        let folderDeleted = false;
-        if (remainingCount === 0) {
-          await storage.deleteFolder(projectFolder.id);
-          await storage.createAuditLog({
-            action: "delete",
-            entityType: "folder",
-            entityId: projectFolder.id,
-            entityName: projectName,
-            locationPath: PROJECTS_LOCATION_NAME,
-          });
-          folderDeleted = true;
-        }
-
-        const response: ProjectWebhookResponse = {
-          success: true,
-          action: itemToRemove ? "item_removed" : "no_action",
-          details: {
-            projectName,
-            itemName,
-            folderId: folderDeleted ? undefined : projectFolder.id,
-            itemId: itemToRemove?.id,
-            folderDeleted,
-          },
-        };
-        return res.json(response);
-      }
-
-      return res.status(400).json({ success: false, message: `Unknown status: ${status}` });
-    } catch (error) {
-      console.error("Projects webhook error:", error);
-      res.status(500).json({ success: false, message: "Internal server error processing webhook" });
-    }
-  });
 
   // ProTech OS: the tools are on the one ProTech OS MCP endpoint (./tools.ts), not the app's own /mcp.
   return httpServer;

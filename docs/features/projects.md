@@ -19,7 +19,7 @@ Use `crm_job_packages` and `crm_package_jobs` for confirmed links from project i
 
 When package sync is enabled, `projects_sync_project_packages` can link a verified local inbound package using a unique project name or matching project number plus order or tracking evidence. Check durable pairs with `projects_list_package_item_links` and review collisions in `projects_list_package_sync_log`. Use the explicit link tools for confirmed split shipments. A manual removal blocks automatic relinking on that list. Never treat a package scan as a receipt.
 
-Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key. Projects displays Required / Ordered. Read `fulfilledFromInventory` on `projects_get_item` or each line of `projects_list_project_items`. Choosing Inventory records intended supply. Fulfilled requires the full positive quantity and zero ordered, with linked room stock or an eligible project folder. On other eligible lines a recorded locker transfer can also cover the quantity. Open orders, requests, stock flags and product checks require review. Check physical stock, staging and installation separately.
+Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key. Projects displays Required / Ordered. Read `fulfilledFromInventory` on `projects_get_item` or each line of `projects_list_project_items`. Choosing Inventory records intended supply. Fulfilled requires the full positive quantity and zero ordered, with confirmed staging, linked room stock or an eligible project folder. On other eligible lines a recorded locker transfer can also cover the quantity. Open orders, requests, stock flags and product checks require review. Check physical stock, staging and installation separately.
 
 For an inventory-only item, zero to order can still mean a shortage. Use `inventory_staging` with Projects and Inventory read access. Review `stockCheck`, physical quantities and any `stockConflict` on purchasing demand. `inventory_check_availability` summarizes by name and can combine different models. Only reserve verified matching stock for its room. The warehouse estimates stock across released jobs by install date. `countedElsewhere` includes earlier lines across projects. Check `stockReviewRequired` in `purchasing_queue` before ordering. Estimates never reserve stock or authorize a purchase. A `pullHold` requires verification of the recorded part or release of its reservation. Keep custody evidence through reviews and returns.
 
@@ -440,7 +440,7 @@ If all five were ordered and only two arrived, keep **Ordered** at 5. For a plac
 - **What:** Setting staging to Taken without a status sets status Van (server and UI).
 - **Why:** Inferred: "Taken" means loaded in the van.
 - **Where:** `routes.ts:1240`, `inventory-deduction.ts` (`updateItemWithDeduction`), `materials-table.tsx` `updateReadyStatus`.
-- **Proof:** `inventory-deduction.integration.test.ts` "Taken derives Van".
+- **Proof:** `stock-stage.test.ts` covers Taken and handoff.
 
 #### PRJ-056 Returned clears installed/tested (UI)
 - **What:** Choosing Returned in the table also sets staging N/A, installed No, tested No.
@@ -701,29 +701,21 @@ If all five were ordered and only two arrived, keep **Ordered** at 5. For a plac
 
 ### Inventory app
 
-#### PRJ-095 Deduction outbox on stock leaving Inventory
-- **What:** Changing an item from Inventory to Van, Onsite/On-site, an "Installed" status (if configured) or setting installed = Yes while in Inventory queues one "deduct" event (qty = from-locker if > 0, else qty required, else 1; actor name; project; SKU). Inserts and duplicates never queue.
-- **Why:** replit.md "Inventory Deduction Outbox"; Notion "TV mount and stock check" (stock never deducted).
-- **Where:** `server/inventory-deduction.ts` (`updateItemWithDeduction`).
-- **Proof:** `inventory-deduction.integration.test.ts`.
+#### PRJ-095 Inventory reservations and staging
+Choose **Inventory** on a Projects equipment line. Only a signed-in person can select the source. The requested quantity is From Inventory when positive, otherwise Required. Changing the source before staging releases the request. Duplicates need a new decision. Ordering, receiving and catalog matches alone never reserve stock.
 
-#### PRJ-096 Revert events and deduct cycles
-- **What:** A real move back to Inventory after a deduct queues a "revert" for the current cycle. Only a delivered "restored" result unlocks the next deduct cycle; flag-mode results keep one lifetime deduct. A late departure during a pending restore is kept privately and queued when "restored" arrives.
-- **Why:** replit.md (Inventory owns revert mode).
-- **Where:** `server/inventory-deduction.ts`.
-- **Proof:** Integration test (restore and flag modes).
+Use **Inventory → Projects** to check the reservation and source. Verify unmatched or ambiguous rows before staging. Marking the line Staged records the deduction, audit and Projects change together, once. Use room staging for units already assigned to rooms. Van, Onsite, Taken and Installed do not deduct. All staged jobs move to History in Inventory.
 
-#### PRJ-097 Outbox delivery worker
-- **What:** Worker runs at startup, every minute, after each API/MCP response and after enqueue; posts to `${INVENTORY_BASE_URL}/api/integrations/projects/deduct` with `x-api-key` and `Idempotency-Key`; accepts only known results; retries 1, 2, 4 … 60 minutes up to 48 hours, then failed; no URL leaves rows pending; outside a deployment only localhost receivers are allowed.
-- **Why:** replit.md.
-- **Where:** `server/inventory-deduction-worker.ts`.
-- **Proof:** Integration test.
+See `server/projects/stock-stage.ts`, `server/inventory/availability.ts` and `tests/server/projects/stock-stage.test.ts`.
+
+#### PRJ-096 Undo
+Before handoff, undoing a staged Inventory line returns the recorded quantity to its original shelf and restores its reservation. A second Undo has no additional effect. Staging again after a successful Undo starts a new cycle. Verify old staged lines with no recorded deduction separately.
+
+#### PRJ-097 Historical delivery worker
+The worker drains historical events. Late status and retry messages cannot debit stock or generate another cycle. A historical return cannot restore a staged deduction. See `tests/server/projects/inventory-deduction-integration.test.ts`.
 
 #### PRJ-098 Inventory switches
-- **What:** Deduction needs both "Inventory app connection" and "Inventory app — status updates" on; turning off stops enqueue and sending.
-- **Why:** replit.md.
-- **Where:** `server/inventory-deduction.ts` (enabled check).
-- **Proof:** Integration test "Toggle off".
+The Inventory connection and staging deductions must both be enabled to change direct project stock. If disabled, the stage request stops before any stock changes. See `server/projects/inventory-deduction.ts`.
 
 #### PRJ-099 Outbox read endpoint
 - **What:** Paged list of outbox rows (private snapshot hidden).
@@ -1081,7 +1073,7 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-052 Extended cost | features: PRJ-052 extended cost = qty × cost − discount, recomputed on every save; money inputs drop $ and commas |
 | PRJ-053 Status sets staging | features: PRJ-053/054/058 status changes set staging, fill Qty Ordered and the empty Pickup 1 |
 | PRJ-054 Ordered defaults to Required | `projects-features.test.ts`, `projects/ordered-quantity.test.ts` (staff and MCP), `ordered-quantity.spec.ts` (phone and desktop) |
-| PRJ-055 Taken implies Van | inventory-deduction-integration: Taken derives Van and logs the derived status…; browser: PRJ-045/062 … (bulk Taken → Van) |
+| PRJ-055 Taken implies Van | stock-stage covers Taken without another deduction; browser: PRJ-045/062 … (bulk Taken → Van) |
 | PRJ-056 Returned clears installed/tested | features: PRJ-056 (server side) the payload the table sends for Returned saves staging N/A and installed No; browser: PRJ-044/046/056 … Returned fades the row. Bug also in the Replit app, fixed on Ben's go-ahead (Dec 9): tested is not cleared |
 | PRJ-057 Pickup locations locked | pickup-locations (6 tests); mcp-integration: application CRUD, pickup rules… |
 | PRJ-058 Pickup auto-fill | item-defaults (3 tests); mcp-integration: … Couriered auto-fill; features: PRJ-053/054/058 … (Inventory fills Locker, never overwrites) |
@@ -1121,10 +1113,10 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-092 Package sync on/off (off by default; works with the ProTrack module when switched on) | package-sync-integration: toggle off: no tracker calls, no logs, no sweep…; feature-settings-integration: round-trips package sync…; features: PRJ-091/092 …; PRJ-008 … (audited). Fixed bug: Settings reports package sync on while it is off |
 | PRJ-093 Complete tracker responses | package-sync-integration: tracker HTTP adapter validates complete responses… |
 | PRJ-094 Explicit package links | package-sync-integration: explicit link overrides PO; link/unlink/list endpoints and MCP scopes; ProTech OS MCP (projects_* tools): link/unlink, filtered logs… |
-| PRJ-095 Deduction outbox | inventory-deduction-integration: Inventory → Van: exactly one row…; Locker → Van and inserts/duplicates…; case-insensitive Inventory → On-Site…; Inventory → installed Yes…; an existing Installed status option…; Ordered → Van… never enqueue; inventory-module: takes stock out of Inventory when a Projects item goes to the van… |
-| PRJ-096 Revert events and cycles | inventory-deduction-integration: two real returns…; revert without a prior deduct…; revert gating…; flag modes…; restore mode…; late restored response…; late Installed departure… |
-| PRJ-097 Delivery worker (changed: job projects-inventory-sync to the Inventory module) | inventory-module: takes stock out of Inventory when a Projects item goes to the van, inside ProTech OS; inventory-deduction-integration: 500, 500, 200…; two workers…; receiver committed but response lost…; timeout stays pending…; missing URL stays pending…; NODE_ENV=production… cannot send to a remote receiver |
-| PRJ-098 Inventory switches | inventory-deduction-integration: toggle off: no enqueue AND no sending…; feature-settings-integration: individual app connections suppress their sync… |
+| PRJ-095 Direct Inventory staging | stock-stage, projects-inventory, inventory-module |
+| PRJ-096 Undo and restage | stock-stage, project-stock-overview |
+| PRJ-097 Historical worker | inventory-deduction-integration |
+| PRJ-098 Inventory switches | stock-stage, feature-settings-integration |
 | PRJ-099 Outbox read endpoint | inventory-deduction-integration: ProTech OS MCP projects_update_item attributes to the token's user; read tool paginates and exposes outbox |
 | PRJ-100 Inventory reserved notes (changed: Inventory module inside ProTech OS) | inventory-reserved-notes: notes reject IDs/prices/HTML…; reserved notes: isolated DEV database and exact local Inventory contract; features: PRJ-100 the projects-inventory-sync job copies Inventory's reservation note onto the item, and clears it… |
 | PRJ-101 Manual library and upload (changed: ProTech OS storage) | mcp-integration: … upload_manual; features: PRJ-101 managers upload PDFs to ProTech OS storage, named from the file; everyone with access lists them |

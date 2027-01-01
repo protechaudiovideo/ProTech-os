@@ -1,20 +1,12 @@
-// Ported from the Inventory app's server/integrations/project-deduction-restores.test.ts (a tsx script with a
-// check() counter): restore mode (PROJECT_DEDUCTION_REVERT_MODE=restore), deduct cycles, concurrent reverts,
-// missing restore targets and restores after replenishment, over real HTTP and PostgreSQL. Every original
-// check is kept with the same meaning, except these, which no longer apply in ProTech OS:
-//  - NODE_ENV/production and current_database() === "heliumdb" guards, and "PROJECTS_API_KEY must be set":
-//    the ProTech OS test database replaces the guards, and the receiver is reached as the Projects module
-//    reaches it (Inventory's private server with the in-process key, server/inventory/projects-key.ts).
-//  - "pre-existing public.<table> rows remain unchanged": the test database is reset, so the same check now
-//    runs over the `inventory` schema tables (rows present after the reset and seeding).
-//  - "viewer MCP listing transport succeeds" against the app's own /mcp with an issueMcpToken() viewer: the
-//    app's MCP server and tokens are gone; inventory_list_project_deductions is called on ProTech OS's tool
-//    endpoint with a viewer's bot token (still asserting HTTP 200 and success).
-//  - The generated-artifacts JSON report file (not a check).
+// Historical status-based deductions still support idempotent reverts. These
+// fixtures represent ledger rows created before Projects took over staging.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../../server/inventory/db';
+import { projectsReceiver } from '../../../server/inventory';
+import { deliverInventoryDeduction } from '../../../server/projects/inventory-deduction-worker';
+import { featureSettings, inventoryDeductionOutbox as outbox } from '@shared/schema/projects';
 import { items, folders, locations, auditLogs, projectInventoryDeductions as deductions, projectDeductionFlags as flags } from '@shared/schema/inventory';
 import { botUser, Exclusions, fingerprint, inventoryTables, receiver, resetInventory, tool } from './support';
 
@@ -46,6 +38,14 @@ async function fixture(label: string) {
       actorName: 'ZZ TEST Restore Integration',
     } as Record<string, any>,
   };
+}
+async function seedHistorical(f: Fixture, deductCycle = 1) {
+  await db.update(items).set({ quantity: 8 }).where(eq(items.id, f.item.id));
+  await db.insert(deductions).values({
+    projectItemId: f.body.projectItemId, projectId: run, projectName: f.body.projectName, itemName: f.item.name,
+    inventoryItemId: f.item.id, fromStatus: 'Inventory', toStatus: 'Van', requestedQty: 2, deductCycle,
+    qtyBefore: 10, qtyAfter: 8, result: 'applied', attempts: 1,
+  });
 }
 const qty = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.quantity ?? null;
 const revert = (f: Fixture, label: string) => ({
@@ -89,11 +89,52 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
     await mode('restore');
   });
 
-  it('restores cycle 1, ignores replays, and deducts and restores cycle 2 exactly once', async () => {
+  it('never restores, flags or deducts a staged line on delayed status deliveries', async () => {
+    const f = await fixture('staged');
+    const [stage] = await db.insert(deductions).values({
+      projectItemId: f.body.projectItemId, projectId: run, projectName: f.body.projectName, itemName: f.item.name,
+      inventoryItemId: f.item.id, fromStatus: 'Inventory', toStatus: 'Staged', requestedQty: 2,
+      qtyBefore: 12, qtyAfter: 10, result: 'applied', attempts: 1,
+    }).returning();
+    for (const mode of ['flag', 'restore']) {
+      process.env.PROJECT_DEDUCTION_REVERT_MODE = mode;
+      const receipts = await Promise.all([
+        call(revert(f, 'van-return')), call(revert(f, 'installed-return')),
+        call(f.body), call({ ...f.body, deductCycle: 2, quantity: 8 }),
+      ]);
+      for (const receipt of receipts) expect(receipt).toMatchObject({
+        result: 'already_processed', ledger: { id: stage!.id, toStatus: 'Staged', restoredAt: null },
+      });
+    }
+    // Exercise the real worker and private receiver together. Stale pending
+    // departures and returns must both drain, even in restore mode.
+    await db.insert(featureSettings).values([
+      { id: 'inventory_app', enabled: true }, { id: 'inventory_webhook', enabled: true },
+    ]).onConflictDoUpdate({ target: featureSettings.id, set: { enabled: true } });
+    for (const eventKind of ['deduct', 'revert'] as const) {
+      const payload = eventKind === 'deduct' ? f.body : revert(f, 'worker');
+      await db.insert(outbox).values({
+        projectItemId: f.body.projectItemId, projectId: run, eventKind, payload,
+        fromStatus: payload.fromStatus, toStatus: payload.toStatus, nextAttemptAt: new Date(0),
+      });
+    }
+    const options = await projectsReceiver();
+    await Promise.all([deliverInventoryDeduction(options), deliverInventoryDeduction(options)]);
+    const drained = await db.select().from(outbox).where(eq(outbox.projectItemId, f.body.projectItemId));
+    expect(drained).toHaveLength(2);
+    for (const row of drained) expect(row).toMatchObject({ result: 'already_processed', attempts: 1, deliveredAt: expect.any(Date) });
+    expect(await qty(f.item.id)).toBe(10);
+    expect(await db.select().from(deductions).where(eq(deductions.projectItemId, f.body.projectItemId))).toEqual([stage]);
+    expect(await db.select().from(flags).where(eq(flags.projectItemId, f.body.projectItemId))).toHaveLength(0);
+    expect(await audits(f.body.projectItemId, 'project_deduction_restore')).toHaveLength(0);
+  });
+
+  it('restores historical cycles once, without authorizing a new deduction cycle', async () => {
     const a = await fixture('main');
+    await seedHistorical(a);
     let r = await call(a.body);
-    expect(r.result === 'applied' && r.deductCycle === 1, 'default deduct cycle is 1').toBe(true);
-    await scenario('Restore mode: initial qty 2 deduction', a, 8);
+    expect(r.result).toBe('already_processed');
+    await scenario('Replaying a historical row is safe', a, 8);
     const aRevert1 = revert(a, 'revert-1');
     r = await call(aRevert1);
     expect(r.result === 'restored' && r.deductCycle === 1 && r.ledger.restoredQty === 2 &&
@@ -111,11 +152,9 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
 
     const cycle2 = { ...a.body, deductCycle: 2, eventId: `${run}-main-deduct-2` };
     const cycle2Batch = await Promise.all(Array.from({ length: 5 }, () => call(cycle2)));
-    expect(cycle2Batch.filter((x) => x.result === 'applied').length === 1 &&
-      cycle2Batch.filter((x) => x.result === 'already_processed').length === 4, 'five concurrent initial cycle 2 deliveries deduct once').toBe(true);
-    r = cycle2Batch.find((x) => x.result === 'applied');
-    expect(r.ledger.reason === 'previous_cycle_item' && r.ledger.inventoryItemId === a.item.id, 'cycle 2 prefers previous exact inventory item').toBe(true);
-    await scenario('Cycle 2: five concurrent deliveries, one deduction', a, 8);
+    expect(cycle2Batch.every(x => x.result === 'already_processed' && x.ledger.deductCycle === 1)).toBe(true);
+    await scenario('Rejected next-cycle requests do not consume the returned stock', a, 10);
+    await seedHistorical(a, 2);
     r = await call({ ...cycle2, quantity: 9 });
     expect(r.result === 'already_processed' && r.ledger.requestedQty === 2, 'cycle 2 replay cannot change canonical quantity').toBe(true);
     await scenario('Cycle 2 replay with changed quantity', a, 8);
@@ -136,7 +175,7 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
   it('concurrent identical and different reverts restore once; cycle rules in flag and restore mode', async () => {
     for (const different of [false, true]) {
       const f = await fixture(different ? 'different-events' : 'same-event');
-      await call(f.body);
+      await seedHistorical(f);
       const deliveries = Array.from({ length: 5 }, (_, i) => revert(f, different ? `concurrent-${i}` : 'concurrent'));
       const batch = await Promise.all(deliveries.map(call));
       expect(batch.filter((x) => x.result === 'restored').length === 1 &&
@@ -145,13 +184,7 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
       expect((await audits(f.body.projectItemId, 'project_deduction_restore')).length, 'one audit under concurrent restoration').toBe(1);
       await scenario(different ? 'Five concurrent different reverts: one restore' : 'Five concurrent identical reverts: one restore', f, 10);
       if (different) {
-        // An ambiguous current name cannot override the previous cycle's exact ID.
-        const [duplicate] = await db.insert(items).values({ folderId, name: f.item.name, category: 'equipment', quantity: 10 }).returning();
-        ex.track('items', duplicate!.id);
-        const r = await call({ ...f.body, deductCycle: 2, eventId: `${run}-different-events-cycle2` });
-        expect(r.result === 'applied' && r.ledger.inventoryItemId === f.item.id && (await qty(duplicate!.id)) === 10,
-          'previous exact inventory item wins over new same-name ambiguity').toBe(true);
-        await scenario('Cycle 2 prefers previous item despite duplicate name', f, 8);
+        await seedHistorical(f, 2);
         const oldReplays = await Promise.all(deliveries.map(call));
         expect(oldReplays.every((x) => x.result === 'restored_already' && x.deductCycle === 1), 'all coalesced prior-cycle events stay historical').toBe(true);
         await scenario('Replay all five old events during next cycle', f, 8);
@@ -161,7 +194,7 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
         process.env.PROJECT_DEDUCTION_REVERT_MODE = 'flag';
         await mode('flag');
         const r = await call({ ...f.body, deductCycle: 2, eventId: `${run}-flag-mode-cycle2` });
-        expect(r.result === 'ignored' && r.reason === 'cycle_not_allowed', 'flag mode rejects any cycle above 1').toBe(true);
+        expect(r.result).toBe('already_processed');
         await scenario('Cycle 2 in flag mode', f, 10);
         process.env.PROJECT_DEDUCTION_REVERT_MODE = 'restore';
         await mode('restore');
@@ -169,11 +202,11 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
     }
 
     const blocked = await fixture('blocked');
-    await call(blocked.body);
+    await seedHistorical(blocked);
     await call(revert(blocked, 'restore-cycle1'));
-    await call({ ...blocked.body, deductCycle: 2, eventId: `${run}-blocked-deduct2` });
+    await seedHistorical(blocked, 2);
     let r = await call({ ...blocked.body, deductCycle: 3, eventId: `${run}-blocked-deduct3` });
-    expect(r.result === 'ignored' && r.reason === 'cycle_not_allowed', 'cycle 3 requires cycle 2 restoration').toBe(true);
+    expect(r).toMatchObject({ result: 'already_processed', deductCycle: 2 });
     await scenario('Cycle 3 before cycle 2 restoration', blocked, 8);
     expect((await db.select().from(deductions).where(eq(deductions.projectItemId, blocked.body.projectItemId))).length, 'rejected cycle creates no ledger').toBe(2);
     const noDeduct = await fixture('no-deduction');
@@ -181,13 +214,13 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
     expect(r.result, 'restore without applied deduction is ignored').toBe('ignored_no_deduction');
     await scenario('Restore without deduction', noDeduct, 10);
     r = await call({ ...noDeduct.body, deductCycle: 2 });
-    expect(r.result === 'ignored' && r.reason === 'cycle_not_allowed' && r.ledger === null, 'cannot start at cycle 2').toBe(true);
+    expect(r.result === 'ignored' && r.reason === 'managed_in_projects' && r.ledger === null, 'cannot start at cycle 2').toBe(true);
     await scenario('Cycle 2 without cycle 1', noDeduct, 10);
   });
 
   it('a deleted restore target opens one review flag; a restore adds back only the deducted amount', async () => {
     const missing = await fixture('missing-target');
-    await call(missing.body);
+    await seedHistorical(missing);
     // Delete only the item created above; never delete pre-existing fixture/data.
     await db.delete(items).where(eq(items.id, missing.item.id));
     let r = await call(revert(missing, 'missing-revert'));
@@ -203,7 +236,7 @@ describe('Projects deduction restores (project-deduction-restores)', () => {
     // Current on-hand may change independently after deduction: add exactly the
     // deducted amount to current quantity, never reset to the historic qty_before.
     const replenished = await fixture('replenished');
-    await call(replenished.body);
+    await seedHistorical(replenished);
     await db.update(items).set({ quantity: 15 }).where(eq(items.id, replenished.item.id));
     r = await call(revert(replenished, 'after-restock'));
     expect(r.result === 'restored' && r.ledger.restoredQty === 2, 'restore amount comes from original deduction, not payload/current stock').toBe(true);

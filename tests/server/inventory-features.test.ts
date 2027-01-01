@@ -12,7 +12,7 @@ import { auditLogs, folderGroups, folders, items, locations } from '@shared/sche
 import { resetInventoryApp } from '../../server/inventory';
 import { internalProjectsKey } from '../../server/inventory/projects-key';
 import { app, createUser, db, loggedIn } from './helpers';
-import { botUser, inventoryApi, pool, receiver, resetInventory, tool, toolNames } from './inventory/support';
+import { botUser, inventoryApi, pool, receiver, resetInventory, snapshotInventory, tool, toolNames } from './inventory/support';
 
 // ---------- No outside hosts: fetch only reaches the in-process 127.0.0.1 servers ----------
 const realFetch = globalThis.fetch;
@@ -416,6 +416,27 @@ describe('Items (INV-022 to INV-036)', () => {
     // Saving with nothing changed writes nothing.
     await tech.patch(`/items/${item.id}`, { quantity: 7 });
     expect((await audits(item.id)).filter((a) => a.action === 'updated')).toHaveLength(1);
+  });
+
+  it('stock edits cannot create, replace or clear Projects transfer identities through HTTP or MCP', async () => {
+    const { tech } = await people();
+    const { token } = await botUser('technician', 'Stock Bot');
+    const { folder } = await place(tech);
+    const stock = await addItem(tech, folder.id, { name: 'Amplifier', quantity: 3 });
+    const historical = await addItem(tech, folder.id, { name: 'Receiver', quantity: 2 });
+    await db.update(items).set({ sourceItemId: 'real-line' }).where(eq(items.id, historical.id));
+    const before = await snapshotInventory();
+    const newItem = { folderId: folder.id, name: 'Spare', category: 'equipment', quantity: 1, sourceItemId: 'project-line' };
+    expect((await tech.post('/items', newItem)).status).toBe(400);
+    expect((await mcpCall(token, 'create_item', { data: newItem })).isError).toBe(true);
+    for (const [id, sourceItemId] of [[stock.id, 'project-line'], [historical.id, 'project-line'], [historical.id, null]]) {
+      const data = { sourceItemId, quantity: 0 };
+      expect((await tech.patch(`/items/${id}`, data)).status).toBe(400);
+      expect((await mcpCall(token, 'update_item', { id, data })).isError).toBe(true);
+    }
+    expect(await snapshotInventory()).toEqual(before);
+    const edited = await tech.patch(`/items/${historical.id}`, { sourceItemId: 'real-line', name: 'Renamed Receiver' });
+    expect(edited.body).toMatchObject({ sourceItemId: 'real-line', name: 'Renamed Receiver' });
   });
 
   it('duplicate (inventory_duplicate_item) copies an item without its Projects identity, origin or group id', async () => {
@@ -840,48 +861,31 @@ describe('Audit log and CSV import/export (INV-051 to INV-056)', () => {
 
 // =========================================================================================================
 describe('Projects legacy status webhook (INV-073)', () => {
-  it('Locker creates the Projects location, project folder and item and combines same-name items; Inventory moves stock in; Van removes it and the empty folder; all audited; a wrong key is refused', async () => {
+  it('authenticates and validates legacy deliveries without manufacturing, moving or deducting stock', async () => {
     const { tech } = await people();
+    const { token } = await botUser('admin', 'Project sync');
     process.env.PROJECTS_API_KEY = internalProjectsKey();
     try {
-      const hook = async (body: Row) => { const r = await receiver('/api/integrations/projects/webhook', body); return { status: r.status, body: await r.json() }; };
-      expect((await receiver('/api/integrations/projects/webhook', { projectName: 'x', itemName: 'y', status: 'Locker' }, { key: 'wrong' })).status).toBe(401);
-      expect(await db.select().from(locations).where(eq(locations.name, 'Projects'))).toEqual([]);
-
-      const locker = await hook({ projectName: 'Smith Theater', itemName: 'Sonos Amp', quantity: 2, status: 'Locker', itemId: 'line-1', category: 'device' });
-      expect(locker.body).toMatchObject({ success: true, action: 'item_created', details: { projectName: 'Smith Theater', itemName: 'Sonos Amp' } });
-      const projects = (await db.select().from(locations).where(eq(locations.name, 'Projects')))[0]!;
-      expect(projects).toMatchObject({ slug: 'projects', type: 'warehouse', sortOrder: 999 });
-      const amp = (await itemRow(locker.body.details.itemId))!;
-      expect(amp).toMatchObject({ quantity: 2, category: 'device', projectStatus: 'locker', sourceItemId: 'line-1', folderId: locker.body.details.folderId });
-
-      expect((await hook({ projectName: 'Smith Theater', itemName: 'Sonos Amp', quantity: 3, status: 'Locker', itemId: 'line-1' })).body.action).toBe('item_updated');
-      expect((await itemRow(amp.id))!.quantity).toBe(3);
-      expect((await hook({ projectName: 'Smith Theater', itemName: 'sonos amp', quantity: 5, status: 'Locker' })).body.details.itemId).toBe(amp.id);
-      expect((await itemRow(amp.id))!.quantity).toBe(8);
-
+      const path = '/api/integrations/projects/webhook';
+      const line = { projectName: 'Smith Theater', itemName: 'Sonos Amp', quantity: 2, itemId: 'line-1' };
       const { folder: bulk } = await place(tech, 'Warehouse', 'Bulk Storage');
-      const mount = await addItem(tech, bulk.id, { name: 'Wall Mount', quantity: 1 });
-      const moved = await hook({ projectName: 'Jones Kitchen', itemName: 'Wall Mount', quantity: 1, status: 'Inventory', itemId: 'line-2' });
-      expect(moved.body).toMatchObject({ action: 'item_moved', details: { itemId: mount.id, movedFrom: 'Warehouse > Bulk Storage' } });
-      expect((await itemRow(mount.id))!).toMatchObject({ folderId: moved.body.details.folderId, originFolderId: bulk.id, sourceItemId: 'line-2', projectStatus: 'inventory' });
-
-      const ghost = await hook({ projectName: 'Smith Theater', itemName: 'Ghost Item', quantity: 1, status: 'Inventory' });
-      expect(ghost.body.action).toBe('item_created');
-      expect((await audits(ghost.body.details.itemId))[0]!.afterValues).toMatchObject({ note: 'Item not found in existing inventory, created new' });
-
-      const van = await hook({ projectName: 'Jones Kitchen', itemName: 'Wall Mount', quantity: 1, status: 'Van', itemId: 'line-2' });
-      expect(van.body).toMatchObject({ action: 'item_removed', details: { itemId: mount.id, folderDeleted: true } });
-      expect(await itemRow(mount.id)).toBeUndefined();
-      expect((await db.select().from(folders).where(eq(folders.name, 'Jones Kitchen')))).toEqual([]);
-      expect((await hook({ projectName: 'No Such Job', itemName: 'Wall Mount', status: 'On-Site' })).body).toMatchObject({ action: 'no_action', details: { folderDeleted: false } });
-      expect((await hook({ projectName: 'Smith Theater', itemName: 'Sonos Amp', status: 'Shipped' })).status).toBe(400);
-
-      const all = await db.select().from(auditLogs);
-      const summary = all.map((a) => `${a.action} ${a.entityType} ${a.entityName}`);
-      expect(summary).toEqual(expect.arrayContaining(['create location Projects', 'create folder Smith Theater', 'create item Sonos Amp', 'update item Sonos Amp',
-        'create folder Jones Kitchen', 'move item Wall Mount', 'delete item Wall Mount', 'delete folder Jones Kitchen']));
-      expect(all.filter((a) => ['create', 'update', 'move', 'delete'].includes(a.action)).every((a) => a.userId === null)).toBe(true);
+      await addItem(tech, bulk.id, { name: line.itemName, quantity: 8 });
+      const before = await snapshotInventory();
+      expect((await receiver(path, { ...line, status: 'Locker' }, { key: 'wrong' })).status).toBe(401);
+      expect((await receiver(path, { ...line, status: 'Shipped' })).status).toBe(400);
+      for (const status of ['Locker', 'Inventory', 'Van', 'On-Site']) {
+        for (const body of [{ ...line, status }, { ...line, status, itemId: undefined, itemName: 'Missing item' }]) {
+          const response = await receiver(path, body);
+          expect(response.status).toBe(200);
+          expect(await response.json()).toMatchObject({
+            success: true, action: 'no_action', stockChanged: false, reason: 'managed_in_projects',
+            details: { projectName: line.projectName, itemName: body.itemName },
+          });
+        }
+      }
+      const retry = await tool(token, 'sync_project_item', { data: { ...line, status: 'Inventory' } });
+      expect(retry).toMatchObject({ action: 'no_action', stockChanged: false, reason: 'managed_in_projects' });
+      expect(await snapshotInventory()).toEqual(before);
     } finally {
       delete process.env.PROJECTS_API_KEY;
     }
@@ -911,7 +915,11 @@ describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP
     const link = listedInventory.find((t) => t.name === 'inventory_set_catalog_link')!;
     expect(link.annotations.readOnlyHint).toBe(false);
     expect(link.inputSchema.properties.data.required).toContain('productId');
+    const sync = listedInventory.find((t) => t.name === 'inventory_sync_project_item')!;
+    expect(sync.description).toContain('without changing stock');
     const update = listedInventory.find((t) => t.name === 'inventory_update_item')!;
+    const create = listedInventory.find((t) => t.name === 'inventory_create_item')!;
+    for (const entry of [create, update]) expect(entry.inputSchema.properties.data.properties).not.toHaveProperty('sourceItemId');
     expect(update.inputSchema.properties.data.properties).toMatchObject({
       expectedQuantity: { type: 'integer', minimum: 0 },
       expectedUpdatedAt: { type: 'string', format: 'date-time' },

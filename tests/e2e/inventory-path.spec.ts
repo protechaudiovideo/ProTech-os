@@ -82,12 +82,18 @@ async function checkPinned(page: Page, bar: Locator, rowId: string) {
   })).toEqual({ pinned: true, active: true, fits: true });
 }
 
-test('Organize and Inventory link to each other, with reservations below stock locations', async ({ page }) => {
+test('location management stays in Settings, with reservations below stock locations', async ({ page }) => {
   await page.goto('/inventory');
   const picker = page.getByTestId('section-picker');
   await press(picker);
-  const locations = page.getByRole('menu').getByTestId('nav-inventory');
-  await expect(locations).toHaveAccessibleName('Organize');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByTestId('nav-inventory')).toHaveCount(0);
+  await press(menu.getByTestId('nav-settings'));
+  await expect(page).toHaveURL(/\/inventory\/settings$/);
+  await expect(menu).toHaveCount(0);
+  await press(picker);
+  const locations = menu.getByTestId('nav-inventory');
+  await expect(locations).toHaveAccessibleName('Manage locations');
   await press(locations);
   await expect(page).toHaveURL(/\/inventory\/inventory$/);
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -109,7 +115,7 @@ test('Organize and Inventory link to each other, with reservations below stock l
 });
 
 test('Inventory keeps location and group controls under the safe area across product groups', async ({ page }) => {
-  await page.goto('/inventory');
+  await page.goto('/inventory?location=all');
   await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '59px'));
   await expect(page.locator('[data-shell-header]')).toHaveCSS('height', '115px');
   const bar = page.getByTestId('stock-toolbar');
@@ -128,7 +134,7 @@ test('Inventory keeps location and group controls under the safe area across pro
 });
 
 test('Search opens matching groups and restores unfiltered disclosure choices', async ({ page }) => {
-  await page.goto('/inventory');
+  await page.goto('/inventory?location=all');
   const supplies = page.getByTestId('button-group-install-supplies');
   const field = page.getByTestId('input-mobile-search');
   await press(supplies);
@@ -186,7 +192,7 @@ test('Van stock switches between the physical shelf and product group without lo
 });
 
 test('Same-name items keep their own location and selection when browsing across locations', async ({ page }) => {
-  await page.goto('/inventory');
+  await page.goto('/inventory?location=all');
   const row = (folderId: string) => page.getByTestId('row-item-' + folderId + '15');
   const bar = page.getByTestId('stock-toolbar');
   for (const folder of [racks, parts, spares, parts, racks]) {

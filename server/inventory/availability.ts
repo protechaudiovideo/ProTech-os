@@ -12,6 +12,7 @@
 import { sql } from "drizzle-orm";
 import { isProjectsLocation } from "@shared/inventory/reserved-items";
 import { db } from "./db";
+import { countableShelf } from "./countable-shelf";
 
 export interface PromiseLine {
   projectItemId: string;
@@ -26,10 +27,11 @@ export interface Promised {
   promisedTo: Array<{ projectName: string; quantity: number }>;
 }
 
+type Reader = Pick<typeof db, 'execute'>;
 type Row = Record<string, unknown>;
 
 /** Projects lines waiting to be pulled from stock ("Inventory" status), with their explicit inventory link if any. */
-export async function openInventoryPromises(database = db, overview?: { projectId?: string }): Promise<Array<PromiseLine & { linkedItemId: string | null; sku: string | null }>> {
+export async function openInventoryPromises(database: Reader = db, overview?: { projectId?: string }): Promise<Array<PromiseLine & { linkedItemId: string | null; sku: string | null }>> {
   // Suppress stale pull tasks without releasing a still-unreconciled hold.
   // Physical availability keeps protecting promised stock until a deduction,
   // transfer or reviewed correction actually clears it.
@@ -38,7 +40,7 @@ export async function openInventoryPromises(database = db, overview?: { projectI
       greatest(coalesce(nullif(i.qty_from_locker, 0), i.qty_required, 0) - coalesce((
         select sum(c.quantity) from purchasing.room_requirements rr join purchasing.custody c on c.requirement_id=rr.id
         where rr.item_id=i.id and rr.archived_at is null and c.inventory_id is not null
-          and c.state not in ('released','restocked','returned','damaged')
+          and c.state not in ('released','restocked','returned')
       ), 0), 0) as qty, l.inventory_item_id,
       greatest(coalesce(i.qty_required,0)-coalesce(i.qty_installed,0),0) as outstanding
     from projects.items i
@@ -46,15 +48,15 @@ export async function openInventoryPromises(database = db, overview?: { projectI
     left join inventory.project_item_inventory_links l on l.project_item_id = i.id
     where lower(trim(coalesce(i.last_updated_status_1, ''))) = 'inventory'
       and lower(trim(coalesce(p.status, 'Active'))) not in ('archived', 'complete', 'completed')
+      and lower(trim(coalesce(i."group",''))) not in ('return','returns')
+      and lower(coalesce(i.who_supplies_item,'')) !~ '(client|customer)'
       ${overview ? sql`
         and lower(trim(coalesce(i.installed,''))) <> 'yes'
-        and coalesce(i.qty_required,0) > coalesce(i.qty_installed,0)
-        and lower(trim(coalesce(i."group",''))) not in ('return','returns')
-        and lower(coalesce(i.who_supplies_item,'')) !~ '(client|customer)'` : sql``}
+        and coalesce(i.qty_required,0) > coalesce(i.qty_installed,0)` : sql``}
       ${overview?.projectId ? sql`and i.project_id = ${overview.projectId}` : sql``}
       and not exists (select 1 from inventory.items r where r.source_item_id = i.id)
       and not exists (select 1 from inventory.project_inventory_deductions d where d.project_item_id = i.id and d.result = 'applied' and d.restored_at is null)
-    order by i.id`)).rows as Row[];
+    order by i.created_at, i.id`)).rows as Row[];
   return rows
     .map((r) => ({
       projectItemId: String(r.id), projectId: String(r.project_id), projectName: String(r.project_name), itemName: String(r.item_name),
@@ -73,6 +75,7 @@ interface StockRow {
   quantity?: number | null;
   locationName?: string | null;
   isReserved?: boolean;
+  canDeduct?: boolean;
 }
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -138,34 +141,73 @@ export function allocatePromises(candidates: StockRow[], promises: Awaited<Retur
 }
 
 /** Every stock row a promise could draw from, for rows matching these names/barcodes (or linked ids). */
-async function stockFor(names: string[], ids: string[], database = db): Promise<StockRow[]> {
+async function stockFor(names: string[], ids: string[], database: Reader = db): Promise<StockRow[]> {
   if (!names.length && !ids.length) return [];
   const list = (v: string[]) => (v.length ? sql.join(v.map((x) => sql`${x}`), sql`, `) : sql`null`);
   const rows = (await database.execute(sql`
-    select it.id, it.name, it.barcode, it.quantity, loc.name as location_name
+    select it.id, it.name, it.barcode, it.quantity, loc.name as location_name,
+      ${countableShelf} as can_deduct
     from inventory.items it join inventory.folders f on f.id = it.folder_id join inventory.locations loc on loc.id = f.location_id
     where lower(trim(loc.name)) <> 'projects' and (
       lower(trim(regexp_replace(it.name, '[[:space:]]+', ' ', 'g'))) in (${list(names)})
       or lower(trim(regexp_replace(it.barcode, '[[:space:]]+', ' ', 'g'))) in (${list(names)})
       or it.id in (${list(ids)}))
-    order by loc.sort_order, loc.name, f.sort_order, f.name, it.sort_order, it.created_at`)).rows as Row[];
-  return rows.map((r) => ({ id: String(r.id), name: String(r.name), barcode: (r.barcode as string | null) ?? null, quantity: Number(r.quantity ?? 0), locationName: String(r.location_name) }));
+    order by loc.sort_order, loc.name, f.sort_order, f.name, it.sort_order, it.created_at, it.id`)).rows as Row[];
+  return rows.map((r) => ({ id: String(r.id), name: String(r.name), barcode: (r.barcode as string | null) ?? null, quantity: Number(r.quantity ?? 0), locationName: String(r.location_name), canDeduct: r.can_deduct === true }));
 }
 
 /** Promised quantities for every stock row that open promises could draw from. */
-export async function promisedStock(database = db, credits?:HoldCredits): Promise<Map<string, Promised>> {
+async function allocations(database: Reader, credits?: HoldCredits) {
   const promises = await openInventoryPromises(database);
-  // Explicit room holds win over a broad, legacy name match. Pulls remove the
-  // units from the shelf, so only unpulled holds reduce availability.
+  // Pulled and inspected units remain on hand until their room is staged.
   const held = await database.execute<{ id:string; quantity:number; project:string }>(sql`
     select c.inventory_id as id,sum(c.quantity)::int as quantity,coalesce(p.name,'Reserved project') as project
     from purchasing.custody c join purchasing.room_requirements r on r.id=c.requirement_id
     left join projects.projects p on p.id=r.project_id
-    where c.state='reserved' and c.inventory_id is not null group by c.inventory_id,p.id,p.name`);
+    join projects.items i on i.id=r.item_id and i.project_id=r.project_id
+    where lower(trim(i.last_updated_status_1))='inventory' and not c.stock_deducted
+      and lower(trim(coalesce(i."group",''))) not in ('return','returns')
+      and lower(coalesce(i.who_supplies_item,'')) !~ '(client|customer)'
+      and c.state in ('reserved','received','usable','damaged') and c.inventory_id is not null group by c.inventory_id,p.id,p.name`);
   const names = [...new Set(promises.flatMap((p) => [norm(p.itemName), norm(p.sku)]).filter(Boolean))];
   const ids = promises.map((p) => p.linkedItemId).filter((x): x is string => !!x);
   const fixed = held.rows.map(r => ({projectItemId:'',projectId:'',projectName:r.project,itemName:'',quantity:r.quantity,linkedItemId:r.id,sku:null}));
-  return allocatePromises(await stockFor(names, [...ids, ...fixed.map(h=>h.linkedItemId)], database), [...fixed,...promises],credits);
+  const stock = await stockFor(names, [...ids, ...fixed.map(h=>h.linkedItemId)], database);
+  return { stock, promises, totals: allocatePromises(stock, [...fixed,...promises], credits) };
+}
+
+export async function promisedStock(database: Reader = db, credits?: HoldCredits): Promise<Map<string, Promised>> {
+  return (await allocations(database, credits)).totals;
+}
+
+// The broad hold protects stock from being promised twice. A physical movement
+// needs one unambiguous, countable source and the entire quantity on that row.
+// Never silently pick a different row because another project used the first.
+export async function projectStockAllocations(database: Reader = db) {
+  const credits: HoldCredits = new Map();
+  const { stock, promises, totals } = await allocations(database, credits);
+  const result = new Map<string, {
+    inventoryItemId: string; locationName: string; onHand: number; available: number; quantity: number;
+  }>();
+  for (const line of promises) {
+    const sku = norm(line.sku);
+    let matches = line.linkedItemId
+      ? stock.filter(row => row.id === line.linkedItemId)
+      : stock.filter(row => sku && norm(row.barcode) === sku);
+    if (!line.linkedItemId && !matches.length && norm(line.itemName)) {
+      matches = stock.filter(row => norm(row.name) === norm(line.itemName) &&
+        (!sku || !norm(row.barcode) || sku === norm(row.barcode)));
+    }
+    const row = matches[0];
+    if (matches.length !== 1 || !row?.canDeduct) continue;
+    const onHand = Number(row.quantity ?? 0);
+    result.set(line.projectItemId, {
+      inventoryItemId: row.id, locationName: row.locationName ?? '', onHand,
+      available: Math.max(0, onHand - (totals.get(row.id)?.promisedQuantity ?? 0)),
+      quantity: credits.get(line.projectItemId)?.get(row.id) ?? 0,
+    });
+  }
+  return result;
 }
 
 /**

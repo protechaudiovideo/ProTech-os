@@ -45,8 +45,9 @@ test('a shared shelf unit is offered once and a conflicting reservation needs re
     const {
       rows: [study, loft],
     } = await db.query(
-      `insert into projects.items(project_id,item_name,"group",location,qty_required) values
-      ($1,'Round ceiling speaker','Audio A','Study',1), ($1,'Round ceiling speaker','Audio B','Loft',1) returning id`,
+      `insert into projects.items(project_id,item_name,"group",location,qty_required,last_updated_status_1,created_at) values
+      ($1,'Round ceiling speaker','Audio A','Study',1,'Inventory',now()-interval '1 minute'),
+      ($1,'Round ceiling speaker','Audio B','Loft',1,'Inventory',now()) returning id`,
       [project.id],
     );
     const folder = await first(

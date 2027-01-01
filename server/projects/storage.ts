@@ -41,6 +41,7 @@ import {
   type InsertTechnicianChecklist,
 } from "@shared/schema/projects";
 import { db } from "./db";
+import { unreservedCopy } from "./stock-stage";
 import { updateItemWithDeduction } from "./inventory-deduction";
 import { COUNTED_ITEM_SQL } from "@shared/projects/item-visibility";
 import { withoutInventoryNote } from "@shared/projects/inventory-note";
@@ -276,7 +277,7 @@ export class DatabaseStorage implements IStorage {
     const originalItems = await this.getItemsByProject(id);
     for (const item of originalItems) {
       const { id: _, projectId: __, createdAt, updatedAt, ...itemData } = item;
-      await this.createItem({ ...itemData, projectId: newProject.id });
+      await this.createItem({ ...unreservedCopy(itemData), projectId: newProject.id });
     }
 
     return newProject;

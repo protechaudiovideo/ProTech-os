@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, expect, it } from 'vitest';
 import { productCheckHold } from '@shared/product-checks';
 import { projects as jobs } from '@shared/schema';
+import { projectInventoryDeductions } from '@shared/schema/inventory';
 import { productChecks } from '@shared/schema/product-checks';
 import { featureSettings, inventoryDeductionOutbox, itemActivityLog, items, projects } from '@shared/schema/projects';
 import { resetProjectsApp } from '../../server/projects';
@@ -71,6 +72,7 @@ it('holds legacy progress, replacement and stock departures together without wri
   }
   expect(await db.select().from(items).where(eq(items.id, id))).toEqual([item]);
   expect(await db.select().from(inventoryDeductionOutbox)).toEqual([]);
+  expect(await db.select().from(projectInventoryDeductions)).toEqual([]);
   expect(await db.select().from(itemActivityLog)).toEqual([]);
 });
 
@@ -124,7 +126,7 @@ it('allows decreases but blocks a partial count reverting to an all-units checkm
   expect(await db.select().from(inventoryDeductionOutbox)).toEqual([]);
 });
 
-it('isolates matching items, then permits a new departure only after the held line is verified', async () => {
+it('isolates matching items, then permits a verified departure without deducting stock or sending a return', async () => {
   const { id, item, patch, flag, verify } = await fixture();
   const [other] = await db.insert(items).values({
     projectId: item!.projectId, itemName: 'Speaker', modelPartSku: 'SP-W', qtyRequired: 1,
@@ -133,12 +135,14 @@ it('isolates matching items, then permits a new departure only after the held li
   await patch({ lastUpdatedStatus1: 'Van' }).expect(409);
   expect((await verify()).status).toBe(200);
   await patch({ lastUpdatedStatus1: 'Van' }).expect(200);
-  expect(await db.select().from(inventoryDeductionOutbox)).toMatchObject([{ projectItemId: id, eventKind: 'deduct' }]);
+  expect(await db.select().from(inventoryDeductionOutbox)).toEqual([]);
+  expect(await db.select().from(projectInventoryDeductions)).toEqual([]);
   expect(await db.select().from(productChecks)).toMatchObject([{ itemId: id, proof, resolution: 'verify' }]);
   await flag();
   await patch({ lastUpdatedStatus1: 'Inventory', inBinReady: 'No' }).expect(200);
   await patch({ lastUpdatedStatus1: 'Van' }).expect(409);
-  expect((await db.select().from(inventoryDeductionOutbox)).map(row => row.eventKind).sort()).toEqual(['deduct', 'revert']);
+  expect(await db.select().from(inventoryDeductionOutbox)).toEqual([]);
+  expect(await db.select().from(projectInventoryDeductions)).toEqual([]);
 });
 
 it('does not require migration 0108 for an older Projects database or cache its absence', async () => {

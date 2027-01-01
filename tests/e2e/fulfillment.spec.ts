@@ -34,7 +34,7 @@ test('room custody, bench result, van and related purchase costs', async ({ page
     const model = 'STAGE-' + suffix;
     const item = (
       await db.query(
-        "insert into projects.items(project_id,item_name,brand,model_part_sku,location,qty_required,cost_per_unit,vendor) values ($1,$2,'Studio',$3,'Study',1,149,'B&H') returning id",
+        "insert into projects.items(project_id,item_name,brand,model_part_sku,location,qty_required,cost_per_unit,vendor,last_updated_status_1) values ($1,$2,'Studio',$3,'Study',1,149,'B&H','Inventory') returning id",
         [project.id, model + ' bookshelf speaker', model],
       )
     ).rows[0];
@@ -81,6 +81,7 @@ test('room custody, bench result, van and related purchase costs', async ({ page
     await expect(created).toBeOK();
     const stock = (await created.json()) as Entry;
     await page.goto('/inventory/reservations');
+    await page.getByRole('button', { name: 'Staging', exact: true }).click();
     await page.getByRole('link', { name: /Receiving and staging/ }).click();
     await page.getByRole('button', { name: 'Staging actions' }).click();
     await page.getByRole('menuitem', { name: 'Materials list' }).click();
@@ -109,6 +110,7 @@ test('room custody, bench result, van and related purchase costs', async ({ page
       await d.getByLabel('Serial number').fill('UNIT-' + suffix);
       await proof(d);
     });
+    expect((await db.query('select quantity from inventory.items where id=$1', [stock.id])).rows[0].quantity).toBe(1);
     await action('Inspect', proof);
     await expect(button('Stage bin')).toHaveCount(0);
     await action('Bench test', async (d) => {
@@ -122,6 +124,7 @@ test('room custody, bench result, van and related purchase costs', async ({ page
       await d.getByLabel('Bin label').fill('Study 01');
     });
     await expect(page.getByText(/Bin Study 01/)).toBeVisible();
+    expect((await db.query('select quantity from inventory.items where id=$1', [stock.id])).rows[0].quantity).toBe(0);
     for (const width of phone ? [320, 393] : [820, 1440]) {
       await page.setViewportSize({ width, height: phone ? 852 : 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(

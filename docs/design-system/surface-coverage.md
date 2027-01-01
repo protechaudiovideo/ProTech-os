@@ -14,7 +14,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 | Class | Entries | Surface |
 | --- | ---: | --- |
-| Staff | 182 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
+| Staff | 183 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
 | Editor | 1 | Staff shell with a tablet immersive mode. Drawing tools and canvas remain unobstructed. |
 | Portal | 2 | Private portal navigation. Keep transaction controls and customer data solid. |
 | Standalone | 21 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
@@ -23,7 +23,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 520 of 529 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 522 of 531 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`
@@ -194,6 +194,7 @@ Following local static and literal dynamic imports and re-exports from `main.tsx
 | Path or state | Component or marker | Class |
 | --- | --- | --- |
 | `/inventory` | `SearchPage` | Staff |
+| `/inventory/catalog/:productId/:itemId` | `ItemCatalogPage` | Staff |
 | `/inventory/reservations` | `ReservationsPage` | Staff |
 | `/inventory/staging` | `StagingPage` | Staff |
 | `/inventory/inventory` | `HomePage` | Staff |

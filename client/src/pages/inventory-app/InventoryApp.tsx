@@ -15,6 +15,7 @@ import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
 import { AddActionProvider } from "@/pages/inventory-app/lib/add-action-context";
 import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
 import { ReservationsPage } from "./components/reservations";
+import { ItemCatalogPage } from "./components/inventory/item-catalog-page";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
 import NotFound from "@/pages/inventory-app/pages/not-found";
 import "./inventory-app.css";
@@ -61,6 +62,9 @@ function ProtectedRoutes() {
           <Switch>
             <Route path="/">
               <SearchPage />
+            </Route>
+            <Route path="/catalog/:productId/:itemId">
+              {params => <ItemCatalogPage productId={params.productId} itemId={params.itemId} />}
             </Route>
             <Route path="/reservations" component={ReservationsPage} />
             <Route path="/staging" component={StagingPage} />

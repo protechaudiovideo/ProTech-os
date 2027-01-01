@@ -56,13 +56,30 @@ export function registerProjectDeductionRoutes(app: Express, requireAuth: Reques
     }
   });
 
-  // Guard the legacy handler without changing its matching/move implementation.
-  // Authentication and malformed bodies still use the legacy handler's checks.
-  app.post("/api/integrations/projects/webhook", async (req, res, next) => {
-    if (!process.env.PROJECTS_API_KEY || req.headers["x-api-key"] !== process.env.PROJECTS_API_KEY) return next();
+  // Legacy status deliveries can be delayed or replayed and cannot establish
+  // a line's source or staging state. Keep the review signals for older clients.
+  // @mcp inventory_sync_project_item
+  app.post("/api/integrations/projects/webhook", async (req, res) => {
+    if (!process.env.PROJECTS_API_KEY || req.headers["x-api-key"] !== process.env.PROJECTS_API_KEY) {
+      return res.status(401).json({ success: false, message: "Unauthorized: Invalid or missing API key" });
+    }
     const parsed = projectWebhookSchema.safeParse(req.body);
-    if (!parsed.success) return next();
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid request body",
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
     const input = parsed.data;
+    const acknowledge = () => res.json({
+      success: true,
+      action: "no_action",
+      stockChanged: false,
+      reason: "managed_in_projects",
+      details: { projectName: input.projectName, itemName: input.itemName },
+    });
     try {
       const blocked = await db.transaction(async tx => {
         const pending = input.itemId ? [{ projectItemId: input.itemId }] : await tx.select({
@@ -87,14 +104,14 @@ export function registerProjectDeductionRoutes(app: Express, requireAuth: Reques
           sql`LOWER(${folders.name}) = LOWER(${input.projectName})`,
           sql`LOWER(${items.name}) = LOWER(${input.itemName})`,
         )).limit(1);
-      if (!target || target.locationName.trim().toLowerCase() !== "projects") return next();
+      if (!target || target.locationName.trim().toLowerCase() !== "projects") return acknowledge();
       const otherProject = target.folderName.trim().toLowerCase() !== input.projectName.trim().toLowerCase();
       const consumesUnknown = target.item.originFolderId === null &&
         (["Van", "On-Site"].includes(input.status) ||
           (typeof target.item.quantity === "number" && input.quantity < target.item.quantity));
-      if (!otherProject && !consumesUnknown) return next();
+      if (!otherProject && !consumesUnknown) return acknowledge();
       return res.json({
-        success: true, action: "needs_review",
+        success: true, action: "needs_review", stockChanged: false,
         title: otherProject ? conflictTitle([mountEvidence(target.item)]) : "Under review: origin unknown",
         reason: otherProject ? "reserved for another project" : "under_review_origin_unknown",
         details: {
@@ -147,7 +164,7 @@ export function registerProjectDeductionRoutes(app: Express, requireAuth: Reques
     const id = req.params.projectItemId;
     if (!id || id.length > 500) return res.status(400).json({ message: "Invalid projectItemId" });
     try {
-      return res.json(await retryProjectDeduction(id, (req as Request & { user: User }).user.id));
+      return res.json(await retryProjectDeduction(id));
     } catch (error) { return failure(res, error); }
   });
 

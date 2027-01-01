@@ -1,13 +1,13 @@
 import { Fragment, type ReactNode } from 'react';
+import { Link } from 'wouter';
 import { Boxes, Cable, ChevronDown, CircleHelp, Drill, EthernetPort, Grid2X2, HardDrive,
-  Inbox, Layers, Lightbulb, ListFilter, MapPin, Monitor, Package, Plug, Projector, Radio,
+  Inbox, Layers, Lightbulb, ListFilter, FolderKanban, Monitor, Package, Plug, Projector, Radio,
   RotateCcw, ShieldCheck, Speaker, Tag, BriefcaseBusiness, Truck, Warehouse, Zap, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
 import { TabStripNav } from '@/components/page-chrome';
 import type { Location } from '@shared/schema/inventory';
-import { isProjectsLocation } from '@shared/inventory/reserved-items';
 import { locationLabel, type stockView } from '../../lib/stock-view';
 
 const icons: Record<string, LucideIcon> = {
@@ -17,9 +17,20 @@ const icons: Record<string, LucideIcon> = {
   Power: Zap, 'Install supplies': Drill, 'Needs review': CircleHelp,
   Incoming: Inbox, Selling: Tag, Returns: RotateCcw, Projects: Package,
 };
-const places: Record<string, LucideIcon> = { warehouse: Warehouse, van: Truck, packout: BriefcaseBusiness };
-const locationOrder = ['warehouse', 'van', 'packout'];
-const rank = (type: string) => locationOrder.includes(type) ? locationOrder.indexOf(type) : locationOrder.length;
+const places = [
+  { key: 'warehouse', name: 'Warehouse', icon: Warehouse },
+  { key: 'van', name: 'Van', icon: Truck },
+  { key: 'packout', name: 'Packout', icon: BriefcaseBusiness },
+] as const;
+
+// The tab names are stable. Stock queries and edits still refer to the actual
+// location ID, including when a company has multiple locations of one type.
+export function stockLocation(locations: Location[], key: string) {
+  const tab = places.find(place => place.key === key);
+  if (!tab) return locations.find(place => place.id === key);
+  const matches = locations.filter(place => place.type === key);
+  return matches.find(place => locationLabel(place.name) === tab.name) ?? matches[0];
+}
 
 export const groupSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -77,30 +88,50 @@ type ToolbarProps = GroupProps & {
   children: ReactNode;
 };
 
+type TabProps = { active: 'projects'; locations?: never; onLocation?: never } |
+  { active: string; locations: Location[]; onLocation: (id: string) => void };
+
+export function StockLocationTabs({ active, locations, onLocation }: TabProps) {
+  return (
+    <TabStripNav aria-label="Stock location" activeKey={active}
+      className="flex w-full min-w-0 items-center justify-between gap-1 overflow-x-auto @lg/stock:justify-start @lg/stock:gap-3 @5xl/stock:flex-1">
+      {places.map(({ key, name, icon: Icon }) => {
+        const place = locations && stockLocation(locations, key);
+        const label = <><Icon aria-hidden className="hidden size-icon @xs/stock:block" />{name}</>;
+        return onLocation ? (
+          <Button key={key} surface="filter-tab" data-testid={'stock-location-' + (place?.id ?? key)}
+            aria-current={active === (place?.id ?? key) ? 'page' : undefined}
+            disabled={!place} onClick={() => place && onLocation(place.id)} className="shrink-0">
+            {label}
+          </Button>
+        ) : (
+          <Button key={key} surface="filter-tab" asChild className="shrink-0">
+            <Link href={'?location=' + key} data-testid={'stock-location-' + key}>{label}</Link>
+          </Button>
+        );
+      })}
+      <Button surface="filter-tab" asChild className="shrink-0">
+        <Link href="/reservations" data-testid="stock-location-projects" aria-current={active === 'projects' ? 'page' : undefined}>
+          <FolderKanban aria-hidden className="hidden size-icon @xs/stock:block" />Projects
+        </Link>
+      </Button>
+    </TabStripNav>
+  );
+}
+
 export function StockToolbar(props: ToolbarProps) {
   const { locations, location, onLocation, van, shelves, onShelves, current, children } = props;
-  const tabs = [{ id: 'all', name: 'All stock', icon: Boxes }, ...locations
-    .filter(place => !isProjectsLocation(place.name))
-    .sort((a, b) => rank(a.type) - rank(b.type))
-    .map(place => ({ id: place.id, name: locationLabel(place.name), icon: places[place.type] ?? MapPin }))];
   return (
     <div data-testid="stock-toolbar" className="sticky top-[var(--shell-header-height)] z-20 flex flex-wrap items-center gap-x-2 border-b border-border bg-background @5xl/stock:flex-nowrap">
-      <TabStripNav aria-label="Stock location" activeKey={location}
-        className="flex w-full min-w-0 items-center justify-between gap-1 overflow-x-auto @lg/stock:justify-start @lg/stock:gap-3 @5xl/stock:flex-1">
-        {tabs.map(({ id, name, icon: Icon }) => (
-          <Button key={id} surface="filter-tab" data-testid={'stock-location-' + id}
-            aria-current={id === location ? 'page' : undefined} onClick={() => onLocation(id)}
-            className="shrink-0">
-            <Icon aria-hidden className="hidden size-icon @xs/stock:block" />{name}
-          </Button>
-        ))}
-      </TabStripNav>
+      <StockLocationTabs active={location} locations={locations} onLocation={onLocation} />
       <div className="flex min-w-0 flex-1 items-center gap-1 @5xl/stock:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button surface="tool" data-testid="stock-mobile-groups" className="min-w-0" aria-label={'Groups, ' + current.name}>
               {current.key === 'all' ? <ListFilter aria-hidden /> : <GroupIcon name={current.name} />}
-              <span className="truncate">{current.key === 'all' ? 'Groups' : current.name}</span>
+              <span className={van ? 'hidden truncate @xs/stock:inline' : 'truncate'}>
+                {current.key === 'all' ? 'Groups' : current.name}
+              </span>
               <ChevronDown aria-hidden className="shrink-0" />
             </Button>
           </DropdownMenuTrigger>
@@ -115,6 +146,11 @@ export function StockToolbar(props: ToolbarProps) {
           <Button surface="tool" data-testid="stock-view-shelf" aria-pressed={shelves} onClick={() => onShelves(true)}>Shelf</Button>
         </div>
       )}
+      <Button surface="tool" data-testid="stock-location-all" aria-label="All locations" title="All locations" aria-pressed={location === 'all'}
+        className="shrink-0" onClick={() => onLocation('all')}>
+        <Boxes aria-hidden />
+        <span className={van ? 'hidden @lg/stock:inline' : ''}>All locations</span>
+      </Button>
       {children}
     </div>
   );

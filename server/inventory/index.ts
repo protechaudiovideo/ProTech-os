@@ -73,7 +73,8 @@ export function inventoryRoutes(): Router {
         }
         const canReadProjects = atLeast(p.access.projects ?? "none", "view") && hasScope(p, "projects", "view");
         if (projectId !== undefined && !canReadProjects) return next(forbidden());
-        const overview = await reservationOverview(canReadProjects, projectId);
+        const canEditProjects = p.via === "session" && atLeast(p.access.projects ?? "none", "edit");
+        const overview = await reservationOverview(canReadProjects, projectId, undefined, canEditProjects);
         if (!projectId && req.query.conflict !== undefined) {
           const conflict = await reservationConflictReview(p, req.query.conflict, new Set(overview.folders.map(f => f.id)));
           if (conflict) return res.json({ ...overview, conflict });

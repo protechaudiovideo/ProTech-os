@@ -20,11 +20,14 @@ export async function inventoryFulfillment(db: Db, items: Item[]) {
 
   // Read all lines together. A request or a PO can precede the Projects
   // quantity update. Never expose purchasing, cost or other job details.
-  const { rows } = await db.execute<{ id: string; room: number; folder: number }>(sql`
+  const { rows } = await db.execute<{ id: string; room: number; folder: number; staged: number }>(sql`
     with connection as (select exists (
       select 1 from projects.feature_settings where id='inventory_app' and enabled
     ) as connected)
     select i.id,
+      coalesce((select max(d.requested_qty) from inventory.project_inventory_deductions d
+        where d.project_item_id=i.id and d.project_id=i.project_id and d.result='applied'
+          and d.to_status='Staged' and d.restored_at is null),0)::int as staged,
       coalesce((select sum(c.quantity) from purchasing.room_requirements r
         join purchasing.custody c on c.requirement_id=r.id
         where r.item_id=i.id and r.project_id=i.project_id and r.archived_at is null
@@ -54,7 +57,7 @@ export async function inventoryFulfillment(db: Db, items: Item[]) {
     // Other legacy lines can record an actual locker transfer. The same units
     // can appear in more than one source, so never add the quantities together.
     const locker = item.lastUpdatedStatus1?.trim().toLowerCase() === 'inventory' ? 0 : item.qtyFromLocker ?? 0;
-    if (Math.max(locker, row.room, row.folder) >= item.qtyRequired!) {
+    if (Math.max(locker, row.room, row.folder, row.staged) >= item.qtyRequired!) {
       fulfilled.add(item.id);
     }
   }

@@ -28,6 +28,7 @@ test('a reservation opens its source job, even with duplicate names, and returns
   });
   await page.goto('/inventory/inventory');
   await page.getByTestId('reservation-shortcut').click();
+  await page.getByTestId('stock-set-aside').click();
   await expect(page.getByTestId('reservation-folder-manual')).toBeVisible();
   await page.getByTestId('reservation-folder-held').click();
   await expect(page.getByTestId('reserved-stock')).toContainText('Speaker');
