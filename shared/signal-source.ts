@@ -24,7 +24,8 @@ function recorder(luma: boolean, mx: boolean, model: string): SignalProfile {
     input('audio-in', 'Audio in', 'analog', 'RCA · mono'),
     out('audio-out', 'Audio out', 'analog', 'RCA · mono'),
   ];
-  if (!luma) ports.push(host('usb-front', 'Front USB', 'USB 2.0', 'front'), host('usb-rear', 'Rear USB', 'USB 2.0', 'rear'));
+  if (luma) ports.push(host('usb-rear-1', 'Rear USB 3.0', 'USB-A 3.0', 'rear'), host('usb-rear-2', 'Rear USB', 'USB-A', 'rear'));
+  else ports.push(host('usb-front', 'Front USB', 'USB 2.0', 'front'), host('usb-rear', 'Rear USB', 'USB 2.0', 'rear'));
   if (luma || mx) {
     ports.push(...bank(luma ? 8 : 4, i => input('alarm-in-' + i, 'Alarm in ' + i, 'contact', 'Alarm terminal')),
       ...bank(luma ? 4 : 2, i => out('alarm-out-' + i, 'Alarm out ' + i, 'relay', 'Alarm terminal')));
@@ -78,14 +79,18 @@ function musicServer(m3: boolean): SignalProfile {
         out('coax-' + letter, 'Digital coax ' + letter, 'coax', 'RCA · S/PDIF'),
         out('optical-' + letter, 'Optical ' + letter, 'optical', 'TOSLINK'));
     }
-    ports.push(...bank(3, i => out('trigger-' + i, 'Trigger ' + i, 'trigger', '12 V · 100 mA')));
+    ports.push(
+      ...bank(3, i => out('trigger-' + i, 'Trigger out ' + 'ABC'[i - 1], 'trigger', '12 V DC · 100 mA', { face:'rear' })),
+      ...bank(4, i => input('preset-' + i, 'Preset in ' + i, 'trigger', '5–24 V AC/DC', { face:'rear' })),
+    );
   } else {
     ports.push(out('line-out', 'Line out', 'analog', 'RCA pair'), coax(),
       out('usb-dac', 'USB audio', 'usb', 'USB host', { note: 'Use an external USB DAC.' }));
   }
   return {
     label: m3 ? 'Autonomic M3' : 'Autonomic MMS-1e',
-    source: 'https://www.snapav.com/shop/en/snapav/' + (m3 ? 'au-m3' : 'au-mms-1e'),
+    source: m3 ? 'https://autonomic.biz/content/spec_sheets/Autonomic%20M3%20Spec%20Sheet.pdf#page=2'
+      : 'https://autonomic.biz/autonomic-mms-1e-music-streamer/',
     note: m3 ? 'A, B and C are three streams. Each has several physical outputs.'
       : 'The analog, digital coax and HDMI outputs mirror one stream.',
     ports,
@@ -135,12 +140,17 @@ function streamLink(): SignalProfile {
 function bluesound(): SignalProfile {
   return {
     label: 'Bluesound Professional B100S',
-    source: 'https://bluesoundprofessional.com/wp-content/uploads/2019/06/Bluesound-Professional-B100S-OM_EN.pdf#page=6',
+    source: 'https://bluesoundprofessional.com/wp-content/uploads/2019/06/Bluesound-Professional-B100S-OM_EN.pdf#page=5',
+    note: 'The manual and setup guide show IR and trigger inputs. The product page lists a trigger output. Check the markings on the installed unit before connecting.',
     ports: [
       input('line-in', 'Mic / line in', 'balanced', 'Phoenix · L/R'),
       out('line-out', 'Line out', 'balanced', 'Phoenix · L/R'),
       out('sub-out', 'Subwoofer out', 'sub', 'Balanced Phoenix', { note:'Verify the receiving input and cable.' }),
-      coax(), optical(), out('trigger', 'Trigger out', 'trigger', '12 V'), host('usb', 'USB storage', 'USB-A'),
+      coax(), optical(),
+      // A new key prevents legacy trigger-out links from silently changing direction on refresh.
+      input('ir-in', 'IR in', 'ir', 'Phoenix · IR in', { face:'rear' }),
+      input('trigger-in', 'Trigger in', 'trigger', 'Phoenix · 12 V DC', { face:'rear' }),
+      host('usb', 'USB storage', 'USB-A', 'rear'),
     ],
   };
 }
@@ -148,12 +158,12 @@ function bluesound(): SignalProfile {
 function fios(mini: boolean): SignalProfile {
   return {
     label: 'Verizon Fios TV One' + (mini ? ' Mini' : ''),
-    source: 'https://www.verizon.com/business/resources/userguides/vms-4100-new-ethernet.pdf#page=' + (mini ? 6 : 5),
+    source: 'https://www.verizon.com/content/dam/verizon/support/consumer/documents/vms_4100_new_ethernet.pdf#page=' + (mini ? 6 : 5),
     ports: [
       hdmi('TV connection'),
       input('coax-in', 'Fios coax in', 'other', 'F-type', { protocol:'fios-coax' }),
       out('composite', 'Composite A/V', 'video', mini ? 'Fios adapter' : 'RCA', { protocol:'composite' }),
-      ...mini ? [] : [optical(), out('component', 'Component video', 'video', 'RCA', { protocol:'component' })],
+      ...mini ? [] : [optical()],
     ],
     note: mini ? 'Coax is optional for a wireless Mini.' : 'Use the coax service connection.',
   };

@@ -6,7 +6,7 @@ const origin = 'https://docs.originacoustics.com/wp-content/uploads/';
 const episode = 'https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Amplifiers/';
 const triad = 'https://docs.control4.com/docs/product/';
 
-function jack(id: string, label: string, kind: SignalKind, direction: 'in' | 'out', connector: string,
+function jack(id: string, label: string, kind: SignalKind, direction: SignalPort['direction'], connector: string,
   options: Pick<SignalPort, 'claims' | 'protocol' | 'note' | 'arc'> = {}): SignalPort {
   return { id, label, kind, direction, connector, face: 'rear', ...options };
 }
@@ -179,6 +179,7 @@ function triadAudio(model: string): SignalProfile | undefined {
     ports: [...stereoSpeakers('Binding posts'), stereoIn(), stereoOut(), subOut(), returnAudio('earc'),
       jack('optical', 'Optical in', 'optical', 'in', 'TOSLINK', { claims: ['digital'], note: 'Stereo PCM only.' }),
       jack('coax', 'Coax in', 'coax', 'in', 'Coaxial RCA', { claims: ['digital'], note: 'Stereo PCM only.' }),
+      jack('usb', 'USB storage', 'usb', 'out', 'USB host', { note: 'USB-A 2.0 for local media storage.' }),
       jack('ir1', 'IR 1', 'ir', 'out', '3.5 mm'), jack('ir2', 'IR 2', 'ir', 'out', '3.5 mm')],
   };
   if (model !== 'TS-AMS8-V2' && model !== 'TS-AMS16') return;
@@ -203,6 +204,13 @@ function triadAudio(model: string): SignalProfile | undefined {
   };
 }
 
+function globalInputs() {
+  return ['A', 'B'].flatMap(id => [
+    jack('global' + id, 'Global ' + id + ' in', 'analog', 'in', 'Stereo RCA'),
+    jack('loop' + id, 'Global ' + id + ' loop', 'analog', 'out', 'Stereo RCA'),
+  ]);
+}
+
 function episodeAmp(model: string): SignalProfile | undefined {
   const label = 'Episode ' + model;
   const match = /^EA-(RSP|DYN)-(2|8|12|16)D-(?:100|200)$/.exec(model);
@@ -217,11 +225,7 @@ function episodeAmp(model: string): SignalProfile | undefined {
     }
     if (response) ports.push(jack('ir-in', 'IR in', 'ir', 'in', '3.5 mm'), jack('ir-out', 'IR out', 'ir', 'out', '3.5 mm'));
     else {
-      for (const id of ['A', 'B']) {
-        ports.push(jack('global' + id, 'Global ' + id + ' in', 'analog', 'in', 'Stereo RCA'));
-        ports.push(jack('loop' + id, 'Global ' + id + ' loop', 'analog', 'out', 'Stereo RCA'));
-      }
-      ports.push(jack('optical-in', 'Optical in', 'optical', 'in', 'TOSLINK'),
+      ports.push(...globalInputs(), jack('optical-in', 'Optical in', 'optical', 'in', 'TOSLINK'),
         jack('optical-out', 'Optical loop', 'optical', 'out', 'TOSLINK'));
     }
     ports.push(...triggers());
@@ -237,20 +241,37 @@ function episodeAmp(model: string): SignalProfile | undefined {
     for (const i of [1, 2]) {
       ports.push(jack('out' + i, 'Channel ' + i, 'speaker', 'out', 'Screw terminals', { claims: ['out' + i] }));
       ports.push(jack('line' + i, '70 V ' + i, 'distributed', 'out', 'Screw terminals', { claims: ['out' + i] }));
-      ports.push(jack('balanced' + i, 'Balanced ' + i, 'balanced', 'in', 'Screw terminals', { claims: ['in' + i] }));
+      ports.push(jack('balanced' + i, 'Balanced in ' + i, 'balanced', 'in', 'Screw terminals', { claims: ['in' + i] }));
+      ports.push(jack('balanced-out-' + i, 'Balanced loop ' + i, 'balanced', 'out', 'Screw terminals'));
     }
     ports.push(jack('bridge', 'Bridge 1 + 2', 'speaker', 'out', 'Screw terminals', { claims }),
       jack('rca', 'Line in 1/2', 'analog', 'in', 'Stereo RCA', { claims: ['in1', 'in2'] }),
-      jack('loop', 'Line out 1/2', 'analog', 'out', 'Stereo RCA'), ...triggers());
+      jack('loop', 'Line out 1/2', 'analog', 'out', 'Stereo RCA'),
+      jack('coax-in', 'Digital in', 'coax', 'in', 'Coaxial RCA'),
+      jack('coax-out', 'Digital out', 'coax', 'out', 'Coaxial RCA'),
+      jack('serial', 'RS-232', 'serial', 'both', 'RJ45'), ...triggers());
     return {
-      label, ports, source: episode + 'ManualsAndGuides/EA-AMP-HYB-2D-X000_Manual_190403_1120.pdf#page=8',
+      label, ports, source: episode + 'ManualsAndGuides/EA-AMP-HYB-2D-X000_Manual_190403_1120.pdf#page=7',
       note: 'Verify each channel mode and the total 70 V tap load. Bridge mode uses both channels.',
     };
   }
   if (model === 'EA-AMP-8D-70A') return {
-    label, source: episode + 'Cutsheets/EA-AMP-8D-70A_CS.pdf',
-    ports: Array.from({ length: 8 }, (_, i) => jack('out' + (i + 1), 'Channel ' + (i + 1), 'speaker', 'out', 'Speaker terminals')),
-    note: 'Individual outputs only. Check bridge settings before assignment. The 70 W rating is per channel.',
+    label, source: episode + 'ManualsAndGuides/EA-AMP-8-12D-70A_Manual_170301-1130.pdf#page=6',
+    ports: [
+      ...Array.from({ length: 8 }, (_, i) => jack('out' + (i + 1), 'Channel ' + (i + 1), 'speaker', 'out', 'Speaker terminals')),
+      ...Array.from({ length: 4 }, (_, i) => {
+        const odd = 2 * i + 1;
+        const even = odd + 1;
+        return jack('bridge' + (i + 1), 'Bridge ' + odd + ' + ' + even, 'speaker', 'out', 'Speaker terminals', {
+          claims: ['out' + odd, 'out' + even],
+          note: '8 Ω minimum. Use input ' + even + ' and check the bridge markings on page 9 of the manual.',
+        });
+      }),
+      ...Array.from({ length: 4 }, (_, i) => jack('in' + (i + 1),
+        'Line in ' + (2 * i + 1) + '/' + (2 * i + 2), 'analog', 'in', 'Stereo RCA')),
+      ...globalInputs(), ...triggers(),
+    ],
+    note: 'Confirm bridge mode before assigning a pair. A bridge reserves both channels and requires an 8 Ω minimum load.',
   };
 }
 

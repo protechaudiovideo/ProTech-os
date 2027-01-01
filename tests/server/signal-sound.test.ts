@@ -100,5 +100,33 @@ it('uses mutually exclusive matrix formats, global loops and bridged zones on ac
   const hybrid = unit('Episode', 'EA-AMP-HYB-2D-1000');
   expect(occupied(hybrid, 'line1')('bridge')).toBe(true);
   expect(occupied(hybrid, 'line1')('out2')).toBe(false);
-  expect(unit('Episode', 'EA-AMP-8D-70A').ports.filter(p => p.kind === 'speaker')).toHaveLength(8);
+  const legacy = unit('Episode', 'EA-AMP-8D-70A');
+  expect(legacy.ports.filter(p => p.kind === 'speaker' && p.id.startsWith('out'))).toHaveLength(8);
+  for (let pair = 1; pair <= 4; pair++) {
+    const odd = 'out' + (pair * 2 - 1);
+    const even = 'out' + (pair * 2);
+    const bridge = 'bridge' + pair;
+    expect(get(legacy, bridge).claims).toEqual([odd, even]);
+    expect(occupied(legacy, odd)(bridge)).toBe(true);
+    expect(occupied(legacy, bridge)(even)).toBe(true);
+    expect(occupied(legacy, odd)(even)).toBe(false);
+  }
+});
+
+it('exposes Episode source, loop, control and Triad storage connections independently of speaker outputs', () => {
+  const hybrid = unit('Episode', 'EA-AMP-HYB-2D-1000');
+  const legacy = unit('Episode', 'EA-AMP-8D-70A');
+  expect(get(hybrid, 'serial')).toMatchObject({ connector: 'RJ45', kind: 'serial', direction: 'both' });
+  expect(mates(get(hybrid, 'coax-in'), get(unit('Sonos', 'Port'), 'digital'))).toBe(true);
+  expect(get(hybrid, 'coax-out')).toMatchObject({ kind: 'coax', direction: 'out' });
+  for (const i of [1, 2]) {
+    expect(occupied(hybrid, 'rca')('balanced' + i)).toBe(true);
+    expect(occupied(hybrid, 'rca')('balanced-out-' + i)).toBe(false);
+    expect(get(hybrid, 'balanced-out-' + i)).toMatchObject({ kind: 'balanced', direction: 'out' });
+  }
+  expect(mates(get(hybrid, 'trigger-out'), get(legacy, 'trigger-in'))).toBe(true);
+  expect(legacy.ports.filter(p => p.kind === 'analog' && p.direction === 'in')).toHaveLength(6);
+  expect(mates(get(legacy, 'loopB'), get(hybrid, 'rca'))).toBe(true);
+  expect(get(legacy, 'in4').label).toBe('Line in 7/8');
+  expect(get(unit('Triad', 'TS-SA1-200'), 'usb')).toMatchObject({ kind: 'usb', direction: 'out', connector: 'USB host' });
 });

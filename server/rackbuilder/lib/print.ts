@@ -1,7 +1,6 @@
-// Print / PDF (D-42, plan 5.10): page 1 the front elevation (ProTech logo, job, rack name, date, locked by); page 2 the
-// equipment schedule; page 3 device and cable labels on an Avery 5160-style sheet (30 labels, 1" x 2-5/8"), each device
-// label with a QR code back to the job. The technician copy never has prices; the office copy (managers only, checked
-// by the route) adds unit and extended prices to the schedule.
+// Technician and office copies include a schedule. The illustrated copy
+// uses the same flat drawings as the mobile builder, without prices. Avery
+// device and cable labels are appended only when requested.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
@@ -12,7 +11,7 @@ import { drawWiring, wiringLabels } from './wiring-print';
 import type { WiringPlan } from '@shared/rack-wiring';
 import { qrMatrix } from './qr';
 
-export type Copy = 'technician' | 'office';
+export type Copy = 'technician' | 'office' | 'illustrated';
 export interface PrintInput {
   doc: RackDoc;
   wiring?: WiringPlan;
@@ -28,7 +27,8 @@ export interface PrintInput {
   /** Office copy only: sell price per device id (dollars). */
   prices?: Map<string, number | null>;
   /** Where the QR codes point (the job in ProTech OS). */
-  qrUrl: string;
+  qrUrl?: string;
+  labels?: boolean;
 }
 
 // PDF standard fonts use WinAnsi; replace what they cannot draw instead of failing on a name.
@@ -95,7 +95,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
       page.drawImage(logoImg, { x: M, y: y - h, width: w, height: h });
     }
     page.drawText(safe(title), { x: W - M - bold.widthOfTextAtSize(safe(title), 15), y: y - 14, size: 15, font: bold, color: ink });
-    const sub = `${input.copy === 'office' ? 'Office copy' : 'Technician copy'}  |  Printed ${day(input.printedAt)}`;
+    const sub = `${input.copy === 'office' ? 'Office copy' : input.copy === 'illustrated' ? 'Illustrated copy' : 'Technician copy'}  |  Printed ${day(input.printedAt)}`;
     page.drawText(safe(sub), { x: W - M - regular.widthOfTextAtSize(safe(sub), 8), y: y - 28, size: 8, font: regular, color: muted });
     y -= 50;
     page.drawText(fit(bold, doc.rack.name, 13, W - 2 * M), { x: M, y, size: 13, font: bold, color: ink });
@@ -114,7 +114,12 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
   const t = input.totals;
   const load = (t.estimatedWattsCount ? '~' : '') + num(t.watts, ' W') + (t.unknown.watts ? ' known' : '');
   let y = 0;
-  for (const face of ['front', 'rear']) {
+  const style = {regular,bold,header,footer};
+  const illustrated = input.copy === 'illustrated' && await import('./print-illustrated');
+  const art = illustrated && (await import('./print-art')).printArt(pdf,bytes);
+  if (illustrated && art) {
+    await illustrated.drawElevations(pdf, input, art, style);
+  } else for (const face of ['front', 'rear']) {
     if (face === 'rear' && !doc.devices.some(p => p.face === 'rear')) continue;
     const p1 = pdf.addPage([W, H]);
     y = header(p1, face === 'rear' ? 'Rack elevation - rear mounts' : 'Rack elevation - front');
@@ -217,47 +222,57 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     (office ? `  |  Equipment ${money(grand)}` : '');
   page.drawText(fit(bold, sum, 8.5, W - 2 * M), { x: M, y: y - 4, size: 8.5, font: bold, color: ink });
   footer(page);
+  if (illustrated) illustrated.drawScheduleChecks(pdf, page, y - 25, input, style);
 
-  // ---------- Page 3+: Avery 5160-style labels ----------
-  const labels: { title: string; lines: string[]; qr: boolean; custom?: boolean }[] = [];
-  const rackShort = doc.rack.name;
-  for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
-    const s = specs.get(p.modelId);
-    if (s && !s.missing && isFiller(s)) continue;
-    const ru = (s && !s.missing ? placeableRu(s) : null) ?? 1;
-    const pos = `${ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`}${sideTag(p)}`;
-    const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
-    labels.push({ title: name, lines: [`${rackShort}  ${pos}`, job ? `${job.customerName ?? job.name}` : input.clientName], qr: true });
+  if (input.wiring) {
+    const panels = art ? await art.panels(input.wiring.panels) : undefined;
+    drawWiring(pdf, input.wiring, { ...style, panels });
+    if (illustrated && art && input.wiring.signals) {
+      await illustrated.drawEquipment(pdf, input.wiring.signals, art, style);
+    }
   }
-  for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
-    const s = specs.get(p.modelId);
-    if (s && !s.missing && isFiller(s)) continue;
-    const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
-    labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}${sideTag(p)}`, lines: [name], qr: false });
-  }
-  if (input.wiring && (input.wiring.panels.length || input.wiring.signals?.links.length)) {
-    drawWiring(pdf, input.wiring, { regular, bold, header, footer });
-    labels.push(...wiringLabels(input.wiring, regular));
-  }
-  const perPage = 30, labelW = 189, labelH = 72, pitchX = 198, top = H - 36, leftEdge = 13.5;
-  for (let start = 0; start < Math.max(labels.length, 1); start += perPage) {
-    const lp = pdf.addPage([W, H]);
-    lp.drawText(safe(`Labels: ${doc.rack.name} (Avery 5160 / 1" x 2-5/8")`), { x: leftEdge + 6, y: H - 22, size: 7, font: regular, color: muted });
-    if (!labels.length) lp.drawText('No devices to label yet.', { x: leftEdge + 10, y: top - 30, size: 9, font: regular, color: muted });
-    labels.slice(start, start + perPage).forEach((l, i) => {
-      const col = i % 3, row = Math.floor(i / 3);
-      const x = leftEdge + col * pitchX, ly = top - (row + 1) * labelH;
-      lp.drawRectangle({ x, y: ly, width: labelW, height: labelH, borderColor: rgb(0.88, 0.89, 0.9), borderWidth: 0.3 });
-      let tx = x + 8;
-      if (l.qr) { drawQr(lp, input.qrUrl, x + 4, ly + 6, 60); tx = x + 68; }
-      const tw = x + labelW - 6 - tx;
-      lp.drawText(fit(bold, l.title, 9, tw), { x: tx, y: ly + labelH - 22, size: 9, font: bold, color: ink });
-      const compact = l.custom && (l.lines.length > 3 || l.lines.some(t => regular.widthOfTextAtSize(safe(t), 8) > tw));
-      const size = compact ? 7 : 8;
-      l.lines.forEach((t2, k) => lp.drawText(fit(regular, t2, size, tw), {
-        x: tx, y: ly + labelH - (compact ? 32 + k * 8 : 36 + k * 12), size, font: regular, color: ink,
-      }));
-    });
+
+  // Preserve the existing direct-call contract for legacy callers passing a
+  // QR target. The illustrated report never appends labels by default.
+  if (input.labels ?? (input.copy !== 'illustrated' && !!input.qrUrl)) {
+    // ---------- Page 3+: Avery 5160-style labels ----------
+    const labels: { title: string; lines: string[]; qr: boolean; custom?: boolean }[] = [];
+    const rackShort = doc.rack.name;
+    for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
+      const s = specs.get(p.modelId);
+      if (s && !s.missing && isFiller(s)) continue;
+      const ru = (s && !s.missing ? placeableRu(s) : null) ?? 1;
+      const pos = `${ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`}${sideTag(p)}`;
+      const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
+      labels.push({ title: name, lines: [`${rackShort}  ${pos}`, job ? `${job.customerName ?? job.name}` : input.clientName], qr: true });
+    }
+    for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
+      const s = specs.get(p.modelId);
+      if (s && !s.missing && isFiller(s)) continue;
+      const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
+      labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}${sideTag(p)}`, lines: [name], qr: false });
+    }
+    if (input.wiring) labels.push(...wiringLabels(input.wiring, regular));
+    const perPage = 30, labelW = 189, labelH = 72, pitchX = 198, top = H - 36, leftEdge = 13.5;
+    for (let start = 0; start < Math.max(labels.length, 1); start += perPage) {
+      const lp = pdf.addPage([W, H]);
+      lp.drawText(safe(`Labels: ${doc.rack.name} (Avery 5160 / 1" x 2-5/8")`), { x: leftEdge + 6, y: H - 22, size: 7, font: regular, color: muted });
+      if (!labels.length) lp.drawText('No devices to label yet.', { x: leftEdge + 10, y: top - 30, size: 9, font: regular, color: muted });
+      labels.slice(start, start + perPage).forEach((l, i) => {
+        const col = i % 3, row = Math.floor(i / 3);
+        const x = leftEdge + col * pitchX, ly = top - (row + 1) * labelH;
+        lp.drawRectangle({ x, y: ly, width: labelW, height: labelH, borderColor: rgb(0.88, 0.89, 0.9), borderWidth: 0.3 });
+        let tx = x + 8;
+        if (l.qr && input.qrUrl) { drawQr(lp, input.qrUrl, x + 4, ly + 6, 60); tx = x + 68; }
+        const tw = x + labelW - 6 - tx;
+        lp.drawText(fit(bold, l.title, 9, tw), { x: tx, y: ly + labelH - 22, size: 9, font: bold, color: ink });
+        const compact = l.custom && (l.lines.length > 3 || l.lines.some(t => regular.widthOfTextAtSize(safe(t), 8) > tw));
+        const size = compact ? 7 : 8;
+        l.lines.forEach((t2, k) => lp.drawText(fit(regular, t2, size, tw), {
+          x: tx, y: ly + labelH - (compact ? 32 + k * 8 : 36 + k * 12), size, font: regular, color: ink,
+        }));
+      });
+    }
   }
   const total = pdf.getPageCount();
   pdf.getPages().forEach((pg, i) => pg.drawText(`Page ${i + 1} of ${total}`, { x: W - M - 50, y: 22, size: 7, font: regular, color: muted }));

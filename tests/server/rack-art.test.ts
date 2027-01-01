@@ -53,6 +53,12 @@ describe('rack equipment illustrations', () => {
     }
   });
 
+  it('keeps the iTach learner and IR output bank on opposite faces',()=>{
+    expect(draw('IP2IR')).toContain('IR LEARN');
+    expect(draw('IP2IR')).not.toContain('data-ir="output"');
+    expect(draw('IP2IR','rear').match(/data-ir="output"/g)).toHaveLength(3);
+  });
+
   it('shows the correct outlet count and the port side of rear and front Araknis models', () => {
     for (const count of [6, 12]) {
       expect(draw('WB-800-IPVM-' + count, 'rear').match(/CONTROLLED /g)).toHaveLength(count);

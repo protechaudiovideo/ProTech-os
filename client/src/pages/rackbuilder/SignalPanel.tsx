@@ -1,4 +1,5 @@
 import { FieldCheck, FloorLocation } from './FieldCheck';
+import { DestinationSearch } from './DestinationSearch';
 import { TerminalFace } from './TerminalFace';
 import { CircuitEditor } from './CircuitEditor';
 import { RouteEditor } from './RouteEditor';
@@ -18,7 +19,8 @@ import { cn } from '@/lib/utils';
 import { FIELD_TYPES, signalNames, type FieldPortEdit, type SignalChange, type SignalPlan,
   type SignalPort, type SignalUnit, type Terminal } from '@shared/signal-types';
 import { attached, blocked, branch, protectedLink, streamLink, choices, describe, opposite, resolve, same, signalRuns } from '@shared/signal-wiring';
-import { socketName, type WiringPlan } from '@shared/rack-wiring';
+import { networkName, type NetworkEnd } from '@shared/network-ports';
+import { panelSockets, socketName, type WiringPlan } from '@shared/rack-wiring';
 import { CoreFace, SpeakerFace, hasSpeakerFace } from './SpeakerFace';
 
 interface Props {
@@ -27,6 +29,7 @@ interface Props {
   plan: SignalPlan;
   busy: boolean;
   portId?: string;
+  onNetwork?:()=>void;
   onEdit?: (edit: SignalChange) => Promise<unknown>;
   onOpen: (terminal: Terminal) => void;
 }
@@ -76,7 +79,7 @@ function info(port: SignalPort) {
     port.arc === 'earc' ? 'eARC' : port.arc?.toUpperCase(),port.manual && 'Field added'].filter(Boolean).join(' · ');
 }
 
-export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Props) {
+export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNetwork}:Props) {
   const [id,select] = useState(portId ?? unit.ports[0]?.id);
   const port = unit.ports.find(p => p.id === id) ?? unit.ports[0];
   const selected = {unit:unit.id,port:port?.id ?? ''};
@@ -89,11 +92,10 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
     secondary ? 'Edit this speaker from the amplifier circuit.' : port && blocked(plan,unit,port,link);
   const [mode,setMode] = useState<'assign'|'port'|'remove'|'disconnect'>();
   const [label,setLabel] = useState('');
-  const [query,setQuery] = useState('');
-  const [target,setTarget] = useState<Terminal>();
+  const [destination,setDestination] = useState('');
   const [error,setError] = useState('');
   const top = useRef<HTMLDivElement>(null);
-  const reset = () => { setMode(undefined); setError(''); setQuery(''); setTarget(undefined); };
+  const reset = () => { setMode(undefined); setError(''); setDestination(''); };
   const save = async (edit: SignalChange) => {
     if (!onEdit || busy) return;
     try {
@@ -110,17 +112,18 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
     top.current?.scrollIntoView({block:'nearest'});
   };
   const options = mode === 'assign' ? choices(plan,selected) : [];
-  const filtered = options.filter(x => (x.unit.name+' '+x.port.label).toLowerCase().includes(query.trim().toLowerCase()));
-  const groups = new Map<string,typeof options>();
-  for (const option of filtered) {
-    const group = groups.get(option.unit.id) ?? [];
-    group.push(option); groups.set(option.unit.id,group);
-  }
-  const valid = target && options.some(x=>x.unit.id===target.unit && x.port.id===target.port);
+  const destinations = options.map(({unit,port})=>({
+    id: JSON.stringify([unit.id,port.id]),
+    label: unit.name + ' · ' + port.label,
+    detail: [unit.location && !unit.name.includes(unit.location) && unit.location,unit.peer?.name].filter(Boolean).join(' · '),
+    terminal: {unit:unit.id,port:port.id},
+  }));
+  const target = destinations.find(d=>d.id===destination)?.terminal;
   const heading = hasSpeakerFace(unit) ? 'Speaker outputs' : 'Connections';
   return <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]" data-testid="signal-panel">
     <div ref={top} className="flex items-center justify-between gap-2">
       <h3 className="font-semibold">{heading}</h3>
+      {onNetwork && <Button variant="link" size="inline" disabled={busy || !!mode} aria-label="Network ports" onClick={onNetwork}>Network</Button>}
       <span className="text-small text-muted-foreground">{plan.links.filter(l=>l.from.unit===unit.id || l.to.unit===unit.id).length} connected</span>
     </div>
     {unit.peer && <p className="text-small text-muted-foreground">Other rack · {unit.peer.name}</p>}
@@ -137,7 +140,9 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
         {onEdit && !mode && !reason && <Button size="sm" disabled={busy} onClick={() => {
           const paired = !other && unit.part && (port.kind === 'hdmiCat' || port.kind === 'other') ?
             choices(plan,selected).filter(c=>c.unit.sourceKey===unit.sourceKey) : [];
-          setTarget(paired.length===1 ? {unit:paired[0].unit.id,port:paired[0].port.id} : other); setLabel(link?.label ?? ''); setMode('assign');
+          const initial = paired.length===1 ? {unit:paired[0].unit.id,port:paired[0].port.id} : other;
+          setDestination(initial ? JSON.stringify([initial.unit,initial.port]) : '');
+          setLabel(link?.label ?? ''); setMode('assign');
         }}>{link?'Change':'Assign'}</Button>}
       </div>
       {port.note && <p className="text-small text-muted-foreground">{port.note}</p>}
@@ -153,21 +158,10 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
           onSave={onEdit && !readOnly && !secondary ? circuit=>onEdit({terminal:link.from,circuit}) : undefined}/>}
         <RouteEditor plan={plan} selected={selected} busy={busy} onSave={onEdit && !readOnly ? save : undefined}/>
       </>}
-      {mode === 'assign' && <form className="space-y-2" onSubmit={e=>{e.preventDefault(); if(target && valid) void save({terminal:selected,connect:target,label:label.trim()||undefined});}}>
+      {mode === 'assign' && <form className="space-y-2" onSubmit={e=>{e.preventDefault(); if(target) void save({terminal:selected,connect:target,label:label.trim()||undefined});}}>
         {options.length ? <>
-          {options.length > 8 && <label className="block text-small">Find a room or device
-            <Input value={query} onChange={e=>{setQuery(e.target.value);setTarget(undefined);}}/>
-          </label>}
-          <label className="block text-small">Connect to
-            <ChoiceField className="min-w-0 w-full truncate" aria-label="Connect to" value={target ? JSON.stringify([target.unit,target.port]) : ''}
-              onChange={e=>{const [unit,port] = JSON.parse(e.target.value || '[]');setTarget(unit?{unit,port}:undefined);}}>
-              <option value="">{filtered.length?'Choose a free port':'No matches'}</option>
-              {Array.from(groups,([key,list])=><optgroup key={key} label={list[0].unit.name}>
-                {list.map(x=><option key={x.port.id} value={JSON.stringify([key,x.port.id])}>{x.unit.name} · {x.port.label}</option>)}
-              </optgroup>)}
-            </ChoiceField>
-          </label>
-          {target && valid && <p className="text-small">{describe(plan,target)} · {info(resolve(plan,target)!.port)}</p>}
+          <DestinationSearch options={destinations} value={destination} onChange={setDestination} disabled={busy}/>
+          {target && <p className="text-small">{describe(plan,target)} · {info(resolve(plan,target)!.port)}</p>}
           <label className="block text-small">Cable label (optional)
             <Input maxLength={120} placeholder={port.kind==='speaker'?'Ceiling speaker – Kitchen left':'Living room'} value={label} onChange={e=>setLabel(e.target.value)}/>
           </label>
@@ -176,7 +170,7 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
         <div className="flex flex-wrap items-center justify-end gap-2">
           {link && <Button variant="ghost" className="mr-auto" type="button" disabled={busy} onClick={()=>setMode('disconnect')}>Disconnect</Button>}
           <Button variant="ghost" type="button" disabled={busy} onClick={reset}>Cancel</Button>
-          <Button type="submit" disabled={busy || !valid}>Save</Button>
+          <Button type="submit" disabled={busy || !target}>Save</Button>
         </div>
       </form>}
       {mode && ['remove','disconnect'].includes(mode) && <div className="flex flex-wrap items-center justify-end gap-2">
@@ -228,7 +222,8 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks}:Pro
 
 // Follow cables through devices, keeping each physical connection separate.
 // A matrix's active crosspoint is deliberately not inferred from its cables.
-export function Schematic({wiring,open,panel,busy,edit,floorLinks}:{
+export function Schematic({wiring,open,panel,busy,edit,floorLinks,network}:{
+  network:(end:NetworkEnd)=>void;
   wiring:WiringPlan;floorLinks?:FloorLinks;open:(terminal:Terminal)=>void;panel:(id:string,n?:number)=>void;
   busy:boolean;edit?:Props['onEdit'];
 }) {
@@ -297,8 +292,14 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks}:{
       })}
     </details>}
     {!filter && <WiringReview wiring={wiring} busy={busy} onOpen={open} onApply={edit} onPanel={panel}/>}
+    {wiring.network?.links.map(({a,b})=>{
+      if (a.port.startsWith('socket-') || b.port.startsWith('socket-')) return null;
+      const label = networkName(wiring,a)+' → '+networkName(wiring,b);
+      return matches(label) && <Button key={JSON.stringify(a)} surface="row" disabled={busy}
+        size="sm" className="w-full text-left whitespace-normal" onClick={()=>network(a)}>{label}</Button>;
+    })}
     {wiring.panels.map(p=>{
-      const sockets = p.sockets.filter(s=>s.sourceKey && matches([p.name,s.label,socketName(p,s),
+      const sockets = panelSockets(p).filter(s=>s.sourceKey && matches([p.name,s.label,socketName(p,s),
         socketFloorLink(floorLinks,s)?.roomName,...(filter?traceSocket(wiring,p,s).steps:[])].join(' ')));
       return !!sockets.length && <details key={p.deviceId} open={!!filter || undefined}>
         <DisclosureSummary>{p.name} · {sockets.length}</DisclosureSummary>

@@ -1,3 +1,7 @@
+import { networkConnectors } from '@shared/network-connectors';
+import { panelSockets } from '@shared/rack-wiring';
+import { speakerLayout, coreTargets } from '../../client/src/pages/rackbuilder/speaker-layout';
+import { terminalLayout } from '../../client/src/pages/rackbuilder/terminal-layout';
 import { signalRuns, streamLink } from '@shared/signal-wiring';
 import { wiringPathSchema } from './lib/path-schema';
 import { floorLinksFor } from './lib/floor-links';
@@ -20,7 +24,7 @@ import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { addFavorite } from './lib/products';
 import { lockNotice } from './lib/lock-notice';
 import { signalSchema, profiles } from './lib/signals';
-import { lockRack, unlockRack, home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
+import { lockRack, unlockRack, home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, networkEditSchema, wiringRevision, type RackView } from './lib/racks';
 import { InputError } from './lib/proposal-common';
 import { seedStarterDevices } from './lib/seed';
 import { users } from '@shared/schema';
@@ -76,13 +80,14 @@ const rackOut = (view: RackView, includeWiring = false) => {
           ...r,summary:routeSummary(view.wiring.signals!,r),issue:routeIssue(view.wiring.signals!,r)
         })),
       }),
-      paths:view.wiring.panels.flatMap(panel=>panel.sockets.filter(s=>s.sourceKey).map(s=>({
+      paths:view.wiring.panels.flatMap(panel=>panelSockets(panel).filter(s=>s.sourceKey).map(s=>({
         deviceId:panel.deviceId,number:s.number,...traceSocket(view.wiring,panel,s)
       }))),
       wiringRevision: wiringRevision(view.doc, view.wiring),
     }),
     totals: view.totals,
     checks: view.checks.map((c) => ({ check: c.label, ok: c.ok, problems: c.problems.map((p) => p.message) })),
+    illustratedPdf: `/api/rackbuilder/racks/${view.id}/print.pdf?version=${view.viewingVersion}&copy=illustrated`,
     technicianPdf: `/api/rackbuilder/racks/${view.id}/print.pdf?version=${view.viewingVersion}&copy=technician`,
     link: `/rack-builder/racks/${view.id}`,
   };
@@ -108,7 +113,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -156,21 +161,27 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_signal_ports', module: 'rackbuilder', access:'read', strictInput:true,
-  description: 'Look up model-specific AV, speaker and control port profiles for rack equipment and room endpoints. Includes kit parts, sources, shared channel restrictions and connector notes. An empty list means the port map needs review. Use rackbuilder_rack_get with includeWiring to see actual project connections, network and power.',
+  description: 'Look up model-specific AV, speaker and control port profiles for rack equipment and room endpoints. Check network for physical Ethernet, WAN, UPS Link and faceplate ports. Inspect drawing names for physical layouts vs connector guides. Includes kit parts, sources, shared channel restrictions and connector notes. An empty list means the port map needs review. Use rackbuilder_rack_get with includeWiring to see actual project connections, network and power.',
   input: { brand:z.string().max(100), model:z.string().max(255), sku:z.string().max(255).optional(), name:z.string().max(255).optional() },
   async handler({brand,model,sku,name}) {
-    return { profiles:profiles({brand,model,sku:sku ?? '',name:name ?? '',category:''}) };
+    const items = profiles({brand,model,sku:sku ?? '',name:name ?? '',category:''});
+    return {profiles:items,network:networkConnectors({brand,model,sku,name}) ?? null,
+      drawings:items.map(p=>{
+        const unit = {...p,id:'',sourceKey:'',name:p.label};
+        const core = p.label==='Control4 CORE 3' && coreTargets.every(([id])=>p.ports.some(port=>port.id===id));
+        return {label:p.label,part:p.part,drawing:terminalLayout(unit)?.name ?? ((core || speakerLayout(unit))?'Rear panel':null)};
+      })};
   },
 });
 
 registerTool({
   name: 'rackbuilder_rack_edit_wiring', module: 'rackbuilder', access: 'write', strictInput: true,
-  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Use {deviceId,number,path} for a patch, run, jack, injector, adapter or feed. Use {route:output,input} to confirm a video route, {terminal:output,circuit:{mode,drops,limit?,zone?,role?}} for speakers. Include the first input and every additional drop as {terminal,value?}. Null removes a path, route input or circuit. Use {terminal,inspection:{state,note?}} for planned, landed, tested or review only on actual field evidence. Never guess a route, tap or verification. A replacement clears cable verification. Respect owner and frozenBy. Re-read after conflicts. Returns updated wiring.',
+  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For Ethernet, WAN, faceplate or UPS Link use {network:{unit,port},target:{unit,port}} with wiring.network device key and port ID, or switch panel sourceKey and socket-N (including SFP). Choose a free target. Use target:null to disconnect. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Use {deviceId,number,path} for a patch, run, jack, injector, adapter or feed. Use {route:output,input} to confirm a video route, {terminal:output,circuit:{mode,drops,limit?,zone?,role?}} for speakers. Include the first input and every additional drop as {terminal,value?}. Null removes a path, route input or circuit. Use {terminal,inspection:{state,note?}} for planned, landed, tested or review only on actual field evidence. Never guess a route, tap or verification. A replacement clears cable verification. Respect owner and frozenBy. Re-read after conflicts. Returns updated wiring.',
   input: {
     rackId: z.string().guid(),
     expectedVersion: z.number().int().positive(),
     expectedWiringRevision: z.string().regex(/^[0-9a-f]{64}$/),
-    change: z.union([wiringLabelSchema, wiringSwapSchema, wiringPathSchema, signalSchema]),
+    change: z.union([wiringLabelSchema, wiringSwapSchema, wiringPathSchema, signalSchema, networkEditSchema]),
   },
   async handler({ rackId, expectedVersion, expectedWiringRevision, change }, ctx) {
     return rackRequest(async () => {

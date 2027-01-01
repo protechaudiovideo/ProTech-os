@@ -13,7 +13,7 @@ import { requireRole, type AuthedRequest } from '../lib/auth';
 import { InputError, id, parse } from '../lib/proposal-common';
 import { getJob, jobEquipment, searchJobs } from '../lib/job-link';
 import {
-  createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions, wiringLabelSchema, wiringSwapSchema,
+  createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions, wiringLabelSchema, wiringSwapSchema, networkEditSchema,
 } from '../lib/racks';
 import { renderRackPdf } from '../lib/print';
 import { lockNotice } from '../lib/lock-notice';
@@ -59,11 +59,11 @@ router.get('/racks/:id', requireRole('view'), async (req, res) => {
 router.put('/racks/:id', requireRole('edit'), async (req, res) => {
   const body = parse(z.object({ expectedVersion: z.number().int().min(1), doc: rackDocSchema,
     swap: wiringSwapSchema.optional(), labelEdit: wiringLabelSchema.optional(),
-    pathEdit:wiringPathSchema.optional(), signalEdit:signalSchema.optional(), expectedWiringRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
-  }).strict().refine(b => [b.swap,b.labelEdit,b.signalEdit,b.pathEdit].filter(Boolean).length <= 1 && (!(b.signalEdit || b.pathEdit) || b.expectedWiringRevision),
+    networkEdit:networkEditSchema.optional(), pathEdit:wiringPathSchema.optional(), signalEdit:signalSchema.optional(), expectedWiringRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).strict().refine(b => [b.swap,b.labelEdit,b.signalEdit,b.pathEdit,b.networkEdit].filter(Boolean).length <= 1 && (!(b.signalEdit || b.pathEdit || b.networkEdit) || b.expectedWiringRevision),
     'Edit one connection at a time using the current wiring revision'), req.body);
   const view = await saveRack(id(req.params.id), body.expectedVersion, body.doc as RackDoc, actor(req), 'person',
-    body.swap ?? body.labelEdit ?? body.pathEdit ?? body.signalEdit, body.expectedWiringRevision);
+    body.swap ?? body.labelEdit ?? body.pathEdit ?? body.signalEdit ?? body.networkEdit, body.expectedWiringRevision);
   res.json({ ...view, floorLinks:await floorLinksFor(view,req.principal) });
 });
 // @mcp rackbuilder_rack_history
@@ -91,7 +91,7 @@ router.post('/racks/:id/unlock', requireRole('manage'), async (req, res) => {
 const base = (req: Request) => env().APP_URL ?? `${req.protocol}://${req.get('x-forwarded-host') ?? req.get('host')}`;
 // @mcp rackbuilder_rack_get
 router.get('/racks/:id/print.pdf', requireRole('view'), async (req, res) => {
-  const copy = req.query.copy === 'office' ? 'office' : 'technician';
+  const copy = req.query.copy === 'office' ? 'office' : req.query.copy === 'illustrated' ? 'illustrated' : 'technician';
   // Prices are business finances: the office copy is for Rack Builder managers only (checked here, not just hidden).
   if (copy === 'office' && actor(req).role !== 'admin') throw new InputError('The office copy with prices is for managers. Print the technician copy.', 403);
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);
@@ -104,7 +104,7 @@ router.get('/racks/:id/print.pdf', requireRole('view'), async (req, res) => {
   }
   const bytes = await renderRackPdf({
     doc: view.doc, specs: view.specs, wiring: view.wiring, totals: view.totals, checks: view.checks, job: view.job, clientName: view.project.clientName,
-    locked: view.viewingVersion === view.version ? view.locked : null, version: view.viewingVersion, printedAt: new Date(), copy, prices,
+    locked: view.viewingVersion === view.version ? view.locked : null, version: view.viewingVersion, printedAt: new Date(), copy, prices, labels: req.query.labels === '1',
     qrUrl: `${base(req)}/rack-builder/${view.job ? `jobs/${view.job.id}` : `racks/${view.id}`}`,
   });
   const name = `${(view.job?.name ?? view.project.name)}-${view.doc.rack.name}`.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'rack';

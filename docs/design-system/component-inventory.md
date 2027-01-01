@@ -24,13 +24,13 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | --- | ---: |
 | adapter-field | 152 |
 | button | 10 |
-| combobox | 7 |
+| combobox | 8 |
 | dialog | 3 |
 | editor-material-name | 1 |
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 949 |
+| kit-field | 955 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -271,11 +271,13 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/purchasing/procurement.tsx](../../client/src/pages/purchasing/procurement.tsx) | kit-field 14 |
 | [pages/purchasing/returns.tsx](../../client/src/pages/purchasing/returns.tsx) | kit-field 11, native 1 |
 | [pages/purchasing/to-order.tsx](../../client/src/pages/purchasing/to-order.tsx) | kit-field 9 |
-| [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | kit-field 2 |
+| [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | kit-field 1 |
+| [pages/rackbuilder/DestinationSearch.tsx](../../client/src/pages/rackbuilder/DestinationSearch.tsx) | combobox 1 |
 | [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 5, native 1, summary 3 |
 | [pages/rackbuilder/Elevation.tsx](../../client/src/pages/rackbuilder/Elevation.tsx) | button 3 |
 | [pages/rackbuilder/EquipmentArt.tsx](../../client/src/pages/rackbuilder/EquipmentArt.tsx) | kit-field 1, summary 1 |
 | [pages/rackbuilder/RackPanelArt.tsx](../../client/src/pages/rackbuilder/RackPanelArt.tsx) | local-Switch 1 |
+| [pages/rackbuilder/SignalPanel.tsx](../../client/src/pages/rackbuilder/SignalPanel.tsx) | kit-field 7 |
 | [pages/rackbuilder/Wiring.tsx](../../client/src/pages/rackbuilder/Wiring.tsx) | button 2, kit-field 3, summary 1 |
 | [pages/rackbuilder/common.tsx](../../client/src/pages/rackbuilder/common.tsx) | kit-field 3 |
 | [pages/service/CaseWork.tsx](../../client/src/pages/service/CaseWork.tsx) | kit-field 4, native 1 |

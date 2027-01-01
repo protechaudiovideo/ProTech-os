@@ -1,36 +1,13 @@
-import type { SignalKind, SignalUnit } from '@shared/signal-types';
-
-// All geometry is in panel coordinates as viewed from the connection side.
-// A port can have several mutually exclusive functions. Draw one target per
-// physical terminal, and keep its alternative functions in the named list.
-export type Jack = 'hdmi' | 'hdmi-v' | 'rj45' | 'serial' | 'ir' | 'optical' | 'line' | 'coax' |
-  'stereo' | 'ac-pair' | 'iec-v' | 'knob' | 'dip' | 'phoenix' | 'db9' | 'usb-v' | 'ac-three' |
-  'rca' | 'input' | 'output' | 'usb-b' | 'usb-c' | 'usb-a' | 'posts' | 'iec' | 'dc' | 'vent' | 'gpio';
-
-export interface Socket {
-  jack: Jack;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  text: string;
-  id?: string;
-  kind?: SignalKind;
-  roles?: string[];
-}
-
-export interface TerminalLayout {
-  width: number;
-  height: number;
-  sockets: Socket[];
-  name: string;
-  split?: number;
-}
-
-function socket(jack: Jack, x: number, y: number, w: number, h: number, text = '',
-  id?: string, kind?: SignalKind, roles?: string[]): Socket {
-  return { jack, x, y, w, h, text, id, kind, roles };
-}
+import { videoFace } from './faces-video';
+import { playersFace } from './faces-players';
+import { mediaFace } from './faces-media';
+import { triadFace } from './faces-triad';
+import { proFace } from './faces-pro';
+import { mixersFace } from './faces-mixers';
+import { episodeFace } from './faces-episode';
+import type { SignalUnit } from '@shared/signal-types';
+import { socket, type Socket, type TerminalLayout } from './terminal-parts';
+export type { Socket, TerminalLayout, Jack } from './terminal-parts';
 
 // Binary B-540-EXT-70-SLIM pp. 6–7, B-660-EXT-444-40 pp. 7 and 9,
 // B-360-1CAT-30 pp. 7–8. See each kit's installation guide in signal-video.
@@ -306,6 +283,7 @@ function layoutFor(unit: SignalUnit): TerminalLayout | undefined {
   if (amp) return origin(Number(amp[2]),Number(amp[1])>=1000,!!amp[3]);
   const channels = receivers.get(unit.label);
   if (channels) return receiver(unit.label,channels);
+  return videoFace(unit) ?? playersFace(unit) ?? mediaFace(unit) ?? triadFace(unit) ?? proFace(unit) ?? mixersFace(unit) ?? episodeFace(unit);
 }
 
 // An older frozen snapshot or a field addition must never be attached to
@@ -313,5 +291,6 @@ function layoutFor(unit: SignalUnit): TerminalLayout | undefined {
 export function terminalLayout(unit: SignalUnit) {
   const layout = layoutFor(unit);
   if (layout && layout.sockets.every(s => !s.id ||
-    unit.ports.some(p => !p.manual && p.id === s.id && p.kind === s.kind))) return layout;
+    (unit.ports.some(p => !p.manual && p.id === s.id && p.kind === s.kind) &&
+      (s.roles??[]).every(id=>unit.ports.some(p=>!p.manual && p.id===id))))) return layout;
 }

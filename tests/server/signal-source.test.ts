@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sourceProfiles } from '@shared/signal-source';
-import { blocked, mates } from '@shared/signal-wiring';
+import { blocked, incompatible, mates } from '@shared/signal-wiring';
 import type { SignalUnit } from '@shared/signal-types';
 
 const profiles = (brand: string, model: string, sku = '') =>
@@ -11,6 +11,7 @@ describe('rack sources and recorders', () => {
     const nvr = profiles('Luma Surveillance','221 Series 8-Channel NVR - 4TB HDD','LUM-221-NVR-8CH-4T');
     expect(nvr).toEqual(profiles('Luma','LUM-221-NVR-8CH-4T'));
     expect(nvr[0].ports.filter(p => p.kind === 'contact')).toHaveLength(8);
+    expect(nvr[0].ports.filter(p => p.kind === 'usb').map(p => p.face)).toEqual(['rear', 'rear']);
     expect(nvr[0].ports.filter(p => p.kind === 'relay')).toHaveLength(4);
     const eg = profiles('IC Realtime', 'NVR-EG08POE-1U4K1')[0];
     const mx = profiles('IC Realtime', 'NVR-MX08POE-1U16MP1-10TB')[0];
@@ -29,6 +30,7 @@ describe('rack sources and recorders', () => {
     expect(profiles('Denon','HEOS Link','DEN-HEOS-LINK')).toEqual([]);
     expect(profiles('Autonomic','AU-AMB-1')[0].ports).toHaveLength(0);
     expect(profiles('Verizon','IPC4100')[0].ports.some(p => p.kind === 'optical')).toBe(false);
+    expect(profiles('Verizon','VMS4100')[0].ports.some(p => p.id === 'component')).toBe(false);
     expect(profiles('Verizon','VMS4100')[0].ports.find(p => p.id === 'coax-in')?.kind).toBe('other');
     expect(profiles('Xfinity','X1 TV Box')[0].ports.map(p => p.kind)).toEqual(['hdmi']);
     expect(profiles('Roku','Ultra','ROKU-ULTRA-3')[0].ports.map(p => p.kind)).toEqual(['hdmi']);
@@ -57,10 +59,25 @@ describe('rack sources and recorders', () => {
     expect(mates(antenna, profiles('Shure','SLXD4D')[0].ports.find(p => p.kind === 'antenna')!)).toBe(true);
   });
 
+  it('follows the B100S terminal markings and flags an old trigger output cable for review', () => {
+    const unit: SignalUnit = { ...profiles('Bluesound Professional', 'B100S')[0], id:'player', name:'Player', sourceKey:'player' };
+    const m3: SignalUnit = { ...profiles('Autonomic', 'AU-M3')[0], id:'m3', name:'M3', sourceKey:'m3' };
+    expect(unit.ports.find(p => p.kind === 'ir')).toMatchObject({id:'ir-in', direction:'in'});
+    const trigger = unit.ports.find(p => p.kind === 'trigger')!;
+    expect(trigger).toMatchObject({id:'trigger-in', direction:'in'});
+    expect(mates(trigger, m3.ports.find(p => p.id === 'trigger-1')!)).toBe(true);
+    expect(mates(trigger, m3.ports.find(p => p.id === 'preset-1')!)).toBe(false);
+    const legacy = {from:{unit:'player', port:'trigger'}, to:{unit:'m3', port:'preset-1'}};
+    expect(incompatible({units:[unit, m3], links:[]}, legacy)).toBe('Device or terminal removed');
+  });
+
   it('retains separate assignable stream outputs, source references and unique keys', () => {
     const m3 = profiles('Autonomic','M3 Music Server','AU-M3')[0];
     expect(m3.ports.filter(p => p.kind === 'optical')).toHaveLength(3);
-    expect(m3.ports.filter(p => p.kind === 'trigger')).toHaveLength(3);
+    expect(m3.ports.filter(p => p.kind === 'trigger' && p.direction === 'out').map(p => p.id))
+      .toEqual(['trigger-1','trigger-2','trigger-3']);
+    expect(m3.ports.filter(p => p.kind === 'trigger' && p.direction === 'in').map(p => p.id))
+      .toEqual(['preset-1','preset-2','preset-3','preset-4']);
     for (const [brand,model] of [['Autonomic','AU-M3'],['Autonomic','AU-MMS-1E'],['Denon','HEOS Link HS2'],
       ['Bluesound Professional','B100S'],['Shure','SM58S'],['ASUS','NUC13ANHi5'],['Luma','LUM-221-NVR-8CH-0T']]) {
       const profile = profiles(brand, model)[0];

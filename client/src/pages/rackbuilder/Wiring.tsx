@@ -1,3 +1,7 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { NetworkAssignment, NetworkEditor } from './NetworkEditor';
+import { switchEnd, type NetworkEdit, type NetworkDevice } from '@shared/network-ports';
+import { araknisPanel } from './panel-diagram';
 import { socketFloorLink, type FloorLinks } from '@shared/signal-floor-links';
 import { WiringPathEditor } from './WiringPathEditor';
 import { FloorLocation } from './FieldCheck';
@@ -12,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { type AraknisLayout, AraknisDiagram, araknisGrid, WattBoxDiagram, wattBoxTargets } from './RackPanelArt';
 import {
-  WIRING_LABEL_MAX, faceplateNote, loadSummary, socketName, socketRows, swapWiring,
+  WIRING_LABEL_MAX, panelSockets, faceplateNote, loadSummary, socketName, socketRows, swapWiring,
   type WiringLabelEdit, type WiringPanel, type WiringPlan, type WiringSocket, type WiringSwap,
 } from '@shared/rack-wiring';
 
@@ -22,7 +26,7 @@ interface Props {
   initialSocket?: number;
   initialDeviceId?: string;
   busy: boolean;
-  onUpdate?: (edit: { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => Promise<unknown>;
+  onUpdate?: (edit: { networkEdit: NetworkEdit } | { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => Promise<unknown>;
 }
 
 function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
@@ -40,18 +44,10 @@ function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
   );
 }
 
-// Older saved plans have only a schematic layout. Match the model and the
-// complete copper port count before drawing a physical panel over the plan.
-function araknisPanel(panel: WiringPanel): AraknisLayout | undefined {
-  if (panel.kind !== 'network' || panel.cameraOnly) return;
-  const model = panel.name.match(/\bAN-(110|210|220|620)-SW-([FR])-(8|16|24)\b/i);
-  if (!model || +model[3] !== panel.sockets.length || panel.sockets.some((s, i) => s.number !== i + 1)) return;
-  return { front: model[2].toUpperCase() === 'F', multiGig: model[1] === '620', sfp: panel.sfp ?? (model[1] === '110' ? 0 : 2) };
-}
-
 type Diagram = 'wb12' | 'wb6' | 'wb8' | AraknisLayout;
 
-function DeviceMap({ panel, diagram, selected, choose, disabled }: {
+function DeviceMap({ panel, diagram, selected, choose, disabled, network, open }: {
+  network?: NetworkDevice; open:(id:string)=>void;
   panel: WiringPanel; diagram: Diagram; selected: number; choose: (n: number) => void; disabled: boolean;
 }) {
   const board = useRef<HTMLDivElement>(null);
@@ -63,8 +59,8 @@ function DeviceMap({ panel, diagram, selected, choose, disabled }: {
   }, []);
   const state = {
     selected,
-    assigned: panel.sockets.filter(s => s.sourceKey).map(s => s.number),
-    reserved: panel.sockets.filter(s => s.reserved).map(s => s.number),
+    assigned: panelSockets(panel).filter(s => s.sourceKey).map(s => s.number),
+    reserved: panelSockets(panel).filter(s => s.reserved).map(s => s.number),
   };
   const grid = typeof diagram === 'string' ? { ...wattBoxTargets(diagram, compact), layout: diagram }
     : araknisGrid(panel.sockets.length, diagram, compact);
@@ -72,8 +68,17 @@ function DeviceMap({ panel, diagram, selected, choose, disabled }: {
     style={{ aspectRatio: '1000 / ' + grid.height }}>
     {'cells' in grid ? <AraknisDiagram grid={grid} {...state} />
       : <WattBoxDiagram layout={grid.layout} compact={compact} {...state} />}
+    {network && (diagram === 'wb6' || diagram === 'wb12') && network.profile.ports.map((p,i)=>{
+      // Centers of the three physical controls in WattBoxControls, including
+      // the reversed 6-outlet strip and the condensed phone view.
+      const [x,y] = diagram==='wb12' ? (compact?[753,194]:[610,143]) : (compact?[135,95]:[321,57]);
+      return <div key={p.id} className="absolute" style={{left:(x+45*i-22)/10+'%',top:(y-25)/grid.height*100+'%',width:'4.4%',height:50/grid.height*100+'%'}}>
+        <Button type="button" surface="cell" data-tap="inline" className="absolute inset-0" title={p.label} aria-label={p.label}
+          data-testid={'control-'+p.id} disabled={disabled} onClick={()=>open(p.id)}/>
+      </div>;
+    })}
     {grid.targets.map(t => {
-      const s = panel.sockets.find(item => item.number === t.number);
+      const s = panelSockets(panel).find(item => item.number === t.number);
       if (!s && !('cells' in grid)) return null;
       return <button key={t.number} type="button" data-tap="inline" data-testid={'socket-' + t.number}
         className="absolute rounded-md outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
@@ -84,7 +89,8 @@ function DeviceMap({ panel, diagram, selected, choose, disabled }: {
   </div>;
 }
 
-function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing, setEditing }: Props & {
+function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing, setEditing, open }: Props & {
+  open:(id:string,port?:string)=>void;
   panel: WiringPanel; editing: boolean; setEditing: (value: boolean) => void;
 }) {
   const [draft, setDraft] = useState('');
@@ -93,7 +99,9 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   const [moving, setMoving] = useState(false);
   const [destination, setDestination] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
-  const socket = panel.sockets.find(s => s.number === number) ?? panel.sockets[0];
+  const network = plan.network?.devices.find(d=>d.deviceId===panel.deviceId);
+  const sockets = panelSockets(panel);
+  const socket = sockets.find(s => s.number === number) ?? panel.sockets[0];
   const rows = socketRows(panel);
   const power = panel.kind === 'power';
   const spares = panel.sockets.filter(s => !s.sourceKey && !s.reserved).length;
@@ -102,10 +110,10 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   const layout = panel.layout;
   const araknis = araknisPanel(panel);
   const diagram = layout === 'wb12' || layout === 'wb6' || layout === 'wb8' ? layout : araknis;
-  const optic = araknis && number > panel.sockets.length;
+  const optic = araknis && !sockets.some(s=>s.number===number);
   const view = araknis ? (araknis.front ? 'Front view' : 'Rear view')
     : layout === 'schematic' ? 'Number guide · verify layout' : (panel.face ?? '') + ' view';
-  const canMove = !optic && !!onUpdate && !!socket.sourceKey && !socket.reserved;
+  const canMove = !optic && !socket.medium && !!onUpdate && !!socket.sourceKey && !socket.reserved;
   const selecting = canMove && moving;
   const choose = (n: number) => {
     setError('');
@@ -128,15 +136,36 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
     const item = board?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     if (board && item) board.scrollLeft = item.offsetLeft - (board.clientWidth - item.clientWidth) / 2;
   }, [number]);
+  const actions = (
+    <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+      <span className="mr-auto font-semibold text-zinc-300">
+        {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
+      </span>
+      {onUpdate && !selecting && <Button type="button" variant="ghost" disabled={busy} data-testid="edit-wiring-label"
+        aria-label={'Edit label for ' + name} tone="brand" inset="tight"
+        onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
+        <Pencil />Edit
+      </Button>}
+      {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" inset="tight"
+        aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
+        <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
+      </Button>}
+    </div>
+  );
   return (
     <div data-testid="wiring-panel" className="min-w-0">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground sm:mb-2">
         <span>{view} · {spares} spare</span>
+        {network && <Button variant="link" size="inline" data-tap="inline" aria-label={power?'Network & control':'Network uplink'}
+          disabled={editing || busy} onClick={()=>open('net:'+network.key)}>
+          <span className="hidden sm:inline">{power ? 'Network & control' : 'Network uplink'}</span>
+          <span className="text-xs sm:hidden">Ports</span>
+        </Button>}
         <span>{loadSummary(panel)}</span>
       </div>
       <div className={cn(darkControlClass, "dark rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1] has-[details[open]]:static")}>
         {diagram
-          ? <DeviceMap panel={panel} diagram={diagram} selected={number} choose={choose} disabled={editing || busy} />
+          ? <DeviceMap panel={panel} diagram={diagram} network={network} open={id=>network && open('net:'+network.key,id)} selected={number} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
           <div className="grid w-full gap-y-1" style={{ gridTemplateColumns: 'repeat(' + rows[0].length + ', minmax(' + (power ? '37' : '26') + 'px, 1fr))' }}>
             {rows.flat().map(s =>
@@ -175,20 +204,9 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
           </form>
         ) : (
           <div className="mt-1 border-t border-white/15 px-2 pt-1">
-            <div className="flex items-center gap-3 text-[13px]">
-              <span className="mr-auto font-semibold text-zinc-300">
-                {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
-              </span>
-              {onUpdate && !selecting && <Button type="button" variant="ghost" disabled={busy} data-testid="edit-wiring-label"
-                aria-label={'Edit label for ' + name} tone="brand" inset="tight"
-                onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
-                <Pencil />Edit
-              </Button>}
-              {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" inset="tight"
-                aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
-                <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
-              </Button>}
-            </div>
+            {!power && !selecting && plan.network ?
+              <NetworkAssignment plan={plan} end={switchEnd(panel,socket)} busy={busy} summary={actions} compact
+                onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> : actions}
             {socket.sourceKey && !selecting ? <>
               <WiringPathEditor key={panel.deviceId + ':' + socket.number} plan={plan} panel={panel} socket={socket} busy={busy}
                 onSave={onUpdate && (async pathEdit=>{await onUpdate({pathEdit});})}/>
@@ -196,6 +214,8 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
             </> : <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>}
           </div>
         )}
+        {!optic && !power && !editing && !selecting && socket.note &&
+          <p className="px-2 pb-1 text-small text-zinc-300">{socket.note}</p>}
         {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
         {selecting && <div className="flex gap-2 p-1">
           <ChoiceField className="flex-1 text-white" disabled={busy} aria-label="Move to" value={destination}
@@ -213,10 +233,14 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
         </div>}
       </div>
       {panel.faceplate && <p className="mt-2 text-xs text-muted-foreground">{faceplateNote(panel)}</p>}
-      {!optic && panel.sfp != null && <p className="mt-2 text-xs text-muted-foreground">{panel.sfp} additional SFP uplinks reserved for optics.</p>}
+      {!optic && !panel.sfpSockets?.length && !!panel.sfp && <p className="mt-2 text-xs text-muted-foreground">{panel.sfp} additional SFP uplinks reserved for optics.</p>}
+      {!power && !!plan.networkSkips?.length && <details className="mt-2 text-small">
+        <DisclosureSummary density="inline" data-tap="inline">Do not patch ({plan.networkSkips.length})</DisclosureSummary>
+        <ul className="ml-4 mt-1 list-disc">{plan.networkSkips.map(s=><li key={s.sourceKey}>{s.reason}</li>)}</ul>
+      </details>}
       {panel.cameraOnly && <p className="mt-2 text-xs text-muted-foreground">Recorder camera ports only. Verify camera compatibility.</p>}
       <div className="mt-2 divide-y divide-border">
-        {panel.sockets.map(s => (
+        {sockets.map(s => (
           <Button surface="row" type="button" key={s.number} data-testid={'connection-' + s.number}
             disabled={editing || busy} onClick={() => choose(s.number)} aria-pressed={s.number === number}
             className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm', s.number === number && 'bg-primary/10')}>
@@ -235,9 +259,16 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
   const [deviceId, setDeviceId] = useState(initialDeviceId);
   const [map,setMap] = useState(false);
   const [portId,setPort] = useState<string>();
-  const units = plan.signals?.units ?? [];
-  const unit = units.find(u=>u.id===deviceId) ?? (!plan.panels.length ? units[0] : undefined);
-  const panel = unit ? undefined : plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
+  const devices = plan.network?.devices ?? [];
+  const units = (plan.signals?.units ?? []).filter(u=>u.ports.length || u.peer ||
+    (!devices.some(d=>d.key===u.sourceKey) && !plan.panels.some(p=>p.sourceKey===u.sourceKey)));
+  const net = devices.find(d=>'net:'+d.key===deviceId) ??
+    (!plan.panels.length && !units.some(u=>u.id===deviceId) && (devices.some(d=>d.deviceId)||!units.length) ? devices[0] : undefined);
+  const unit = net ? undefined : units.find(u=>u.id===deviceId) ?? (!plan.panels.length ? units[0] : undefined);
+  const panel = unit || net ? undefined : plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
+  const otherNetwork = unit && !unit.peer && devices.find(d=>d.key===unit.sourceKey);
+  const otherPanel = net && plan.panels.find(p=>p.deviceId===net.deviceId);
+  const otherSignals = net && units.find(u=>!u.peer && u.sourceKey===net.key);
   const select = (id:string, port?:string, socket?:number) => {
     setSocket(socket);
     setMap(false);setDeviceId(id);setPort(port);
@@ -249,9 +280,9 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
   return (
     <div data-testid="wiring" className="min-w-0 space-y-3">
       <div className="flex min-w-0 items-center justify-between gap-2">
-      {map ? <h3 className="font-semibold">Schematic</h3> : plan.panels.length + units.length > 1 ? (
+      {map ? <h3 className="font-semibold">Schematic</h3> : plan.panels.length + units.length + devices.length > 1 ? (
         <label className="relative block min-w-0 flex-1">
-          <ChoiceField disabled={editing || busy} value={unit?.id ?? panel?.deviceId} onChange={e => select(e.target.value)} aria-label="Wiring device"
+          <ChoiceField disabled={editing || busy} value={net ? 'net:'+net.key : unit?.id ?? panel?.deviceId} onChange={e => select(e.target.value)} aria-label="Wiring device"
             className="w-full truncate">
             {(['network','power'] as const).map(kind => plan.panels.some(p => p.kind === kind) &&
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
@@ -261,25 +292,35 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
               const list = units.filter(u=>(!u.ports.length?'Verify ports':u.peer?'Other racks':u.placementId?'Rack':'Rooms')===group);
               return !!list.length && <optgroup key={group} label={group}>{list.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>;
             })}
+            {devices.length>0 && <optgroup label="Network & control">
+              {devices.map(d=><option key={d.key} value={'net:'+d.key}>{d.name}</option>)}
+            </optgroup>}
           </ChoiceField>
         </label>
-      ) : unit ? <h3 className="font-medium">{unit.name}</h3> : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
+      ) : net ? <h3 className="font-medium">{net.name}</h3> : unit ? <h3 className="font-medium">{unit.name}</h3> : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
         <div className="space-y-2 py-5 text-center text-sm text-muted-foreground">
           <Cable className="mx-auto size-7" />
           <p>Add a switch or PDU with a port or outlet count to see its connections.</p>
         </div>
       )}
-      {(!!units.length || !!plan.signals?.links.length || !!plan.panels.length) &&
+      {(!!devices.length || !!units.length || !!plan.signals?.links.length || !!plan.panels.length) &&
         <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(!map)}>{map?'Devices':'Schematic'}</Button>}
       </div>
-      {!map && !unit && !!plan.warnings.length && <details className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+      {!map && (otherPanel || otherSignals) && <div className="flex gap-3">
+        {otherPanel && <Button variant="link" size="inline" disabled={busy} onClick={()=>select(otherPanel.deviceId)}>{otherPanel.kind==='power'?'Outlets':'Camera ports'}</Button>}
+        {otherSignals && <Button variant="link" size="inline" disabled={busy} onClick={()=>select(otherSignals.id)}>Signal ports</Button>}
+      </div>}
+      {!map && !unit && !net && !!plan.warnings.length && <details className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {map ? <Schematic wiring={plan} open={open} panel={(id,n)=>select(id,undefined,n)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
+      {map ? <Schematic wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={(id,n)=>select(id,undefined,n)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
+        net ? <NetworkEditor key={JSON.stringify([net.key,portId])} device={net} initialPort={portId} plan={plan} busy={busy}
+          onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> :
         unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}
+          onNetwork={otherNetwork ? ()=>select('net:'+otherNetwork.key) : undefined}
           onEdit={edit} busy={busy} floorLinks={floorLinks} onOpen={open} portId={portId}/> :
-        panel && <Panel key={panel.deviceId} plan={plan} initialSocket={initialSocket} floorLinks={floorLinks} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
+        panel && <Panel key={panel.deviceId} open={select} plan={plan} initialSocket={initialSocket} floorLinks={floorLinks} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
         setEditing={value => setEditingPanel(value ? panel.deviceId : null)} />}
     </div>
   );

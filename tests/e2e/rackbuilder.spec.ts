@@ -156,15 +156,17 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   await expect(page.getByTestId('badge-locked')).toContainText('Locked for install · Pat Manager');
   const popup = page.waitForEvent('popup');
   await tap(phone() ? 'button-print' : 'button-print-desktop');
-  // Project managers have edit, so printing uses the unpriced copy directly.
+  // Project managers have edit access, so only the unpriced copy is available.
   await expect(page.getByTestId('menu-print-office')).toHaveCount(0);
+  await tap('menu-print-technician');
   await (await popup).close();
   expect(taps).toBeLessThanOrEqual(10);
 
   const pdf = await page.request.get(`${API}/racks/${rackId}/print.pdf`);
   expect(pdf.status()).toBe(200);
   const { pages, text } = await pdfPages(Buffer.from(await pdf.body()));
-  expect(pages).toBeGreaterThanOrEqual(5);
+  expect(pages).toBeGreaterThanOrEqual(4);
+  expect(text).not.toContain('Avery 5160');
   expect(text).toContain('Power wiring');
   await page.getByTestId('rack-rear').click();
   await page.getByTestId('rack-labels').click();
@@ -202,6 +204,9 @@ test('wall rack uses the Strong wall depth and an unset device height can be res
   expect(rack.doc.rack).toMatchObject({ heightU: 10, type: 'wall', depthIn: 14 });
 
   if (phone()) await page.getByTestId('button-add-device').click();
+  const project = page.getByRole('tab', { name: 'This project' });
+  await expect(project).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('input-device-search')).toBeHidden();
   const line = page.getByTestId('list-from-job').filter({ visible: true }).getByRole('button');
   await expect(line).toContainText('Set height');
   await line.click();
@@ -209,6 +214,8 @@ test('wall rack uses the Strong wall depth and an unset device height can be res
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBeNull();
 
+  await page.getByRole('tab', { name: 'All devices' }).click();
+  await expect(line).toBeHidden();
   await page.getByTestId(`library-item-${item.id}`).filter({ visible: true }).click();
   await page.getByTestId('select-device-height').selectOption('2');
   await page.getByTestId('button-save-height').click();
@@ -218,6 +225,7 @@ test('wall rack uses the Strong wall depth and an unset device height can be res
   expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBe(2);
   await page.getByTestId('slot-u1').click();
   if (phone()) await page.getByTestId('button-add-device').click();
+  else await project.click();
   await expect(line).toContainText('1 of 2 placed');
   await expect(line).not.toContainText('Set height');
 });
@@ -311,7 +319,12 @@ test('device list: 8-field form with a clear duplicate message; technicians look
   await expect(page.getByTestId('button-lock')).toHaveCount(0);
   await expect(page.getByTestId('button-undo')).toHaveCount(0);
   await expect(page.getByTestId('button-add-device')).toHaveCount(0);
-  await expect(page.getByTestId(phone() ? 'button-print' : 'button-print-desktop')).toBeVisible();
+  await page.getByTestId(phone() ? 'button-print' : 'button-print-desktop').click();
+  await expect(page.getByTestId('menu-print-technician')).toBeVisible();
+  await expect(page.getByTestId('menu-print-office')).toHaveCount(0);
+  const popup = page.waitForEvent('popup');
+  await page.getByTestId('menu-print-technician').click();
+  await (await popup).close();
   expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf`)).status()).toBe(200);
   expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf?copy=office`)).status()).toBe(403);
 });
@@ -346,7 +359,13 @@ test('WattBox and Araknis tap targets and wiring labels persist through a move, 
   };
   for (const [id, count] of [[items[2], 6], [items[3], 8], [items[1], 12]] as const) {
     await panel.selectOption(id);
-    await expect(map.locator('button')).toHaveCount(count);
+    await expect(map.locator('button[data-testid^="socket-"]')).toHaveCount(count);
+    await expect(map.locator('button[data-testid^="control-"]')).toHaveCount(count===8?0:3);
+    if (count!==8) {
+      await map.getByTestId('control-accessory-1').click();
+      await expect(page.getByTestId('network-port-accessory-1')).toHaveAttribute('aria-pressed','true');
+      await page.getByRole('button',{name:'Outlets',exact:true}).click();
+    }
     for (const n of [count, 1]) {
       // Wait for the sliding sheet to settle before reading absolute coordinates.
       await page.getByTestId('socket-' + n).click({ trial: true });
@@ -378,8 +397,9 @@ test('WattBox and Araknis tap targets and wiring labels persist through a move, 
     await expect(araknis.locator('button')).toHaveCount(count + 2);
     for (const n of [count + 1, count + 2]) {
       await araknis.getByTestId('socket-' + n).click();
-      await expect(page.getByText('SFP ' + n, { exact: true })).toBeVisible();
-      await expect(edit).toHaveCount(0);
+      await expect(page.getByTestId('connection-' + n)).toHaveAttribute('aria-pressed','true');
+      await expect(page.getByTestId('connection-' + n)).toContainText('SFP ' + n);
+      await expect(edit).toBeVisible();
     }
     await araknis.getByTestId('socket-' + count).click({ trial: true });
     // Use the artwork coordinates, not the hit targets, across both rows including the reserved uplink.
@@ -413,6 +433,7 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   const job = await jobWithLines(tag(),[
     {brand:'Binary',name:'HDMI balun',model:'B-540-EXT-70-SLIM',qty:1},
     {brand:'Origin Acoustics',name:'Kitchen ceiling speaker',model:'D65',qty:2},
+    {brand:'Origin Acoustics',name:'Dining ceiling speaker',model:'D65',qty:8},
   ]);
   const catalog = await (await page.request.get(API+'/devices')).json() as {model:string;id:string}[];
   const rack = await (await page.request.post(API+'/jobs/'+job+'/racks',{data:{
@@ -425,6 +446,13 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   await page.goto('/rack-builder/racks/'+rack.id);
   await page.getByTestId('rack-wiring').click();
   const dialog = page.getByRole('dialog');
+  // Phone sheets stay bottom-aligned. Wider screens keep the full dialog centered.
+  await expect.poll(() => dialog.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return window.matchMedia('(min-width: 40rem)').matches ?
+      Math.max(Math.abs(box.left+box.width/2-innerWidth/2),Math.abs(box.top+box.height/2-innerHeight/2)) :
+      Math.abs(box.bottom-innerHeight);
+  })).toBeLessThanOrEqual(1);
   async function select(name:string, pattern:RegExp){
     const control = dialog.getByLabel(name,{exact:true});
     const option = control.locator('option').filter({hasText:pattern}).first();
@@ -437,7 +465,29 @@ test('a speaker assignment and an IR cable share the project schematic', async (
     await select('Wiring device',deviceName);
     await dialog.getByTestId(button).click();
     await dialog.getByRole('button',{name:'Assign',exact:true}).click();
-    await select('Connect to',destination);
+    const field = dialog.getByRole('combobox',{name:'Connect to'});
+    const results = page.getByRole('listbox',{name:'Matching destinations'});
+    await field.click();
+    await expect(results).toBeVisible();
+    if (button === 'speaker-out7') {
+      const save = dialog.getByRole('button',{name:'Save',exact:true});
+      await expect(results.getByRole('option')).toHaveCount(10);
+      await field.fill('speaker kitchen');
+      await expect(results.getByRole('option')).toHaveCount(2);
+      await field.press('ArrowDown');
+      await field.press('Enter');
+      await expect(field).toHaveValue(destination);
+      await expect(save).toBeEnabled();
+      await field.fill('no-room-here');
+      await expect(results).toContainText('No matching destinations');
+      await expect(save).toBeDisabled();
+      await field.press('Escape');
+      await expect(results).toBeHidden();
+      await expect(dialog).toBeVisible();
+      await field.fill('Kitchen');
+    }
+    await results.getByRole('option',{name:destination}).first().click();
+    await expect(field).toHaveValue(destination);
     await dialog.getByLabel('Cable label (optional)').fill(label);
     await dialog.getByRole('button',{name:'Save',exact:true}).click();
     await expect(dialog.getByRole('button',{name:'Change',exact:true})).toBeVisible();

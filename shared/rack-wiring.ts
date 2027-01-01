@@ -1,6 +1,7 @@
 // One versioned set of assignments for the technician view, printed maps and cable labels.
-import { carryWiringPaths, type WiringPath } from './wiring-paths';
+import { carryWiringPaths, panelSockets, type WiringPath } from './wiring-paths';
 import { hardwareFor } from './network-hardware';
+import { networkConnectors } from './network-connectors';
 import { sonosProduct } from './rack-placement';
 import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 
@@ -10,7 +11,7 @@ export interface RackEndpoint {
   speaker?: { impedance: string | null; low: boolean; distributed: boolean; sub: boolean; taps:string[] };
   assignedNetwork?: boolean;
   networkUplink?: number;
-  networkClients?: { number: number; sourceKey: string; label: string; watts: number }[];
+  networkClients?: { number: number; sourceKey: string; label: string; watts: number; injector?: string }[];
   sourceKey: string;
   name: string;
   location: string | null;
@@ -20,13 +21,35 @@ export interface RackEndpoint {
   poeDrawW: number | null;
   system?: string | null;
 }
+export { panelSockets };
+export interface NetworkClient {
+  sourceKey: string;
+  label: string;
+  watts?: number;
+  estimate?: boolean;
+  poeRequired?: boolean;
+  camera?: boolean;
+}
+export interface NetworkSkip { sourceKey: string; label: string; reason: string }
 export interface WiringSocket {
+  medium?: 'sfp' | 'sfp+' | 'sfp28';
+  interconnect?: 'gateway' | 'switch';
+  downstream?: boolean;
+  pairedDeviceId?: string;
+  pairedNumber?: number;
+  pairedPort?: string;
+  endpointPort?: string;
+  /** Retired installer instruction. Never emit this as a current patch note. */
+  previousLabel?: string;
+  manual?: boolean;
+  note?: string;
+  poeRequired?: boolean;
   path?: WiringPath;
   number: number;
   label: string;
   /** Current generated name, present only when an editor supplied a custom label. */
   autoLabel?: string;
-  /** The project item and unit (or placement for rack-only additions). Absent for spares and uplinks. */
+  /** The project item and unit (or placement for rack-only additions). Absent for spares and unpaired uplinks. */
   sourceKey?: string;
   reserved?: boolean;
   poeMaxW?: number;
@@ -41,7 +64,9 @@ export interface WiringPanel {
   name: string;
   kind: 'power' | 'network';
   layout: 'wb12' | 'wb6' | 'wb8' | 'linear' | 'paired' | 'schematic';
+  /** Copper ports or AC outlets. Keep dedicated cages separate for face drawings. */
   sockets: WiringSocket[];
+  sfpSockets?: WiringSocket[];
   budgetW: number | null;
   usedW: number;
   cameraOnly?: boolean;
@@ -49,13 +74,24 @@ export interface WiringPanel {
   sfp?: number;
   face?: 'Front' | 'Rear';
 }
-export interface WiringPlan { signals?: import('./signal-types').SignalPlan; panels: WiringPanel[]; warnings: string[] }
+export interface WiringPlan {
+  network?: import('./network-ports').NetworkMap;
+  networkClients?: NetworkClient[];
+  networkSkips?: NetworkSkip[];
+  signals?: import('./signal-types').SignalPlan;
+  panels: WiringPanel[];
+  warnings: string[];
+}
+export interface NetworkReservations {
+  sourceKeys: ReadonlySet<string>;
+  sockets: { deviceId: string; number: number; watts?: number }[];
+}
 
 // WB-800-FP quick start guide p. 4. ACC is a control cable, not an Ethernet connection.
 // The 12-outlet PDU has an extra unprotected accessory receptacle on the opposite face.
 export function faceplateNote(p: WiringPanel) {
   if (!p.faceplate) return '';
-  return p.faceplate + ' · ACC to green PDU jack' + (p.layout === 'wb12' ? ' · AC from dedicated accessory outlet (unprotected)' : '');
+  return p.faceplate + ' · Green jack to ACC' + (p.layout === 'wb12' ? ' · Unprotected accessory AC outlet' : '');
 }
 
 export function loadSummary(panel: WiringPanel) {
@@ -69,7 +105,7 @@ export function loadSummary(panel: WiringPanel) {
 }
 
 export function socketName(panel: WiringPanel, socket: WiringSocket) {
-  return (panel.kind === 'power' ? 'Outlet ' : 'Port ') + socket.number;
+  return (socket.medium ? socket.medium.toUpperCase() + ' ' : panel.kind === 'power' ? 'Outlet ' : 'Port ') + socket.number;
 }
 
 // Ordered by vertical rows for the phone and PDF. Keep the schedule in ascending numeric order.
@@ -114,9 +150,23 @@ interface Connection {
   acW?: number;
   review?: string;
   skipLan?: boolean;
+  noPatch?: string;
 }
 
 function connectionFor(t: string): Connection | undefined {
+  // Control4 T4 Tabletop installation guide, p. 2. The Wi-Fi tabletop station
+  // and the wired in-wall T4 are different hardware.
+  if (/\b(?:C4-T4T(?:8|10)|842822047470|(?:Control4\s+)?T4(?: Series)? Table[ -]?Top Touchscreen)\b/i.test(t))
+    return { label: 'Control4 T4', skipLan: true, noPatch: 'Tabletop touchscreen uses Wi-Fi.' };
+  // https://www.snapav.com/shop/en/snapav/control4%C2%AE-t5-series-in-wall-touchscreen-c4-t5iw8-a
+  if (/\b(?:C4-T5IW(?:8|11)|Control4 T5(?: Series)? In[ -]?Wall Touchscreen)\b/i.test(t))
+    return { label: 'Control4 T5', poeW: 13 };
+  // https://assets.lutron.com/a/documents/3691297_eng.pdf, p. 2 (maximum, not typical).
+  if (/\b(?:RR-PROC3|RadioRA\s*3 Processor)\b/i.test(t))
+    return { label: 'Lutron RadioRA 3 Processor', poeW: 4 };
+  // Resideo PROSIXC2W carries security zones over SiX, not Ethernet.
+  if (/\b(?:PROSIXC2W|Hardwired-to-SiX Wireless Converter)\b/i.test(t))
+    return { label: 'Resideo converter', skipLan: true, noPatch: 'Alarm wiring to SiX wireless.' };
   // The OREI control jack is the only LAN client. CAT/HDBaseT outputs go to the receivers.
   if (/\b(?:UHD48-EX230-K|UHD44-EXB400R-K)\b/i.test(t)) return { label: 'OREI HDMI Matrix' };
   if (/\b(?:MC-TX1|MC-RX1)\b/i.test(t)) return {
@@ -189,7 +239,7 @@ function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: Rack
     const kind = sonosProduct(spec ?? endpoint ?? { name: fallback });
     const namedArea = endpoint?.name.match(/^(?:cam(?:era)?|(?:[a-z]+ )?tv|access point) +[-–—] +(.+)$/i)?.[1];
     const location = clean(endpoint?.location) || clean(namedArea) || (deviceId ? doc.rack.name : null);
-    const text = [spec?.manufacturer, spec?.category, spec?.model, endpoint?.manufacturer, endpoint?.model, endpoint?.category, endpoint?.name, fallback].filter(Boolean).join(' ');
+    const text = [spec?.manufacturer, spec?.category, spec?.model, endpoint?.manufacturer, endpoint?.model, endpoint?.sku, endpoint?.category, endpoint?.name, fallback].filter(Boolean).join(' ');
     if (isPassive(text) || kind === 'singleMount' || kind === 'dualMount' || kind === 'multiMount' ||
         (spec?.category === 'accessories' && spec.watts === 0)) {
       passive.add(sourceKey);
@@ -283,7 +333,7 @@ function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
   const { spec, text, sourceKey, deviceId } = unit;
   if (!deviceId || !spec || isPassive(text) || isBattery(text) || (unit.connection && !isPdu(text))) return null;
   let profile = knownProfile(text);
-  const hw = hardwareFor(spec.model);
+  const hw = hardwareFor(spec.model) ?? hardwareFor(unit.endpoint?.sku ?? '');
   if (hw?.kind === 'switch' && hw.feed === 'AC' && hw.ports) {
     const copper = hw.ports.filter(p => p.media === 'copper');
     profile = { ...profile, face: profile?.face ?? (hw.sku.startsWith('USW-') ? 'Front' : undefined),
@@ -315,15 +365,15 @@ function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
     const poeMaxW = profile?.limit?.(number) ?? (supportsPoe ? 15 : 0);
     return { number, label: 'Spare', ...(!power && poeMaxW > 0 ? { poeMaxW } : {}) };
   });
-  if (!power && !profile?.cameraOnly) {
-    // Reserve the last copper port for a conventional router/uplink. Fiber requires verified optics.
-    const uplink = unit.endpoint?.networkUplink ?? count;
-    if (uplink <= count) Object.assign(sockets[uplink - 1], { reserved: true, label: 'Reserved uplink' });
-    else warnings.add(name + ' — use the optical uplink on port ' + uplink + ' in Network Planner.');
-  }
+  const cages = hw?.ports?.filter(port => port.media === 'fiber');
+  const sfpSockets: WiringSocket[] = Array.from({ length: profile?.sfp ?? 0 }, (_, i) => {
+    const port = cages?.[i];
+    const rate = port ? Math.max(...port.rates) : /AN-620|USW-PRO/i.test(text) ? 10000 : 1000;
+    return { number: port?.number ?? count + 1 + i, label: 'Spare', medium: rate >= 25000 ? 'sfp28' : rate >= 10000 ? 'sfp+' : 'sfp' };
+  });
   return {
     deviceId, sourceKey, name, kind: power ? 'power' : 'network', layout: profile?.layout ?? 'schematic',
-    cameraOnly: profile?.cameraOnly, face: profile?.face, sfp: profile?.sfp, sockets, budgetW, usedW: 0,
+    cameraOnly: profile?.cameraOnly, face: profile?.face, sfp: profile?.sfp, sockets, ...(sfpSockets.length ? { sfpSockets } : {}), budgetW, usedW: 0,
   };
 }
 
@@ -338,7 +388,10 @@ function networkRequest(unit: Unit): Request | null {
   const poeInput = spec?.power?.basis === 'poe' ? spec.power.watts : null;
   if (connection) {
     if (connection.skipLan) return null;
-    const watts = endpoint?.poeDrawW || spec?.poeDrawW || connection.poeW || poeInput || undefined;
+    // A triple encoder's catalog power is for the entire chassis. Its three
+    // independently wired connections each carry only their own allowance.
+    const watts = /\bMC-TX1-RACK\b/i.test(text) ? connection.poeW :
+      Math.max(endpoint?.poeDrawW ?? 0, spec?.poeDrawW ?? 0, connection.poeW ?? 0, poeInput ?? 0) || undefined;
     // Conference cameras connect to the AV network, never to a security recorder.
     return { unit, poe: connection.poe || !!watts, watts };
   }
@@ -347,7 +400,7 @@ function networkRequest(unit: Unit): Request | null {
   if (isPdu(text) && !/\b(?:ipvm|ipw|ip power|ip surge|managed|ovrc)\b/i.test(text) && !spec?.networkPorts) return null;
   const ap = accessPoint.test(text);
   const cam = !recorder.test(text) && camera.test(text);
-  const rated = hardwareFor(endpoint?.model ?? '') ?? hardwareFor(spec?.model ?? '');
+  const rated = hardwareFor(endpoint?.sku ?? '') ?? hardwareFor(endpoint?.model ?? '') ?? hardwareFor(spec?.model ?? '');
   const configured = endpoint?.poeDrawW ?? spec?.poeDrawW ?? poeInput;
   const draw = rated?.kind === 'device' && rated.watts != null
     ? Math.max(configured ?? 0, rated.watts) : configured;
@@ -362,26 +415,35 @@ function networkRequest(unit: Unit): Request | null {
   return { unit, poe, camera: cam, watts: poe && draw ? draw : undefined };
 }
 
-// Allocate the previous physical connection first, then fill gaps. Unverified PoE
-// estimates are clearly marked, so a blank specification cannot imply a zero load.
+function networkClient(r: Request): NetworkClient {
+  return {
+    sourceKey: r.unit.sourceKey, label: r.unit.label, ...(r.camera && { camera: true }),
+    ...(r.poe && { poeRequired: true, watts: r.watts ?? 15, ...(r.watts == null && { estimate: true }) }),
+  };
+}
+
+// Preserve explicit moves and field routes. Then satisfy PoE before restoring
+// automatic LAN assignments, so adding a powered client can displace a player.
 function allocate(panels: WiringPanel[], requests: Request[], kind: WiringPanel['kind'], warnings: Set<string>, previous?: WiringPlan) {
   if (requests.length && !panels.length) {
     warnings.add(kind === 'power' ? 'No PDU with a known outlet count for rack power.' : 'No switch with a known port count for wired devices.');
     return;
   }
-  const old = new Map<string, { key: string; number: number }>();
+  const old = new Map<string, { key: string; socket: WiringSocket }>();
   for (const p of previous?.panels ?? []) if (p.kind === kind) {
-    for (const s of p.sockets) if (s.sourceKey && !s.reserved) old.set(s.sourceKey, { key: p.sourceKey, number: s.number });
+    for (const s of p.sockets) if (s.sourceKey && !s.reserved) old.set(s.sourceKey, { key: p.sourceKey, socket: s });
   }
-  const pending: Request[] = [];
-  function connect(r: Request, p: WiringPanel, n?: number) {
+  function connect(r: Request, p: WiringPanel, saved?: WiringSocket, dryOnly = false) {
     if (p.cameraOnly && !r.camera) return false;
     const load = r.watts ?? (r.poe ? 15 : 0);
     if (p.budgetW != null && p.usedW + load > p.budgetW + 1e-6) return false;
-    const s = p.sockets.find(s => (!n || s.number === n) && !s.sourceKey && !s.reserved && (!r.poe || (s.poeMaxW ?? 0) >= load));
+    const s = p.sockets.find(s => (!saved || s.number === saved.number) && (!dryOnly || !s.poeMaxW) && !s.sourceKey && !s.reserved && (!r.poe || (s.poeMaxW ?? 0) >= load));
     if (!s) return false;
     s.sourceKey = r.unit.sourceKey;
     s.label = r.unit.label;
+    if (saved?.manual) s.manual = true;
+    if (saved?.endpointPort) s.endpointPort = saved.endpointPort;
+    if (r.poe) s.poeRequired = true;
     if (r.poe || kind === 'power') {
       s.watts = load;
       if (r.watts == null) s.estimate = true;
@@ -390,19 +452,29 @@ function allocate(panels: WiringPanel[], requests: Request[], kind: WiringPanel[
     if (!r.unit.location) warnings.add(s.label + ' — add the room or area.');
     return true;
   }
+  const groups: Request[][] = [[], [], []];
   for (const r of requests) {
-    const saved = old.get(r.unit.sourceKey);
-    const p = saved && panels.find(p => p.sourceKey === saved.key);
-    if (saved && p && connect(r, p, saved.number)) continue;
-    if (saved) warnings.add(r.unit.label + ' — previous connection unavailable. Check the new assignment.');
-    pending.push(r);
+    const prior = old.get(r.unit.sourceKey)?.socket;
+    groups[kind === 'power' || prior?.manual || prior?.path ? 0 : r.poe ? 1 : 2].push(r);
   }
-  // Satisfy constrained loads first. Preserve project order for equivalent loads.
-  if (kind === 'network') pending.sort((a, b) => Number(!!b.poe) - Number(!!a.poe) || (b.watts ?? 0) - (a.watts ?? 0));
-  for (const r of pending) {
-    if (!panels.some(p => connect(r, p))) {
-      const problem = kind === 'power' ? 'no available outlet within load limits' : r.poe ? 'no available PoE port within budget' : 'no available network port';
-      warnings.add(r.unit.label + ' — ' + problem + '.');
+  for (const group of groups) {
+    const pending: Request[] = [];
+    for (const r of group) {
+      const saved = old.get(r.unit.sourceKey);
+      const p = saved && panels.find(p => p.sourceKey === saved.key);
+      if (saved && p && connect(r, p, saved.socket)) continue;
+      if (saved) warnings.add(r.unit.label + ' — previous connection unavailable. Check the new assignment.');
+      pending.push(r);
+    }
+    if (kind === 'network') pending.sort((a, b) => (b.watts ?? 0) - (a.watts ?? 0));
+    for (const r of pending) {
+      // Save powered copper for future access points and room controls,
+      // including mixed banks within a single chassis.
+      if (kind === 'network' && !r.poe && panels.some(p=>connect(r,p,undefined,true))) continue;
+      if (!panels.some(p => connect(r, p))) {
+        const problem = kind === 'power' ? 'no available outlet within load limits' : r.poe ? 'no available PoE port within budget' : 'no available network port';
+        warnings.add(r.unit.label + ' — ' + problem + '.');
+      }
     }
   }
   for (const p of panels) {
@@ -413,52 +485,183 @@ function allocate(panels: WiringPanel[], requests: Request[], kind: WiringPanel[
   }
 }
 
-export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[], previous?: WiringPlan): WiringPlan {
+// A WAP, NVR or other client never borrows a dedicated switch cage. A link
+// between switches occupies two physical jacks but traces as one directed edge.
+function interconnects(network: WiringPanel[], units: Unit[], warnings: Set<string>, previous?: WiringPlan) {
+  const switches = network.filter(p => !p.cameraOnly);
+  const gateways = units.filter(u => u.deviceId && router.test(u.text) && !isPassive(u.text));
+  const bySource = new Map(units.map(u => [u.sourceKey, u]));
+  const incoming = new Map<string, { source: Unit; number: number }[]>();
+  for (const source of units) for (const client of source.endpoint?.networkClients ?? []) {
+    const edges = incoming.get(client.sourceKey) ?? [];
+    edges.push({ source, number: client.number });
+    incoming.set(client.sourceKey, edges);
+  }
+  const prior = new Map(previous?.panels.filter(p => p.kind === 'network').map(p => [p.sourceKey, p]));
+  const gateway = gateways.length === 1 ? gateways[0] : undefined;
+  if (switches.length && gateways.length > 1) warnings.add('Multiple gateways — verify the upstream port before patching.');
+  const open = (p: WiringPanel, s: WiringSocket) => {
+    if (s.reserved || s.sourceKey || bySource.get(p.sourceKey)?.endpoint?.networkClients?.some(c => c.number === s.number)) return false;
+    const old = prior.get(p.sourceKey);
+    const saved = old && panelSockets(old).find(o => o.number === s.number);
+    // A detached generated uplink is suppressed by the editor using its exact
+    // old pair. Keep that pair stable until the editor applies replacements.
+    if (saved?.manual && saved.interconnect) return true;
+    return !saved?.manual && !saved?.path && !saved?.autoLabel;
+  };
+  const copper = (p: WiringPanel) => [...p.sockets].reverse().find(s => open(p,s));
+  const cage = (p: WiringPanel) => p.sfpSockets?.find(s => open(p,s));
+  const fixed = (p: WiringPanel) => {
+    const endpoint = bySource.get(p.sourceKey)?.endpoint;
+    const old = prior.get(p.sourceKey);
+    const held = old && panelSockets(old).find(s => s.reserved && !s.downstream && !s.manual && (s.autoLabel || s.path || old.feed));
+    return endpoint?.networkUplink ?? held?.number;
+  };
+  function reserve(p: WiringPanel, suggested?: WiringSocket) {
+    const n = fixed(p);
+    const s = n != null ? panelSockets(p).find(s => s.number === n) : suggested ?? copper(p);
+    if (!s || s.reserved || s.sourceKey) {
+      warnings.add(p.name + ' — verify the upstream port. No compatible jack available.');
+      return;
+    }
+    Object.assign(s, { reserved: true, label: 'Reserved uplink' });
+    return s;
+  }
+  // RJ45 modules exist at 1G and multi-gig rates (e.g. UACC-CM-RJ45-MG).
+  // Never imply a bare copper plug fits a cage or that a module is installed.
+  function media(p: WiringPanel, s: WiringSocket, other?: WiringSocket['medium'], speed?: number) {
+    if (!s.medium && !other) return;
+    const type = (s.medium ?? other)!.toUpperCase();
+    s.note = s.medium && other ? 'Verify compatible optics or a direct attach cable at both ends.'
+      : 'Verify a compatible ' + type + ' to RJ45 module' + (speed ? ' supporting ' + speed / 1000 + ' Gb/s' : '') + '.';
+    const remote = s.pairedNumber ? 'socket-' + s.pairedNumber : s.pairedPort;
+    const detached = previous?.network?.detached?.some(({a,b}) =>
+      (a.unit === p.sourceKey && a.port === 'socket-' + s.number && b.unit === s.sourceKey && b.port === remote) ||
+      (b.unit === p.sourceKey && b.port === 'socket-' + s.number && a.unit === s.sourceKey && a.port === remote));
+    if (!detached) warnings.add(p.name + ' · ' + socketName(p,s) + ' — ' + s.note);
+  }
+  function gatewayLink(p: WiringPanel, g: Unit, number?: number) {
+    const profile = networkConnectors({ ...g.spec, sku: g.endpoint?.sku, name: g.endpoint?.name });
+    const ports = profile?.ports.filter(port =>
+      port.role === 'lan' && !port.combo && !port.reference) ?? [];
+    const fiber = cage(p);
+    const lan = number != null ? ports.find(port => port.number === number)
+      : (fiber && ports.find(port => port.media === 'fiber' && port.format === fiber.medium))
+        || ports.find(port => port.media === 'copper');
+    // AN-220-RT quick start p. 6 confirms 1G negotiation. On a 1G SFP
+    // switch the RJ45 module (AN-SFP-1-E-100) sets the lower link rate.
+    const match = lan && fiber && (lan.media === 'fiber' || fiber.medium === 'sfp+' ||
+      (fiber.medium === 'sfp' && (lan.speed === 1000 || profile?.model === 'AN-220-RT')));
+    const s = reserve(p, match ? fiber : undefined);
+    if (!s) return;
+    const detail = number != null ? ' · LAN ' + number : s.medium && lan ? ' · ' + lan.label : '';
+    Object.assign(s, { interconnect: 'gateway', sourceKey: g.sourceKey, label: 'Uplink · ' + g.label + detail,
+      pairedDeviceId: g.deviceId, pairedPort: lan?.id });
+    media(p, s, lan?.format, s.medium === 'sfp' ? 1000 : lan?.speed);
+  }
+  function switchLink(child: WiringPanel, parent: WiringPanel, number?: number) {
+    const old = prior.get(parent.sourceKey);
+    const held = old && panelSockets(old).find(s => s.downstream && s.sourceKey === child.sourceKey && !s.manual && (s.path || s.autoLabel));
+    const n = number ?? held?.number;
+    const parentCage = cage(parent), childCage = cage(child);
+    // Only direct-attach like cages. With unlike cages prefer a verified
+    // RJ45 module on one side over assuming a lower-speed optical mode.
+    const preferParent = parentCage?.medium !== 'sfp28' || childCage?.medium === 'sfp28';
+    const jack = n != null ? panelSockets(parent).find(s => s.number === n) : (preferParent && parentCage) || copper(parent);
+    const useChildCage = jack?.medium ? jack.medium === childCage?.medium : number == null && childCage?.medium !== 'sfp28';
+    const input = reserve(child, useChildCage ? childCage : undefined);
+    if (!input || !jack || jack.reserved || jack.sourceKey || parent === child) {
+      warnings.add(child.name + ' — check the upstream switch port. No substitute assigned.');
+      return;
+    }
+    Object.assign(input, { sourceKey: parent.sourceKey, interconnect: 'switch', pairedDeviceId: parent.deviceId,
+      pairedNumber: jack.number, label: 'Uplink · ' + parent.name + ' · ' + socketName(parent, jack) });
+    Object.assign(jack, { sourceKey: child.sourceKey, interconnect: 'switch', downstream: true, reserved: true,
+      pairedDeviceId: child.deviceId, pairedNumber: input.number, label: child.name + ' · ' + socketName(child,input) });
+    const copperUnit = bySource.get(jack.medium ? child.sourceKey : parent.sourceKey);
+    const hardware = hardwareFor(copperUnit?.spec?.model ?? '');
+    const port = hardware?.ports?.find(p => p.number === (jack.medium ? input.number : jack.number));
+    const gigabit = jack.medium === 'sfp' || input.medium === 'sfp';
+    media(parent, jack, input.medium, gigabit ? 1000 : port && Math.max(...port.rates));
+    if (jack.note) input.note = jack.note;
+  }
+  const planned = switches.filter(p => incoming.has(p.sourceKey) || bySource.get(p.sourceKey)?.endpoint?.assignedNetwork);
+  for (const p of planned) {
+    const edges = incoming.get(p.sourceKey) ?? [];
+    const edge = edges.length === 1 && edges[0];
+    const parent = edge && switches.find(q => q.sourceKey === edge.source.sourceKey);
+    if (edge && gateways.includes(edge.source)) gatewayLink(p, edge.source, edge.number);
+    else if (edge && parent) switchLink(p, parent, edge.number);
+    else {
+      reserve(p);
+      warnings.add(p.name + ' — confirm the upstream equipment in Network Planner.');
+    }
+  }
+  const automatic = switches.filter(p => !planned.includes(p));
+  const first = automatic[0];
+  const canInfer = gateway && !gateway.endpoint?.networkClients?.length && planned.length === 0;
+  if (first && canInfer) gatewayLink(first, gateway);
+  else if (first) reserve(first);
+  for (const p of automatic.slice(1)) {
+    if (canInfer && !prior.get(p.sourceKey)?.feed) switchLink(p, first);
+    else reserve(p);
+  }
+}
+
+export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[], previous?: WiringPlan, reservations?: NetworkReservations): WiringPlan {
   const { units, passive } = inventory(doc, specs, endpoints);
   const warnings = new Set<string>();
   const panels = units.map(u => buildPanel(u, warnings)).filter((p): p is WiringPanel => !!p);
   const network = panels.filter(p => p.kind === 'network').sort((a, b) => Number(!!b.cameraOnly) - Number(!!a.cameraOnly));
   const power = panels.filter(p => p.kind === 'power');
-  const gateways = units.filter(u => u.deviceId && router.test(u.text) && !isPassive(u.text));
-  const gateway = gateways.length === 1 ? gateways[0] : undefined;
-  const upstreams = new Map<string, number>();
-  for (const e of endpoints) for (const c of e.networkClients ?? [])
-    upstreams.set(c.sourceKey, (upstreams.get(c.sourceKey) ?? 0) + 1);
-  const hasUpstream = new Set([...upstreams.keys(), ...endpoints.filter(e => e.assignedNetwork).map(e => e.sourceKey)]);
-  const firstSwitch = network.find(p => !p.cameraOnly && !hasUpstream.has(p.sourceKey));
-  if (firstSwitch && gateways.length > 1) warnings.add('Multiple gateways — verify the upstream port before patching.');
-  const uplink = firstSwitch?.sockets.find(s => s.reserved);
-  if (gateway && !gateway.endpoint?.networkClients?.length && uplink) {
-    uplink.label = 'Uplink · ' + gateway.label;
-    uplink.sourceKey = gateway.sourceKey;
-  }
-  // Seed the rack from the accepted patch sheet. Preserve later field swaps.
+  const switches = new Set(network.filter(p => !p.cameraOnly).map(p => p.sourceKey));
   const physical = new Map(previous?.panels.filter(p => p.kind === 'network').flatMap(p =>
-    p.sockets.filter(s => s.sourceKey && !s.reserved).map(s => [s.sourceKey!, { key: p.sourceKey, number: s.number }] as const)));
+    p.sockets.filter(s => s.sourceKey && !s.reserved).map(s => [s.sourceKey!, { key: p.sourceKey, socket: s }] as const)));
+  const retained = new Map(previous?.networkSkips?.map(skip => [skip.sourceKey, skip.reason]));
+  const skips = new Map<string, NetworkSkip>();
+  for (const { sourceKey, label, connection } of units) {
+    const old = physical.get(sourceKey)?.socket;
+    const explicit = old?.autoLabel ? old.label : retained.get(sourceKey);
+    const reason = explicit && /^do not patch\b/i.test(explicit) ? explicit : connection?.noPatch;
+    if (reason) skips.set(sourceKey, { sourceKey, label, reason });
+  }
+  interconnects(network, units, warnings, previous);
+  // Seed the rack from the accepted patch sheet. Keep later field swaps, but
+  // never silently downgrade a known powered device to a plain LAN connection.
+  const clients = new Map<string, NetworkClient>();
+  const accepted = new Set<string>();
+  const byKey = new Map(units.map(u => [u.sourceKey, u]));
   for (const e of endpoints) for (const client of e.networkClients ?? []) {
-    if (passive.has(client.sourceKey)) continue;
-    // A gateway has no switch panel. Keep its accepted LAN port on the child's uplink.
-    const upstream = gateways.find(g => g.sourceKey === e.sourceKey);
-    if (upstream) {
-      const child = network.find(p => p.sourceKey === client.sourceKey && !p.cameraOnly);
-      const jack = child?.sockets.find(s => s.reserved);
-      if (jack && !jack.sourceKey && upstreams.get(client.sourceKey) === 1 && client.number > 0 && !client.watts) {
-        jack.sourceKey = upstream.sourceKey;
-        jack.label = 'Uplink · ' + upstream.label + ' · LAN ' + client.number;
-        continue;
-      }
+    if (passive.has(client.sourceKey) || switches.has(client.sourceKey)) continue;
+    accepted.add(client.sourceKey);
+    if (skips.has(client.sourceKey)) {
+      warnings.add(client.label + ' — excluded from patching. Review the accepted network map.');
+      continue;
     }
+    const unit = byKey.get(client.sourceKey);
+    const request = unit && networkRequest(unit);
     const saved = physical.get(client.sourceKey);
     const panel = network.find(p => p.sourceKey === (saved?.key ?? e.sourceKey));
-    const socket = panel?.sockets.find(s => s.number === (saved?.number ?? client.number));
-    if (!panel || !socket || socket.reserved || socket.sourceKey || (socket.poeMaxW ?? 0) < client.watts ||
-        (panel.budgetW != null && panel.usedW + client.watts > panel.budgetW)) {
+    const socket = panel?.sockets.find(s => s.number === (saved?.socket.number ?? client.number));
+    const load = client.injector ? 0 : Math.max(client.watts, request?.watts ?? 0);
+    const watts = !client.injector && request?.poe && !load ? 15 : load;
+    const target = { sourceKey: client.sourceKey, label: client.label, watts,
+      ...(watts > 0 && { poeRequired: true }), ...(watts > load && { estimate: true }), ...(request?.camera && { camera: true }) };
+    // The external injector belongs to the approved run. A new connection
+    // must have power of its own until that injector is explicitly verified.
+    const demand = client.injector && Math.max(client.watts, request?.watts ?? 0);
+    clients.set(client.sourceKey, demand ? { ...target, watts: demand, poeRequired: true } : target);
+    if (reservations?.sourceKeys.has(client.sourceKey)) continue;
+    if (!panel || !socket || socket.reserved || socket.sourceKey || (socket.poeMaxW ?? 0) < watts ||
+        (panel.budgetW != null && panel.usedW + watts > panel.budgetW)) {
       warnings.add(client.label + ' — verify the planned port in Network Planner. No substitute assigned.');
       continue;
     }
-    Object.assign(socket, { sourceKey: client.sourceKey, label: client.label, watts: client.watts });
-    panel.usedW = Math.round((panel.usedW + client.watts) * 1000) / 1000;
-    if (saved && (saved.key !== e.sourceKey || saved.number !== client.number))
+    Object.assign(socket, target);
+    if (saved?.socket.manual) socket.manual = true;
+    if (client.injector) socket.path = { injector: client.injector };
+    panel.usedW = Math.round((panel.usedW + watts) * 1000) / 1000;
+    if (saved && (saved.key !== e.sourceKey || saved.socket.number !== client.number))
       warnings.add(client.label + ' — field port differs from the accepted network map.');
   }
   const data: Request[] = [], loads: Request[] = [];
@@ -481,7 +684,10 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     if (isPassive(unit.text) || isBattery(unit.text)) continue;
     if (unit.connection?.review) warnings.add(unit.label + ' — ' + unit.connection.review);
     const r = networkRequest(unit);
-    if (r && !unit.endpoint?.assignedNetwork && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
+    if (r && !skips.has(unit.sourceKey) && !accepted.has(unit.sourceKey) && (!sources.has(unit.sourceKey) || isPdu(unit.text))) {
+      clients.set(unit.sourceKey, networkClient(r));
+      if (!unit.endpoint?.assignedNetwork && !reservations?.sourceKeys.has(unit.sourceKey)) data.push(r);
+    }
     if (unit.deviceId && unit.spec && !isPdu(unit.text) && !power.some(p => p.deviceId === unit.deviceId)
         && !r?.poe && unit.spec.power?.basis !== 'poe' && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
       if (unit.spec.power?.basis === 'base' || unit.spec.power?.basis === 'typical')
@@ -489,8 +695,24 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
       loads.push({ unit, watts: unit.spec.watts ?? unit.connection?.acW });
     }
   }
+  // Keep the installer override layer separate. Count its socket and watts
+  // while planning, then return only the automatic assignments to the caller.
+  const held: { panel: WiringPanel; socket: WiringSocket; watts: number }[] = [];
+  for (const move of reservations?.sockets ?? []) {
+    const panel = network.find(p => p.deviceId === move.deviceId);
+    const socket = panel?.sockets.find(s => s.number === move.number);
+    if (!panel || !socket || socket.reserved || socket.sourceKey) continue;
+    const watts = Math.max(0, move.watts ?? 0);
+    held.push({ panel, socket, watts });
+    socket.reserved = true;
+    panel.usedW += watts;
+  }
   allocate(network, data, 'network', warnings, previous);
-  if (power.length && network.some(p => p.usedW > 0)) {
+  for (const { panel, socket, watts } of held) {
+    delete socket.reserved;
+    panel.usedW = Math.round((panel.usedW - watts) * 1000) / 1000;
+  }
+  if (power.length && (network.some(p => p.usedW > 0) || held.some(m => m.watts > 0))) {
     warnings.add('Check that switch and recorder AC ratings include their PoE loads.');
   }
   allocate(power, loads, 'power', warnings, previous);
@@ -498,25 +720,34 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     carryLabels(previous, panels);
     carryWiringPaths(previous, panels, warnings);
   }
-  return { panels, warnings: [...warnings] };
+  return { panels, warnings: [...warnings], networkClients: [...clients.values()], networkSkips: [...skips.values()] };
 }
 
 // Connections can change panels or ports. A label on an empty socket only
 // carries forward while that socket is still empty and has the same role.
 function carryLabels(previous: WiringPlan, panels: WiringPanel[]) {
   const key = (p: WiringPanel, s: WiringSocket) => s.sourceKey
-    ? JSON.stringify([p.kind, s.sourceKey])
+    ? JSON.stringify([p.kind, s.sourceKey, s.reserved ? p.sourceKey : null])
     : JSON.stringify([p.kind, p.sourceKey, s.number, !!s.reserved]);
-  const labels = new Map<string, string>();
-  for (const p of previous.panels) for (const s of p.sockets) {
-    if (s.autoLabel != null) labels.set(key(p, s), s.label);
+  const labels = new Map<string, WiringSocket>();
+  for (const p of previous.panels) for (const s of panelSockets(p)) {
+    if (s.autoLabel != null || s.note || s.previousLabel) labels.set(key(p, s), s);
   }
   if (!labels.size) return;
-  for (const p of panels) for (const s of p.sockets) {
-    const label = labels.get(key(p, s));
-    if (label != null) {
+  for (const p of panels) for (const s of panelSockets(p)) {
+    const prior = labels.get(key(p, s));
+    if (!prior) continue;
+    // A field warning describing the old port is useful history, but is no
+    // longer a safe patch instruction after migration to a powered port.
+    if (s.poeRequired && s.poeMaxW && /\bVerify power before patching, no PoE here$/i.test(prior.label)) {
+      s.previousLabel = prior.label;
+      continue;
+    }
+    if (prior.previousLabel) s.previousLabel = prior.previousLabel;
+    if (prior.note && !s.interconnect) s.note = prior.note;
+    if (prior.autoLabel != null) {
       s.autoLabel = s.label;
-      s.label = label;
+      s.label = prior.label;
     }
   }
 }
@@ -527,13 +758,14 @@ export interface WiringLabelEdit { deviceId: string; number: number; label: stri
 /** Rename a connection without changing its assignment. Null restores the current generated text. */
 export function editWiringLabel(plan: WiringPlan, edit: WiringLabelEdit): WiringPlan | null {
   const panel = plan.panels.find(p => p.deviceId === edit.deviceId);
-  const socket = panel?.sockets.find(s => s.number === edit.number);
+  const socket = panel && panelSockets(panel).find(s => s.number === edit.number);
   if (!panel || !socket) return null;
   const { autoLabel = socket.label, ...rest } = socket;
   const label = edit.label ?? autoLabel;
   const updated = label === autoLabel ? { ...rest, label } : { ...rest, label, autoLabel };
-  const sockets = panel.sockets.map(s => s === socket ? updated : s);
-  return { ...plan, panels: plan.panels.map(p => p === panel ? { ...p, sockets } : p) };
+  const bank = socket.medium ? 'sfpSockets' : 'sockets';
+  const sockets = panel[bank]!.map(s => s === socket ? updated : s);
+  return { ...plan, panels: plan.panels.map(p => p === panel ? { ...p, [bank]: sockets } : p) };
 }
 
 export interface WiringSwap { deviceId: string; from: number; to: number }
@@ -546,7 +778,17 @@ export function swapWiring(plan: WiringPlan, { deviceId, from, to }: WiringSwap)
   if (p.kind === 'network' && ((a.watts ?? 0) > (b.poeMaxW ?? 0) || (b.watts ?? 0) > (a.poeMaxW ?? 0))) return null;
   const sockets = p.sockets.map(s => {
     const load = s === a ? b : s === b ? a : null;
-    return load ? { ...s, sourceKey: load.sourceKey, path: load.path, label: load.label, autoLabel: load.autoLabel, watts: load.watts, estimate: load.estimate } : s;
+    if (!load) return s;
+    const moved = { ...load, number: s.number, poeMaxW: s.poeMaxW };
+    if (p.kind === 'network' && moved.sourceKey) moved.manual = true;
+    return moved;
   });
-  return { ...plan, panels: plan.panels.map(panel => panel === p ? { ...p, sockets } : panel) };
+  const moveEnd = (e:import('./network-ports').NetworkEnd) => {
+    if (e.unit!==p.sourceKey) return e;
+    const n = e.port==='socket-'+from ? to : e.port==='socket-'+to ? from : null;
+    return n===null ? e : {...e,port:'socket-'+n};
+  };
+  return { ...plan, panels: plan.panels.map(panel => panel === p ? { ...p, sockets } : panel),
+    ...(p.kind==='network' && plan.network && { network:{ ...plan.network,
+      links:plan.network.links.map(l=>({...l,a:moveEnd(l.a),b:moveEnd(l.b)})) } }) };
 }
