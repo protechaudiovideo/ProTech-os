@@ -581,6 +581,13 @@ html { background: hsl(var(--background)); }
 .top-row { padding-top: var(--top-row-start); min-height: var(--shell-header-height); flex-shrink: 0; align-items: center; }
 .top-row-divider { box-shadow: inset 0 -1px hsl(var(--border)); }
 [data-shell-header] { padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
+@media (width < 23rem) {
+  /* Leave room for two title lines beside Activity, even with wider system fonts. */
+  [data-shell-header][data-has-activity] {
+    padding-left: max(var(--spacing), env(safe-area-inset-left));
+    padding-right: max(var(--spacing), env(safe-area-inset-right));
+  }
+}
 [data-shell-main] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 @media (min-width: 640px) {
   [data-shell-header] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
