@@ -3,8 +3,12 @@ import { z } from 'zod';
 import type { DeviceSpec, Placement } from '@shared/rackbuilder-rules';
 import type { RackEndpoint } from '@shared/rack-wiring';
 import { isFiller, isShelf } from '@shared/rack-placement';
-import { FIELD_TYPES, type SignalIdentity, type SignalProfile, type SignalPlan, type SignalUnit, type SignalChange } from '@shared/signal-types';
-import { attached, connect, describe, incompatible } from '@shared/signal-wiring';
+import { inspectionStates, FIELD_TYPES, type SignalIdentity, type SignalProfile, type SignalPlan, type SignalUnit, type SignalChange } from '@shared/signal-types';
+import { attached, branch, connect, describe, incompatible, protectedLink, same } from '@shared/signal-wiring';
+import { circuitSchema } from './circuit-schema';
+import { routeSchema } from './route-schema';
+import { setCircuit, circuitIssue } from '@shared/signal-circuit';
+import { setRoute } from '@shared/signal-routing';
 import { soundProfiles } from '@shared/signal-sound';
 import { videoProfiles } from '@shared/signal-video';
 import { controlProfiles } from '@shared/signal-control';
@@ -16,6 +20,10 @@ const key = z.string().min(1).max(400);
 const terminal = z.object({ unit: key, port: key }).strict();
 const label = z.string().trim().min(1).max(120).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u);
 export const signalSchema = z.union([
+  routeSchema,
+  z.object({ terminal, circuit:circuitSchema.nullable() }).strict(),
+  z.object({ terminal, inspection:z.object({state:z.enum(inspectionStates),
+    note:z.string().trim().max(280).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u).optional()}).strict() }).strict(),
   z.object({ terminal, connect: terminal.nullable(), label: label.optional() }).strict(),
   z.object({ unit: key, fieldPort: z.object({
     label, kind: z.enum(FIELD_TYPES), direction: z.enum(['in','out','both']),
@@ -24,10 +32,30 @@ export const signalSchema = z.union([
   z.object({ unit: key, fieldPort: z.null(), remove: key }).strict(),
 ]);
 
-export function changeSignals(plan: SignalPlan, edit: SignalChange): SignalPlan | null {
-  if ('terminal' in edit) return connect(plan, edit);
+export function changeSignals(plan: SignalPlan, edit: SignalChange, actor?: { id:string }): SignalPlan | null {
+  if ('route' in edit) return setRoute(plan,edit);
+  if ('connect' in edit) return connect(plan,edit);
+  if ('terminal' in edit) {
+    const link = plan.links.find(l=>attached(l,edit.terminal));
+    if (!link || protectedLink(link) || branch(link,edit.terminal)) return null;
+    if ('circuit' in edit) {
+      if (!same(link.from,edit.terminal)) return null;
+      const next = setCircuit(plan, edit.terminal, edit.circuit);
+      if (!next) return null;
+      return { ...next, links:next.links.map(l => {
+        if (!same(l.from,link.from) || JSON.stringify(l.circuit)===JSON.stringify(link.circuit)) return l;
+        const {inspection, ...changed} = l;
+        return changed;
+      }) };
+    }
+    const {state,note} = edit.inspection;
+    if (!actor || ((state === 'landed' || state === 'tested') && link.issue) ||
+        (state === 'tested' && link.circuit && circuitIssue(plan,link))) return null;
+    const inspection = {state, ...(note?.trim() && {note:note.trim()}), by:actor.id, at:new Date().toISOString()};
+    return { ...plan, links:plan.links.map(l=>l===link ? {...l,inspection} : l) };
+  }
   const unit = plan.units.find(u => u.id === edit.unit);
-  if (!unit) return null;
+  if (!unit || unit.peer) return null;
   let ports = unit.ports;
   const field = edit.fieldPort;
   if (field) {
@@ -95,13 +123,15 @@ export function planSignals(placements: Placement[], specs: Map<string,DeviceSpe
     const exact = profiles(item);
     if (!exact.length && !d && /\b(?:labor|service|subscription|license|programming|bracket|mount|grille|prewire|fasteners?|wire|cable)\b/i.test(text)) return;
     const location = e?.location?.trim();
+    const evidence = s?.portEvidence ?? (!d?.modelId || !s || e?.sku===s.model ? e?.portEvidence : undefined);
     const model = createHash('sha256').update(JSON.stringify([item.brand,item.model,item.sku,d?.modelId])).digest('hex').slice(0,16);
     for (const profile of exact.length ? exact : fallback(item,e?.speaker)) {
       const id = sourceKey + '/' + model + '/' + (profile.part ?? '');
       const priorFields = prior.get(id)?.ports.filter(p => p.manual) ?? [];
       const named = [d && 'U' + d.uBottom, profile.label].filter(Boolean).join(' · ');
       units.push({...profile, id, sourceKey, name: named + (location ? ' – ' + location : ''),
-        ...(d && {placementId:d.id}), ...(location && {location}), ...(!exact.length && {review:true}),
+        ...(!exact.length && evidence && {portEvidence:evidence}),
+        ...(e?.speaker && {speaker:e.speaker}), ...(d && {placementId:d.id}), ...(location && {location}), ...(!exact.length && {review:true}),
         ports:[...profile.ports, ...priorFields]});
     }
   };
@@ -119,12 +149,15 @@ export function planSignals(placements: Placement[], specs: Map<string,DeviceSpe
   }
   for (const group of byName.values()) if (group.length > 1)
     group.sort((a,b) => a.id.localeCompare(b.id,'en',{numeric:true})).forEach((u,i) => { u.name += ' ' + (i+1); });
-  const plan: SignalPlan = {units,links:previous?.links ?? []};
-  plan.links = plan.links.map(link => {
-    const issue = incompatible(plan, link, link);
-    const { from, to, label } = link;
-    const description = issue && link.description || describe(plan,from) + ' → ' + describe(plan,to);
-    return {from,to,...(label && {label}),description,...(issue && {issue})};
-  });
-  return plan;
+  return refreshSignals({units,links:previous?.links ?? [], ...(previous?.routes && {routes:previous.routes})});
+}
+
+// Keep the last readable description of an orphan. A room rename only changes the display.
+export function refreshSignals(plan:SignalPlan): SignalPlan {
+  return {...plan,links:plan.links.map(link => {
+    const {issue:priorIssue, ...data} = link;
+    const issue = incompatible(plan,link,link);
+    const description = issue && link.description || describe(plan,link.from) + ' → ' + describe(plan,link.to);
+    return {...data,description,...(issue && {issue})};
+  })};
 }

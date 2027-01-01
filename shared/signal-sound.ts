@@ -99,22 +99,28 @@ function proAmp(model: string, groups: number): SignalProfile {
         note: 'Match 70 V or 100 V to the line. Verify every tap and the total shared power in Origin.' }),
     );
   }
-  for (let i = 1; i <= 4; i++) {
+  // Page 3 of each series sheet explicitly labels CH1–CH8 on the full-width
+  // eight-channel chassis. The common manual illustrates only CH1–CH4.
+  const inputs = channels === 8 ? 8 : 4;
+  for (let i = 1; i <= inputs; i++) {
     ports.push(jack('bal' + i, 'Balanced ' + i, 'balanced', 'in', 'Euroblock', { claims: ['input' + i] }));
   }
   // Balanced and RCA jacks feed the same input stages. Present the common stereo cabling option.
-  for (const i of [1, 3]) {
+  for (let i = 1; i <= inputs; i += 2) {
     ports.push(jack('rca' + i, 'Line in ' + i + '/' + (i + 1), 'analog', 'in', 'Stereo RCA', {
       claims: ['input' + i, 'input' + (i + 1)], note: 'Shares the corresponding balanced inputs.',
     }));
   }
   ports.push(jack('coax-in', 'S/PDIF in', 'coax', 'in', 'Coaxial RCA'), jack('coax-out', 'S/PDIF out', 'coax', 'out', 'Coaxial RCA'));
   const tall = /^PROA1(?:000|200)/.test(model);
+  const panel = tall ? 'https://originpro.com/wp-content/uploads/2025/02/2RU_OriginPRO_Datasheets-8-channel_02-14-25.pdf#page=3'
+    : origin + '2025/08/OriginPRO_1RU-Amps_2-4-8-Channels-Datasheet_08-28-25.pdf#page=3';
   return {
     label: 'Origin ' + model, ports,
-    source: tall ? 'https://originpro.com/wp-content/uploads/2025/02/OriginPRO-2RU-Amps-Manual_02-17-25.pdf#page=12'
+    source: channels === 8 ? panel : tall ? 'https://originpro.com/wp-content/uploads/2025/02/OriginPRO-2RU-Amps-Manual_02-17-25.pdf#page=12'
       : 'https://originpro.com/wp-content/uploads/2024/06/OriginPRO-1RU-Amps-Manual_w-8channel_05-01-24.pdf#page=12',
     note: 'Use the configured output mode. Bridge and Hi-Z each reserve a pair. Check tap totals and shared power in Origin.' +
+      (channels === 8 ? ' Use the eight-channel rear view on page 3. Verify CH5–8 on this chassis.' : '') +
       (model.endsWith('D') ? ' Dante and control use separate network jacks.' : ''),
   };
 }

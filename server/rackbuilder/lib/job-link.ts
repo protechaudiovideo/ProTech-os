@@ -1,3 +1,4 @@
+import { roomPortEvidence } from './signal-evidence';
 // A rack belongs to a job (D-42, plan 5.10). "Job" here is the ProTech OS job record (core.projects, the D-Tools
 // project). Reads never link legacy racks. An editor chooses the exact job.
 //  - jobsByIds()/searchJobs(): job, customer and address for headers, the home list and the job picker;
@@ -162,6 +163,7 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
       impedance:originSpeakerSpecs.impedanceRaw, low:originSpeakerSpecs.hasLowZ, distributed:originSpeakerSpecs.hasHiZ,
       taps:originSpeakerSpecs.hiZTaps, sub:originSpeakerSpecs.isSubwoofer }).from(originSpeakerSpecs) : [];
   const products = await catalogProducts();
+  const evidenceFor = await roomPortEvidence(rows);
   for (const r of rows) {
     if (!r.qty || r.qty < 1 || /^(labor|service|programming)$/i.test(r.kind ?? '')) continue;
     const name = r.name || r.model || 'Item';
@@ -192,7 +194,9 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
     const speaker = speakerMatches.length === 1 ? speakerMatches[0] : undefined;
     const qty = Math.min(r.qty, rack ? 300 : 500, 2000 - result.endpoints.length);
     if (qty < r.qty) result.review.push('Review the quantity of ' + name + ' (' + r.qty + ').');
+    const evidence = evidenceFor(r);
     for (let i=0; i<qty; i++) result.endpoints.push({
+      ...evidence,
       ...(speaker && { speaker: { impedance:speaker.impedance, low:speaker.low, distributed:speaker.distributed,
         sub:speaker.sub || /sub(?:woofer)?/i.test(speaker.name), taps:(Array.isArray(speaker.taps) ? speaker.taps : [])
           .filter(t => t && Number.isFinite(t.wattage) && typeof t.voltage === 'string')

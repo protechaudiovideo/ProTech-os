@@ -1,7 +1,12 @@
+import { traceSocket } from '@shared/wiring-paths';
+import { describe, signalRuns, streamLink } from '@shared/signal-wiring';
+import { circuitSummary, circuitIssue } from '@shared/signal-circuit';
+import { routeSummary, routeIssue } from '@shared/signal-routing';
+import { inspectionLabels } from '@shared/signal-types';
 import { rgb, type PDFDocument, type PDFFont, type PDFPage } from 'pdf-lib';
 import { faceplateNote, loadSummary, socketName, socketRows, type WiringPlan } from '@shared/rack-wiring';
 
-const printable = (s: string) => s.replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
+const printable = (s: string) => s.replace(/[ΩΩ]/g,'ohm').replace(/→/g,'to').replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
 
 // Keep long custom names intact. Prefer word boundaries, breaking a long word
 // only when needed to fit the remaining lines in a fixed-size print label.
@@ -37,7 +42,7 @@ export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
     if (p.layout === 'wb12') labels.push({ title: 'Accessory AC  |  ' + p.name, lines: [p.faceplate], qr: false });
   }
   for (const link of plan.signals?.links ?? []) {
-    if (!link.description || link.issue) continue;
+    if (!link.description || link.issue || streamLink(plan.signals!,link)) continue;
     const text = printable(link.description.replace('→', 'to'));
     labels.push({title:printable(link.label || 'Signal cable'),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
   }
@@ -115,6 +120,12 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     y -= 8;
     for (const s of p.sockets) {
       const lines = s.autoLabel != null ? wrap(printable(s.label), 390, 9, regular) : [fit(s.label, 390, 9, regular)];
+      if (s.sourceKey && (s.path || p.feed)) {
+        const trace = traceSocket(plan,p,s);
+        for (const path of [trace.steps.join(' > '),trace.powerSteps && 'Supply · '+trace.powerSteps.join(' > '),...trace.warnings]) {
+          if (path) lines.push(...wrap(printable(path),390,9,regular));
+        }
+      }
       const height = 17 + (lines.length - 1) * 11;
       if (y < 45 + height) start(true);
       if (s.number % 2) page!.drawRectangle({ x: left, y: y - height, width, height, color: stripe });
@@ -124,17 +135,43 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       y -= height;
     }
   }
-  if (plan.signals?.links.length) {
+  const signals = plan.signals;
+  if (signals && (signals.links.length || signals.routes?.length)) {
     begin('Signal wiring');
-    for (const link of plan.signals.links) {
-      const text = printable((link.description || 'Check terminals').replace('→','to'));
-      const lines = wrap(text, width, 10, regular);
-      const height = 32 + lines.length * 12;
-      if (y < 48 + height) begin('Signal wiring (continued)');
-      page!.drawText(fit([link.issue,link.label].filter(Boolean).join(' | ') || 'Signal cable',width,10,bold),
-        { x:left, y:y-12, size:10,font:bold,color:link.issue ? amber : teal });
-      lines.forEach((line,i) => page.drawText(line,{ x:left,y:y-28-i*12,size:10,font:regular,color:dark }));
-      y -= height;
+    const block = (heading:string, rows:string[], review?:boolean) => {
+      if (y < 98) begin('Signal wiring (continued)');
+      for (const line of wrap(printable(heading),width,10,bold)) {
+        if (y < 65) begin('Signal wiring (continued)');
+        page!.drawText(line,{ x:left,y:y-12,size:10,font:bold,color:review ? amber : teal });
+        y -= 13;
+      }
+      y -= 2;
+      for (const text of rows) for (const line of wrap(printable(text),width,10,regular)) {
+        if (y < 65) begin('Signal wiring (continued)');
+        page!.drawText(line,{ x:left,y:y-12,size:10,font:regular,color:dark });
+        y -= 12;
+      }
+      y -= 10;
+    };
+    for (const link of signalRuns(signals).flat()) {
+      const rows = [link.description || 'Check terminals'];
+      const load = link.circuit && circuitIssue(signals,link);
+      if (link.circuit) {
+        rows.push(circuitSummary(signals,link));
+        const unit=link.circuit.mode==='parallel'?' ohm':' W';
+        for (const [i,d] of link.circuit.drops.entries()) rows.push(
+          'Speaker '+(i+1)+' · '+describe(signals,d.terminal)+(d.value ? ' · '+d.value+unit : ''));
+      }
+      if (link.owner) rows.push('Edit in '+link.owner.name);
+      if (link.inspection?.note) rows.push('Field note · '+link.inspection.note);
+      const review = link.issue || load || link.inspection?.state==='review';
+      const heading = [streamLink(signals,link) ? 'AV stream' : null,link.label || 'Signal',
+        review ? 'Needs review' : inspectionLabels[link.inspection?.state??'planned'],link.issue].filter(Boolean).join(' | ');
+      block(heading,rows,!!review);
+    }
+    for (const route of signals.routes ?? []) {
+      const issue = routeIssue(signals,route);
+      block('Video route',[routeSummary(signals,route),...(issue?[issue]:[])],!!issue);
     }
   }
   if (plan.warnings.length) {

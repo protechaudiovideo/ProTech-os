@@ -19,6 +19,43 @@ import { EquipmentIntelligence } from '../../pages/engineering/EquipmentIntellig
 import { productLabor } from './productLabor';
 import { ImageUpload } from './ImageUpload';
 
+function PortDetails({ specs }: { specs: ManufacturerSpecs }) {
+  const review = specs.portReview;
+  if (!review) return null;
+  const { groups, conflicts } = review;
+  return (
+    <details className="min-w-0">
+      <DisclosureSummary data-testid="review-ports" contentClassName="flex flex-wrap items-baseline justify-between gap-x-2">
+        Verify ports
+        <span className="text-xs font-normal text-muted-foreground">
+          {conflicts.length ? 'Conflicting counts' : groups.length === 1 ? '1 group' : groups.length + ' groups'}
+        </span>
+      </DisclosureSummary>
+      <p className="text-small text-muted-foreground">Check the printed labels. Groups can share a jack.</p>
+      {conflicts.length > 0 && (
+        <p className="text-small text-warn">Counts disagree for {conflicts.join(', ')}. Check the exact model and manual.</p>
+      )}
+      <div role="list" className="divide-y">
+        {groups.map((port, index) => {
+          const source = port.source === 'page' ? 'Product page' : port.source === 'sheet' ? 'Data sheet' : 'Source unconfirmed';
+          const href = port.source === 'page' ? specs.url : port.source === 'sheet' ? specs.dataSheetUrl : null;
+          return (
+            <div role="listitem" key={index} className="py-1">
+              <div>{port.count} × {port.label}{port.direction !== 'unknown' && ' ' + port.direction}{port.face && ' · ' + port.face}</div>
+              <div className="text-small text-muted-foreground">
+                {href && isSafeHttpsUrl(href)
+                  ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-brand">{source} ↗</a>
+                  : source}
+                {' · '}{port.field} · {port.value}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 function ManufacturerDetails({ specs }: { specs: ManufacturerSpecs }) {
   const { status, power, reason, fields, url, dataSheetUrl, checkedAt } = specs;
   const entries = Object.entries(fields);
@@ -37,6 +74,7 @@ function ManufacturerDetails({ specs }: { specs: ManufacturerSpecs }) {
       <div className="space-y-2 pb-3 text-sm">
         {status === 'pending' && <p className="muted">Checking the manufacturer’s site. Reopen this product later for results.</p>}
         {reason && <p className="muted">{reason}</p>}
+        <PortDetails specs={specs} />
         {entries.length > 0 && (
           <dl className="divide-y">
             {entries.map(([key, value]) => (

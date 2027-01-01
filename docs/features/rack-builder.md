@@ -1,5 +1,13 @@
 # Rack Builder — feature list
 
+### From rack to room
+
+Open **Wiring** and choose equipment. Tap a pictured jack or select its printed name, then choose a compatible free destination. Confirm the source for each switched output. For a balun, connect the transmitter to the receiver separately from the HDMI cables. The equipment review offers candidates for confirmation. It never records work as installed.
+
+Use **Schematic** to search for a room, cable, zone, device or check note. A matching run includes the other confirmed steps. Record a test or flag a problem on the cable. For multiple speaker drops use **Speaker circuit** on the amplifier output. Confirm the ratings and channel setup at the equipment. A missing rating remains a review item. The technician print includes routes, supply labels, circuit details and checks.
+
+Racks linked to the same job share signal occupancy. Edit a cable in its owning rack. Locked and historical plans keep their snapshot. With Floor Plans access, a unique matching wire code opens the symbol and offers a return to Wiring. See [wiring tools and access](../mcp.md#rack-signals-and-schematic) for supported changes and review rules.
+
 ### Equipment artwork and support
 
 See [rack illustration intake](../../client/src/pages/rackbuilder/rack-art.md) for the model registry, review gates and artwork tests. The gallery uses the same model lookup as the front and rear elevations. It includes models that require a placement decision. A drawing alone never assigns a rack height.

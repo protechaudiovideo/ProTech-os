@@ -25,16 +25,35 @@ export interface SignalProfile {
   part?: string;
 }
 export interface SignalIdentity { brand: string; model: string; sku: string; name: string; category: string }
+// Limited to public technical facts, never arbitrary text or complete catalog records.
+export interface PortEvidence {
+  groups: Omit<import('./catalog-specs').PortEvidence,'field'|'value'>[];
+  conflicts: string[];
+  url: string;
+  sheet?: string;
+}
 export interface SignalUnit extends SignalProfile {
+  portEvidence?:PortEvidence;
   id: string;
   name: string;
   sourceKey: string;
   placementId?: string;
   location?: string;
   review?: boolean;
+  speaker?: import('./rack-wiring').RackEndpoint['speaker'];
+  peer?: PeerRack;
 }
 export interface Terminal { unit: string; port: string }
+export interface PeerRack { id:string; name:string; locked:boolean }
+export const inspectionStates = ['planned','landed','tested','review'] as const;
+export type InspectionState = typeof inspectionStates[number];
+export const inspectionLabels = {planned:'Planned', landed:'Landed', tested:'Tested', review:'Needs review'} as const;
+export interface InspectionEdit { terminal:Terminal; inspection:{state:InspectionState; note?:string} }
 export interface SignalLink {
+  owner?: PeerRack;
+  frozenBy?: string;
+  circuit?: import('./signal-circuit').SignalCircuit;
+  inspection?: InspectionEdit['inspection'] & { at:string; by:string };
   from: Terminal;
   to: Terminal;
   label?: string;
@@ -42,7 +61,11 @@ export interface SignalLink {
   issue?: string;
   description?: string;
 }
-export interface SignalPlan { units: SignalUnit[]; links: SignalLink[] }
+export interface SignalPlan {
+  units: SignalUnit[];
+  links: SignalLink[];
+  routes?: import('./signal-routing').SignalRoute[];
+}
 export interface SignalEdit { terminal: Terminal; connect: Terminal | null; label?: string }
 export const FIELD_TYPES = ['hdmi','optical','coax','analog','balanced','sub','speaker','distributed','ir','serial','relay','contact','trigger','usb','antenna','video','aes'] as const;
 export interface FieldPortEdit {
@@ -50,7 +73,8 @@ export interface FieldPortEdit {
   fieldPort: { kind: typeof FIELD_TYPES[number]; label: string; direction: 'in'|'out'|'both'; face: 'front'|'rear'|'side'; arc?: 'arc'|'earc' } | null;
   remove?: string;
 }
-export type SignalChange = SignalEdit | FieldPortEdit;
+export type SignalChange = SignalEdit | FieldPortEdit | InspectionEdit | import('./signal-routing').RouteEdit
+  | {terminal:Terminal; circuit:import('./signal-circuit').SignalCircuit|null};
 
 export const signalNames: Record<SignalKind,string> = {
   hdmi: 'HDMI', hdmiCat: 'HDMI extender', avip: 'AV over IP', optical: 'Optical', coax: 'Digital coax',

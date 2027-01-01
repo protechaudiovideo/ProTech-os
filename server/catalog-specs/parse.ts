@@ -175,6 +175,8 @@ export function parseSpecs(html: string, ids: string[]): { matched: boolean; fie
   const candidates = products.filter(p => {
     const identifiers = [p.sku, p.mpn, p.model].map(text).filter(Boolean);
     if (!identifiers.length) return named(text(p.name));
+    // A matching store SKU cannot override a different explicit model.
+    if (text(p.model) && !exact(text(p.model))) return false;
     // Some storefronts use a numeric fulfillment SKU. Require the exact
     // commercial model in both the product name and visible page heading.
     return identifiers.some(exact) || (!p.model && headings.has(text(p.name).toUpperCase()));

@@ -1,3 +1,10 @@
+import { signalRuns, streamLink } from '@shared/signal-wiring';
+import { wiringPathSchema } from './lib/path-schema';
+import { floorLinksFor } from './lib/floor-links';
+import { wiringReview } from '@shared/wiring-review';
+import { circuitIssue, circuitSummary } from '@shared/signal-circuit';
+import { routeIssue, routeSummary } from '@shared/signal-routing';
+import { traceSocket } from '@shared/wiring-paths';
 import { powerFields } from '@shared/rack-power';
 // Rack Builder tools for GrokBot on the one MCP endpoint (D-42, plan 5.10). Read tools need rackbuilder:read and the
 // token user's Rack Builder "view"; write tools need rackbuilder:write and "edit". No prices are ever returned.
@@ -57,6 +64,21 @@ const rackOut = (view: RackView, includeWiring = false) => {
     }),
     ...(includeWiring && {
       wiring: view.wiring,
+      ...(view.wiring.signals && {
+        ...(!view.locked && view.viewingVersion===view.version && {wiringReview:wiringReview(view.wiring)}),
+        runs:signalRuns(view.wiring.signals).map(run=>run.map(l=>({
+          from:l.from, to:l.to, label:l.label, description:l.description, issue:l.issue, stream:streamLink(view.wiring.signals!,l),
+        }))),
+        circuits:view.wiring.signals.links.filter(l=>l.circuit).map(l=>({
+          output:l.from,summary:circuitSummary(view.wiring.signals!,l),issue:circuitIssue(view.wiring.signals!,l)
+        })),
+        routes:view.wiring.signals.routes?.map(r=>({
+          ...r,summary:routeSummary(view.wiring.signals!,r),issue:routeIssue(view.wiring.signals!,r)
+        })),
+      }),
+      paths:view.wiring.panels.flatMap(panel=>panel.sockets.filter(s=>s.sourceKey).map(s=>({
+        deviceId:panel.deviceId,number:s.number,...traceSocket(view.wiring,panel,s)
+      }))),
       wiringRevision: wiringRevision(view.doc, view.wiring),
     }),
     totals: view.totals,
@@ -86,14 +108,15 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
     version: z.number().int().min(1).optional().describe('An older version from the history (default: current)'),
   },
-  async handler({ rackId, version, includeWiring }) {
-    return rackOut(await rackRequest(() => getRack(rackId, version)), includeWiring);
+  async handler({ rackId, version, includeWiring },ctx) {
+    const view = await rackRequest(() => getRack(rackId, version));
+    return { ...rackOut(view,includeWiring), ...(includeWiring && {floorLinks:await floorLinksFor(view,ctx.principal)}) };
   },
 });
 
@@ -142,18 +165,18 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_rack_edit_wiring', module: 'rackbuilder', access: 'write', strictInput: true,
-  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Re-read after conflicts. Returns the updated rack and wiring.',
+  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Use {deviceId,number,path} for a patch, run, jack, injector, adapter or feed. Use {route:output,input} to confirm a video route, {terminal:output,circuit:{mode,drops,limit?,zone?,role?}} for speakers. Include the first input and every additional drop as {terminal,value?}. Null removes a path, route input or circuit. Use {terminal,inspection:{state,note?}} for planned, landed, tested or review only on actual field evidence. Never guess a route, tap or verification. A replacement clears cable verification. Respect owner and frozenBy. Re-read after conflicts. Returns updated wiring.',
   input: {
     rackId: z.string().guid(),
     expectedVersion: z.number().int().positive(),
     expectedWiringRevision: z.string().regex(/^[0-9a-f]{64}$/),
-    change: z.union([wiringLabelSchema, wiringSwapSchema, signalSchema]),
+    change: z.union([wiringLabelSchema, wiringSwapSchema, wiringPathSchema, signalSchema]),
   },
   async handler({ rackId, expectedVersion, expectedWiringRevision, change }, ctx) {
     return rackRequest(async () => {
       const current = await getRack(rackId);
       const saved = await saveRack(rackId, expectedVersion, current.doc, await actorFor(ctx), 'ai', change, expectedWiringRevision);
-      return rackOut(saved, true);
+      return { ...rackOut(saved,true), floorLinks:await floorLinksFor(saved,ctx.principal) };
     });
   },
 });

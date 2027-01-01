@@ -51,6 +51,8 @@ function useMedia(query: string) {
   return on;
 }
 
+const rackReturn = (href: string) => href.startsWith('~/rack-builder/');
+
 export default function Editor({ backHref, jobName, onReload, onKeepMine }: { backHref: string; jobName: string | null; onReload: () => void; onKeepMine: () => void }) {
   const doc = useEditor((s) => s.doc);
   const floorId = useEditor((s) => s.floorId);
@@ -121,7 +123,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     return (
       <div className="relative flex h-full flex-col" data-testid="layout-editor" data-layout="phone">
         <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-surface px-1.5" data-glass-off="">
-          <Link href={backHref} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-sunk" aria-label="Back to plans" data-testid="link-editor-back">
+          <Link href={backHref} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-sunk" aria-label={rackReturn(backHref) ? 'Back to wiring' : 'Back to plans'} data-testid="link-editor-back">
             <ChevronLeft className="size-5" />
           </Link>
           <Button surface="item" type="button" className="flex flex-col items-start" onClick={() => setSheet('floors')} data-testid="button-phone-floor">
@@ -202,7 +204,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 <div className="mx-1 h-5 w-px bg-line" />
               </>}
               <Button type="button" surface="tool-icon" title="Fit the plan" aria-label="Fit the plan" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
-              {floor && <><DeviceFilter /><LabelMenu /></>}
+              {floor && <><DeviceFilter /><LabelMenu compact={!mid} /></>}
               {layersMenu(<Button type="button" surface="tool-icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
               <Button type="button" surface="tool-icon" title="Details and devices" aria-label="Details and devices" aria-pressed={right} onClick={() => setSheet(right ? null : 'details')} data-testid="button-toggle-details"><PanelRight /></Button>
               <Button type="button" surface="tool-icon" title="Full screen" aria-label="Full screen" onClick={() => { close(); setFullScreen(true); }} data-testid="button-fullscreen"><Maximize2 /></Button>
@@ -274,7 +276,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     <div className="flex h-full flex-col" data-testid="layout-editor" data-layout={leftDocked ? 'desktop' : 'tablet'}>
       <header className="flex h-12 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2 lg:gap-1" data-glass-off="">
         <Link href={backHref} className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-small text-ink-muted hover:bg-surface-sunk hover:text-ink" data-testid="link-editor-back">
-          <ChevronLeft className="size-4" /><span className="max-lg:sr-only">Plans</span>
+          <ChevronLeft className="size-4" /><span className="max-lg:sr-only">{rackReturn(backHref) ? 'Wiring' : 'Plans'}</span>
         </Link>
         {!leftDocked && (
           <Button type="button" surface="tool" title="Floors and rooms" aria-label="Floors and rooms" aria-pressed={leftOpen} onClick={() => setLeftOpen((o) => !o)} data-testid="button-toggle-floors"><PanelLeft /></Button>
@@ -358,7 +360,7 @@ function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExp
         <DropdownMenuItem onSelect={() => zoomPlan(1 / 1.25)}><Minus /> Zoom out</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setOpenMobile(true)}><Grid2X2 /> Open apps</DropdownMenuItem>
-        <DropdownMenuItem asChild><Link href={backHref} data-testid="link-editor-back"><ChevronLeft /> Back to plans</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href={backHref} data-testid="link-editor-back"><ChevronLeft /> {rackReturn(backHref) ? 'Back to wiring' : 'Back to plans'}</Link></DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -366,14 +368,14 @@ function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExp
 
 const LABEL_MODES = { off: 'Off', full: 'Full names', wire: 'Wire codes' } as const;
 
-function LabelMenu() {
+function LabelMenu({ compact = false }: { compact?: boolean }) {
   const mode = useEditor(s => s.layers.labels);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" surface="tool" className="shrink-0 gap-1" data-testid="button-labels"
+        <Button type="button" surface={compact ? 'tool-icon' : 'tool'} className="shrink-0 gap-1" data-testid="button-labels"
           aria-label={`Labels, ${LABEL_MODES[mode]}`} aria-pressed={mode !== 'off'}>
-          <Tag className="hidden lg:block" /> Labels <ChevronDown />
+          {compact ? <Tag /> : <><Tag className="hidden lg:block" /> Labels <ChevronDown /></>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">

@@ -1,9 +1,11 @@
 // One versioned set of assignments for the technician view, printed maps and cable labels.
+import { carryWiringPaths, type WiringPath } from './wiring-paths';
 import { hardwareFor } from './network-hardware';
 import { sonosProduct } from './rack-placement';
 import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 
 export interface RackEndpoint {
+  portEvidence?:import('./signal-types').PortEvidence;
   sku?: string;
   speaker?: { impedance: string | null; low: boolean; distributed: boolean; sub: boolean; taps:string[] };
   assignedNetwork?: boolean;
@@ -19,6 +21,7 @@ export interface RackEndpoint {
   system?: string | null;
 }
 export interface WiringSocket {
+  path?: WiringPath;
   number: number;
   label: string;
   /** Current generated name, present only when an editor supplied a custom label. */
@@ -31,6 +34,8 @@ export interface WiringSocket {
   estimate?: boolean;
 }
 export interface WiringPanel {
+  /** Upstream termination as recorded by the installer. Shared by this panel's sockets. */
+  feed?: string;
   deviceId: string;
   sourceKey: string;
   name: string;
@@ -414,10 +419,16 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
   const panels = units.map(u => buildPanel(u, warnings)).filter((p): p is WiringPanel => !!p);
   const network = panels.filter(p => p.kind === 'network').sort((a, b) => Number(!!b.cameraOnly) - Number(!!a.cameraOnly));
   const power = panels.filter(p => p.kind === 'power');
-  const gateway = units.find(u => u.deviceId && router.test(u.text) && !isPassive(u.text));
-  const firstSwitch = network.find(p => !p.cameraOnly);
+  const gateways = units.filter(u => u.deviceId && router.test(u.text) && !isPassive(u.text));
+  const gateway = gateways.length === 1 ? gateways[0] : undefined;
+  const upstreams = new Map<string, number>();
+  for (const e of endpoints) for (const c of e.networkClients ?? [])
+    upstreams.set(c.sourceKey, (upstreams.get(c.sourceKey) ?? 0) + 1);
+  const hasUpstream = new Set([...upstreams.keys(), ...endpoints.filter(e => e.assignedNetwork).map(e => e.sourceKey)]);
+  const firstSwitch = network.find(p => !p.cameraOnly && !hasUpstream.has(p.sourceKey));
+  if (firstSwitch && gateways.length > 1) warnings.add('Multiple gateways — verify the upstream port before patching.');
   const uplink = firstSwitch?.sockets.find(s => s.reserved);
-  if (gateway && uplink) {
+  if (gateway && !gateway.endpoint?.networkClients?.length && uplink) {
     uplink.label = 'Uplink · ' + gateway.label;
     uplink.sourceKey = gateway.sourceKey;
   }
@@ -426,6 +437,17 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     p.sockets.filter(s => s.sourceKey && !s.reserved).map(s => [s.sourceKey!, { key: p.sourceKey, number: s.number }] as const)));
   for (const e of endpoints) for (const client of e.networkClients ?? []) {
     if (passive.has(client.sourceKey)) continue;
+    // A gateway has no switch panel. Keep its accepted LAN port on the child's uplink.
+    const upstream = gateways.find(g => g.sourceKey === e.sourceKey);
+    if (upstream) {
+      const child = network.find(p => p.sourceKey === client.sourceKey && !p.cameraOnly);
+      const jack = child?.sockets.find(s => s.reserved);
+      if (jack && !jack.sourceKey && upstreams.get(client.sourceKey) === 1 && client.number > 0 && !client.watts) {
+        jack.sourceKey = upstream.sourceKey;
+        jack.label = 'Uplink · ' + upstream.label + ' · LAN ' + client.number;
+        continue;
+      }
+    }
     const saved = physical.get(client.sourceKey);
     const panel = network.find(p => p.sourceKey === (saved?.key ?? e.sourceKey));
     const socket = panel?.sockets.find(s => s.number === (saved?.number ?? client.number));
@@ -472,7 +494,10 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     warnings.add('Check that switch and recorder AC ratings include their PoE loads.');
   }
   allocate(power, loads, 'power', warnings, previous);
-  if (previous) carryLabels(previous, panels);
+  if (previous) {
+    carryLabels(previous, panels);
+    carryWiringPaths(previous, panels, warnings);
+  }
   return { panels, warnings: [...warnings] };
 }
 
@@ -521,7 +546,7 @@ export function swapWiring(plan: WiringPlan, { deviceId, from, to }: WiringSwap)
   if (p.kind === 'network' && ((a.watts ?? 0) > (b.poeMaxW ?? 0) || (b.watts ?? 0) > (a.poeMaxW ?? 0))) return null;
   const sockets = p.sockets.map(s => {
     const load = s === a ? b : s === b ? a : null;
-    return load ? { ...s, sourceKey: load.sourceKey, label: load.label, autoLabel: load.autoLabel, watts: load.watts, estimate: load.estimate } : s;
+    return load ? { ...s, sourceKey: load.sourceKey, path: load.path, label: load.label, autoLabel: load.autoLabel, watts: load.watts, estimate: load.estimate } : s;
   });
   return { ...plan, panels: plan.panels.map(panel => panel === p ? { ...p, sockets } : panel) };
 }

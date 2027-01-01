@@ -1,4 +1,9 @@
-import { changeSignals, planSignals } from './signals';
+import { circuitIssue } from '@shared/signal-circuit';
+import { routeIssue } from '@shared/signal-routing';
+import { changeSignals } from './signals';
+import { rackPortEvidence } from './signal-evidence';
+import { localSignals, ownedSignals, projectSignals, protectConnections, type PeerSignals } from './project-signals';
+import { editWiringPath, pathProblem, type WiringPathEdit } from '@shared/wiring-paths';
 import type { SignalChange } from '@shared/signal-types';
 import { powerFields } from '@shared/rack-power';
 // Racks (D-42, plan 5.10): create from a job, autosave with automatic version history, restore, lock for install.
@@ -10,7 +15,7 @@ import { powerFields } from '@shared/rack-power';
 // approved version is its current version; the lock's who/when is that version's approved_at / approved_by_id, so
 // racks approved in the old app show as locked.
 import { createHash, randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { rackArtwork } from '@shared/rack-art';
 import { z } from 'zod';
 import { users } from '@shared/schema';
@@ -35,11 +40,11 @@ type Project = typeof projects.$inferSelect;
 
 /** What a version keeps of each device (no prices). Same shape as the snapshots saved by the old app. */
 export type Snapshot = Omit<Device, 'manufacturerSpecs' | 'createdAt' | 'updatedAt' | 'msrp' | 'dealerCost' | 'aliases' | 'manufacturer' | 'category'> &
-  { manufacturer: string | null; category: string | null; power?: DeviceSpec['power']; missing: boolean };
+  { manufacturer: string | null; category: string | null; power?: DeviceSpec['power']; portEvidence?: import('@shared/signal-types').PortEvidence; missing: boolean };
 
 export const toSnapshot = (d: Device): Snapshot => {
   const { manufacturerSpecs: _spec, createdAt: _c, updatedAt: _u, msrp: _m, dealerCost: _d, aliases: _a, ...fields } = d;
-  return { ...fields, ...powerFields(d), missing: false };
+  return { ...fields, ...powerFields(d), ...rackPortEvidence(d.manufacturerSpecs), missing: false };
 };
 const missingSnapshot = (id: string, name: string): Snapshot => ({
   id, manufacturer: null, model: name, category: null, missing: true, ru: null, width: null, depthIn: null, weightLb: null, watts: null,
@@ -87,7 +92,7 @@ export const rackDocSchema = z.object({
     face: z.enum(['front', 'rear']).optional(),
     groupId: z.string().min(1).max(100).optional(),
     shelfId: z.string().min(1).max(100).optional(),
-    sourceKey: z.string().min(1).max(255).optional(),
+    sourceKey: z.string().min(1).max(255).refine(key => !key.startsWith('placement:')).optional(),
   }).strict()).max(300).refine(items => {
     const keys = items.flatMap(d => d.sourceKey ? [d.sourceKey] : []);
     return new Set(items.map(p => p.id)).size === items.length && new Set(keys).size === keys.length;
@@ -252,9 +257,11 @@ export async function getRack(id: string, version?: number): Promise<RackView> {
   const settings = await getSettings();
   const map = specMap(specs);
   const names = await userNames([current.approvedById]);
-  const equipment = project.coreProjectId ? equipmentInRoom(await jobEquipment(project.coreProjectId), doc.rack) : undefined;
+  const job = project.coreProjectId ? await jobEquipment(project.coreProjectId) : undefined;
+  const equipment = job && equipmentInRoom(job, doc.rack);
   const frozen = shown !== current || locked;
-  const wiring = frozen ? shown.wiring ?? planWiring(doc, map, []) : wiringFor(doc, map, equipment, shown.wiring);
+  const wiring = frozen ? shown.wiring ?? planWiring(doc, map, []) :
+    wiringFor(doc, map, equipment, shown.wiring, id, await peerSignals(id, project.coreProjectId, job));
   return {
     id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment, wiringRevision:wiringRevision(doc,wiring),
     totals: rackTotals(doc, map, wiring, settings), checks: rackChecks(doc, map, settings), settings,
@@ -318,14 +325,79 @@ function persistable(doc: RackDoc, specs: Snapshot[], settings: RackSettings) {
   };
 }
 
-function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null) {
+function wiringInventory(doc: RackDoc, job?: JobEquipment) {
   const lines = job?.lines ?? [];
   const { placements, remaining } = reconcileInventory(lines, doc.devices);
   const missing = new Set([...remaining.values()].flat());
-  const plan = planWiring({ ...doc, devices: placements }, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous ?? undefined);
-  plan.signals = planSignals(placements, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous?.signals);
+  const endpoints = job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [];
+  return { lines, placements, remaining, endpoints };
+}
+
+// Only current heads of explicitly linked, active racks in THIS job can contribute
+// terminals. Read live facts once for all editable racks. Locked copies stay frozen.
+type LoadedPeer = PeerSignals & { stamp: string; runs: string[] };
+const runKey = (label: string) => label.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+const explicitRuns = (wiring?: WiringPlan | null) => wiring?.panels.flatMap(p =>
+  p.sockets.flatMap(s => s.path?.run ? [runKey(s.path.run)] : [])) ?? [];
+function checkRuns(peers: LoadedPeer[], plan: WiringPlan) {
+  const runs = new Set(explicitRuns(plan));
+  const conflict = peers.find(p => p.runs.some(r => runs.has(r)));
+  if (conflict) throw new InputError('That cable run is already recorded on ' + conflict.rack.name + '. Check the run label.', 409);
+}
+
+const stamp = sql<string>`${projectRacks}.xmin::text || ':' || ${rackVersions}.xmin::text`;
+const activePeers = (rackId: string, jobId: string) =>
+  and(eq(projects.coreProjectId, jobId), eq(projects.archived, false), ne(projectRacks.id, rackId));
+const currentHead = and(eq(rackVersions.rackId, projectRacks.id), eq(rackVersions.version, projectRacks.currentVersion));
+
+async function peerSignals(rackId: string, jobId: string | null, job?: JobEquipment): Promise<LoadedPeer[]> {
+  if (!jobId) return [];
+  const rows = await db.select({ rack: projectRacks, stamp, doc: rackVersions.doc, specs: rackVersions.deviceSnapshots,
+    wiring: rackVersions.wiring }).from(projectRacks)
+    .innerJoin(projects, eq(projects.id, projectRacks.projectId))
+    .innerJoin(rackVersions, currentHead)
+    .where(activePeers(rackId, jobId)).orderBy(projectRacks.id);
+  if (!rows.length) return [];
+  const live = await liveSnapshots(rows.flatMap(row => isLocked(row.rack) ? [] : (row.doc as RackDoc).devices.map(d => d.modelId)));
+  return rows.map(row => {
+    const doc = row.doc as RackDoc;
+    const rack = { id: row.rack.id, name: doc.rack.name, locked: isLocked(row.rack) };
+    const previous = row.wiring?.signals;
+    const runs = explicitRuns(row.wiring);
+    if (rack.locked) return { rack, runs, stamp: row.stamp, signals: ownedSignals(rack.id, previous) };
+    const { placements, endpoints } = wiringInventory(doc, job && equipmentInRoom(job, doc.rack));
+    const specs = specMap((row.specs as Snapshot[]).map(s => live.get(s.id) ?? s));
+    for (const d of placements) {
+      const spec = live.get(d.modelId);
+      if (spec) specs.set(d.modelId, spec);
+    }
+    return { rack, runs, stamp: row.stamp, signals: localSignals(rack.id, placements, specs, endpoints, previous) };
+  });
+}
+
+// Read catalog facts before entering the write transaction. A blocking job lock
+// must never occupy the last connection while waiting for another one. Verify the
+// exact rows, including in-place autosaves, after acquiring that lock.
+async function assertPeers(tx: Pick<typeof db, 'select'>, id: string, jobId: string | null, peers: LoadedPeer[]) {
+  if (!jobId) return;
+  const heads = await tx.select({ id: projectRacks.id, stamp }).from(projectRacks)
+    .innerJoin(projects, eq(projects.id, projectRacks.projectId))
+    .innerJoin(rackVersions, currentHead)
+    .where(activePeers(id, jobId)).orderBy(projectRacks.id);
+  if (heads.length !== peers.length || heads.some((h, i) => peers[i]?.rack.id !== h.id || peers[i]?.stamp !== h.stamp))
+    throw new InputError('Another rack on this job changed. Review the latest wiring before editing.', 409);
+}
+
+function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
+                   rackId = doc.rack.id, peers: PeerSignals[] = []) {
+  const { lines, placements, remaining, endpoints } = wiringInventory(doc, job);
+  const plan = planWiring({ ...doc, devices: placements }, specs, endpoints, previous ?? undefined);
   const review = [...(job?.review ?? [])];
-  const broken = plan.signals.links.filter(l => l.issue).length;
+  plan.signals = projectSignals(localSignals(rackId, placements, specs, endpoints, previous?.signals), peers, review);
+  const signals = plan.signals;
+  const broken = signals.links.filter(l => l.issue || l.inspection?.state === 'review' || circuitIssue(signals,l)).length;
+  const stale = signals.routes?.filter(r => routeIssue(signals,r)).length;
+  if (stale) review.push('Check video routing in Schematic before installation.');
   if (broken) review.push('Check ' + broken + ' signal connections in Schematic before installation.');
   for (const id of new Set(placements.map(p => p.modelId))) {
     const d = specs.get(id);
@@ -410,41 +482,60 @@ async function insertRacks(coreProjectId: string, rows: Awaited<ReturnType<typeo
 async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], id: string) {
   const [rack] = await tx.select().from(projectRacks).where(eq(projectRacks.id, id)).for('update');
   if (!rack) throw missing();
-  const [project] = await tx.select().from(projects).where(and(eq(projects.id, rack.projectId), eq(projects.archived, false)));
+  const [linked] = await tx.select({ jobId: projects.coreProjectId }).from(projects).where(eq(projects.id, rack.projectId));
+  // Two separate rack rows may target one physical room socket. Serialize the
+  // read/validate/write cycle by job, using the same lock as rack creation.
+  if (linked?.jobId) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${linked.jobId}, 27))`);
+  const [project] = await tx.select().from(projects).where(and(eq(projects.id, rack.projectId), eq(projects.archived, false))).for('update');
   if (!project) throw missing();
+  if (project.coreProjectId !== linked?.jobId) throw new InputError(STALE, 409);
   const [v] = await tx.select().from(rackVersions).where(and(eq(rackVersions.rackId, rack.id), eq(rackVersions.version, rack.currentVersion)));
   if (!v) throw new Error('Rack head missing');
   return { rack, project, head: v };
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | SignalChange, expectedWiringRevision?: string) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | WiringPathEdit | SignalChange, expectedWiringRevision?: string) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
-  const equipment = current.project.coreProjectId ? equipmentInRoom(await jobEquipment(current.project.coreProjectId), doc.rack) : undefined;
+  const job = current.project.coreProjectId ? await jobEquipment(current.project.coreProjectId) : undefined;
+  const equipment = job && equipmentInRoom(job, doc.rack);
   const specs = await specsFor(doc, [], true);
   const saved = persistable(doc, specs, settings);
+  const peers = await peerSignals(id, current.project.coreProjectId, job);
   await db.transaction(async (tx) => {
     const { rack, project, head: v } = await lockedRow(tx, id);
     if (isLocked(rack)) throw new InputError(LOCKED, 409);
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
-    const generated = wiringFor(doc, specMap(specs), equipment, v.wiring);
+    if (current.project.coreProjectId !== project.coreProjectId) throw new InputError(STALE, 409);
+    await assertPeers(tx, id, project.coreProjectId, peers);
+    const generated = wiringFor(doc, specMap(specs), equipment, v.wiring, id, peers);
     if (expectedWiringRevision !== undefined &&
         (JSON.stringify(rackDocSchema.parse(v.doc)) !== JSON.stringify(rackDocSchema.parse(doc)) ||
           wiringRevision(v.doc as RackDoc, generated) !== expectedWiringRevision)) {
       throw new InputError('The rack or wiring changed. Read the current wiring before editing.', 409);
     }
     let wiring: WiringPlan | null = generated;
-    if (change && ('terminal' in change || 'fieldPort' in change)) {
+    if (change && 'path' in change) {
       if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
-      const signals = generated.signals && changeSignals(generated.signals,change);
+      wiring = editWiringPath(generated, change);
+      if (!wiring) throw new InputError(pathProblem(generated, change) ?? 'Check the wiring path and occupied patch positions.', 409);
+      checkRuns(peers, wiring);
+    } else if (change && ('terminal' in change || 'fieldPort' in change || 'route' in change)) {
+      if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
+      const signals = generated.signals && changeSignals(generated.signals, change, actor);
       if (!signals) throw new InputError('Check the port label, direction, available channels and existing connections.',409);
-      wiring = wiringFor(doc, specMap(specs), equipment, { ...generated, signals });
+      wiring = wiringFor(doc, specMap(specs), equipment, { ...generated, signals }, id, peers);
     } else if (change) wiring = 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
     if (!wiring) throw new InputError(change && 'label' in change
       ? 'That outlet or port is no longer available.'
       : 'That connection cannot be moved to the selected socket.', 409);
+    if (peers.some(p => p.rack.locked)) {
+      const before = v.doc as RackDoc;
+      const previous = wiringFor(before, specMap(v.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), v.wiring, id, peers);
+      protectConnections(previous.signals!, wiring.signals!);
+    }
     const sameSession = source === 'person' && v.source === 'person' && v.actorId === actor.id && !v.approvedAt &&
       Date.now() - v.createdAt.getTime() < SESSION_MS;
     if (sameSession) {
@@ -467,12 +558,26 @@ export async function restoreRack(id: string, version: number, expectedVersion: 
   const settings = await getSettings();
   const specs = await specsFor(doc, old.deviceSnapshots as Snapshot[], true);
   const saved = persistable(doc, specs, settings);
+  const row = await activeRack(id);
+  if (!row) throw missing();
+  const jobId = row.project.coreProjectId;
+  const job = jobId ? await jobEquipment(jobId) : undefined;
+  const peers = await peerSignals(id, jobId, job);
   await db.transaction(async (tx) => {
-    const { rack, project } = await lockedRow(tx, id);
+    const { rack, project, head: current } = await lockedRow(tx, id);
     if (isLocked(rack)) throw new InputError(LOCKED, 409);
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
+    if (jobId !== project.coreProjectId) throw new InputError(STALE, 409);
+    await assertPeers(tx, id, project.coreProjectId, peers);
+    const wiring = wiringFor(doc, specMap(specs), job && equipmentInRoom(job, doc.rack), old.wiring, id, peers);
+    if (peers.length) {
+      checkRuns(peers, wiring);
+      const before = current.doc as RackDoc;
+      const previous = wiringFor(before, specMap(current.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), current.wiring, id, peers);
+      protectConnections(previous.signals!, wiring.signals!);
+    }
     await tx.insert(rackVersions).values({ rackId: rack.id, version: rack.currentVersion + 1, doc, deviceSnapshots: specs, ...saved,
-      wiring: old.wiring, source: 'person', actorId: actor.id, actorEmail: actor.email });
+      wiring, source: 'person', actorId: actor.id, actorEmail: actor.email });
     await tx.update(projectRacks).set({ currentVersion: rack.currentVersion + 1 }).where(eq(projectRacks.id, rack.id));
     await tx.update(projects).set({ updatedAt: new Date(), revision: project.revision + 1 }).where(eq(projects.id, project.id));
   });
@@ -493,13 +598,19 @@ export async function unlockRack(id: string, review?: LockReview) {
 
 async function changeLock(id: string, expectedVersion: number | undefined, actor: Actor | null, review?: LockReview) {
   const view = actor || review ? await getRack(id) : null;
+  const jobId = view?.project.coreProjectId;
+  const job = actor && jobId ? await jobEquipment(jobId) : undefined;
+  const peers = actor && jobId ? await peerSignals(id, jobId, job) : [];
   await db.transaction(async (tx) => {
     const { rack, project, head: v } = await lockedRow(tx, id);
     if (expectedVersion !== undefined && expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     if (actor && isLocked(rack)) throw new InputError('This rack is already locked for install.', 409);
     if (!actor && !isLocked(rack)) throw new InputError('This rack is not locked.', 409);
     if (view) {
-      const revision = lockRevision(rack, project, v, view.specs, view.wiring, view.settings);
+      if (actor) await assertPeers(tx, id, project.coreProjectId, peers);
+      const wiring = actor ? wiringFor(view.doc, specMap(view.specs), job && equipmentInRoom(job, view.doc.rack),
+        v.wiring, id, peers) : view.wiring;
+      const revision = lockRevision(rack, project, v, view.specs, wiring, view.settings);
       if (view.lockRevision !== revision || (review && review.expectedLockRevision !== revision)) {
         throw new InputError('The rack or its approval changed. Review the current rack before continuing.', 409);
       }
@@ -530,12 +641,14 @@ export async function linkProject(projectId: string, coreProjectId: string, expe
   const job = await getJob(coreProjectId);
   if (!job) throw new InputError('Job not found', 404);
   // A bot may attach an explicitly reviewed, unlinked project only. Never replace a link on retry.
-  const reviewed = expectedUnlinkedRevision === undefined ? undefined :
-    and(isNull(projects.coreProjectId), eq(projects.revision, expectedUnlinkedRevision));
-  const [p] = await db.update(projects).set({ coreProjectId, updatedAt: new Date(), revision: sql`${projects.revision} + 1` })
-    .where(and(eq(projects.id, projectId), eq(projects.archived, false), reviewed)).returning();
-  if (!p && reviewed) throw new InputError('Project missing, changed or already linked. Search again to verify its job.', 409);
-  if (!p) throw new InputError('Project not found', 404);
+  const reviewed = expectedUnlinkedRevision === undefined ? undefined : eq(projects.revision, expectedUnlinkedRevision);
+  // Never move a rack and its saved project wiring to a different customer's job.
+  const [p] = await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${coreProjectId}, 27))`);
+    return tx.update(projects).set({ coreProjectId, updatedAt: new Date(), revision: sql`${projects.revision} + 1` })
+      .where(and(eq(projects.id, projectId), eq(projects.archived, false), isNull(projects.coreProjectId), reviewed)).returning();
+  });
+  if (!p) throw new InputError('Project missing, changed or already linked. Search again to verify its job.', 409);
   return p;
 }
 

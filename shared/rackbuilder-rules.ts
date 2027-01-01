@@ -40,6 +40,7 @@ export interface RackDoc {
 
 /** The device facts the rules need (a library row or the snapshot saved with a version). */
 export interface DeviceSpec {
+  portEvidence?:import('./signal-types').PortEvidence;
   id: string;
   manufacturer: string | null;
   model: string;
