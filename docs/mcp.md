@@ -743,6 +743,10 @@ New active CRM, proposal and Rack Builder products automatically queue an exact-
 
 ### Inventory groups and catalog links
 
+Use `crm_products.displayName` for the same title shown in Products and linked Inventory. An explicit local edit wins, followed by an active linked Proposals title. For imported names built from brand, model and part number, the part number appears separately. Search also accepts the saved name and identifiers.
+
+To clean up a saved name, check the exact product with `crm_catalog_product`. Call `crm_update_catalog_product` with its `productId`, `expectedVersion`, `preserveSourceUpdates: true` and only `name` inside `changes`. Read back the name and `nameOverride`. This preserves the current sync setting for other fields. D-Tools identity conflicts go to review. It leaves stock, source records and past proposal lines unchanged.
+
 Use `inventory_search_items` with `query.area=stock` for the ordinary Inventory list. Selling, incoming, returns and projects have separate area filters. Omit the area to include them all. Combine `locationId` with `productGroup` to browse a product type at one location. A row's `groupName` retains its original folder group or shelf. Use `limit` up to 100 and advance `offset` by the number of rows returned. A count of rows is distinct from the quantities available.
 
 Read the individual row with `inventory_get_item`. The original `name` stays searchable. Use the current `catalog.product.name` for display only when `catalog.status` is `linked`. For review, use `query.catalogStatus=suggested` and verify the exact model, length and variant. An explicit opt-out is `standalone`. A matching `catalog.dismissedCandidate` can still be reviewed if someone asks to restore a link. Use `unmatched` for rows with no match. Miscellaneous stock can stay in Inventory without a catalog entry.

@@ -198,10 +198,22 @@ export async function upsertProduct(db: Pick<Db, 'select' | 'insert'>, p: DtProd
     dtoolsModifiedAt: modified, dtoolsSyncedAt: new Date(), updatedAt: new Date(),
     ...(laborHours !== null ? { laborHours } : {}),
   };
-  await db.insert(products).values({ ...values, dtoolsId: p.id }).onConflictDoUpdate({ target: products.dtoolsId, set: {
-    ...values,
-    supplier: sql`case when ${products.supplierOverride} then ${products.supplier} else excluded.supplier end`,
-  } });
+  const [written] = await db.insert(products).values({ ...values, dtoolsId: p.id }).onConflictDoUpdate({
+    target: products.dtoolsId,
+    set: {
+      ...values,
+      name: sql`case when ${products.nameOverride} then ${products.name} else excluded.name end`,
+      supplier: sql`case when ${products.supplierOverride} then ${products.supplier} else excluded.supplier end`,
+    },
+    // Recheck ownership under the write lock. Don't carry a curated name across a changed identity.
+    setWhere: sql`${products.editedAt} is null and (not ${products.nameOverride} or (
+      (${products.brand} is null or lower(trim(${products.brand})) = lower(trim(excluded.brand))) and
+      (${products.model} is null or lower(trim(${products.model})) = lower(trim(excluded.model))) and
+      (${products.partNumber} is null or lower(trim(${products.partNumber})) = lower(trim(excluded.part_number))) and
+      (${products.upc} is null or trim(${products.upc}) = trim(excluded.upc))
+    ))`,
+  }).returning({ id: products.id });
+  if (!written) return 'review' as const;
   if (existing) c.productsUpdated++;
   else c.productsCreated++;
 }

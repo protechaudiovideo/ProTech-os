@@ -1,3 +1,4 @@
+import { productTitle } from '../spine/catalog-title';
 import { callAudio, callDetail, claimMatch, mediaFields, preview } from './call-media';
 // CRM core (plan §3): customers → properties → projects, contacts, and the customer timeline.
 import { Router } from 'express';
@@ -261,12 +262,12 @@ export function crmRoutes(db: Db) {
     if (q.active === 'active') conds.push(eq(products.isActive, true));
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
-      conds.push(or(ilike(products.name, like), ilike(products.brand, like), ilike(products.model, like), ilike(products.partNumber, like), ilike(products.category, like), ilike(products.supplier, like)));
+      conds.push(or(ilike(productTitle, like), ilike(products.name, like), ilike(products.brand, like), ilike(products.model, like), ilike(products.partNumber, like), ilike(products.category, like), ilike(products.supplier, like)));
     }
     const where = conds.length ? and(...conds) : undefined;
     const p = currentPrincipal(req);
     const showCost = canEditCatalog(p);
-    const items = await db.select().from(products).where(where).orderBy(asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, ''))`)).limit(PAGE).offset((q.page - 1) * PAGE);
+    const items = await db.select({ ...getTableColumns(products), displayName: productTitle }).from(products).where(where).orderBy(asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, ''))`)).limit(PAGE).offset((q.page - 1) * PAGE);
     const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(products).where(where)) as [{ total: number }];
     // Dealer costs only for people who may edit the catalog (Customers or Proposals manage); field roles never see them.
     res.json({ items: items.map((i) => (showCost ? i : { ...i, unitCostCents: null })), total, page: q.page, pageSize: PAGE, canEdit: showCost });

@@ -179,7 +179,7 @@ export async function applyProducts(db: Db, rows: Record<string, unknown>[]): Pr
       if ([...keys(values)].some(k => !previous?.has(k) &&
         [...(identities.get(k) ?? [])].some(id => id !== p.id))) continue;
       const counts = { productsCreated: 0, productsUpdated: 0 };
-      await upsertProduct(tx, values, counts);
+      if (await upsertProduct(tx, values, counts) === 'review') continue;
       results[index] = counts.productsCreated ? 'created' : counts.productsUpdated ? 'updated' : 'unchanged';
     }
     return results;

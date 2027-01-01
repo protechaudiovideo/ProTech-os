@@ -373,6 +373,7 @@ export const products = core.table(
     id: id(),
     dtoolsId: text('dtools_id').unique(),
     name: text('name').notNull(),
+    nameOverride: boolean('name_override').notNull().default(false),
     brand: text('brand'),
     model: text('model'),
     partNumber: text('part_number'),

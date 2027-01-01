@@ -44,7 +44,7 @@ const nonempty = (patch: object) => Object.keys(patch).length > 0;
 
 registerTool({
   name: 'crm_catalog_product', module: 'crm', access: 'read', strictInput: true,
-  description: 'Read an exact product including inactive items, supplier, productUrl, rack specifications, read-only manufacturerSpecs, rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
+  description: 'Read an exact product including inactive items, nameOverride, supplier, productUrl, rack specifications, read-only manufacturerSpecs, rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
   input: { productId },
   async handler({ productId }, { db }) {
     const [row] = await db.select().from(products).where(eq(products.id, productId));
@@ -80,10 +80,10 @@ registerTool({
 
 registerTool({
   name: 'crm_update_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
-  description: 'Edit selected product details with the version from crm_catalog_product. Supplier and HTTPS productUrl changes alone preserve other D-Tools updates. Set isActive false to retire or true to restore a CRM product without deleting it. Status and other metadata edits stop D-Tools sync for this product. Use crm_update_catalog_rack for rack specs alone. Returns recalculated rackArtwork and power.',
-  input: { productId, expectedVersion, changes: metadata.partial().refine(nonempty, 'Provide product changes.') },
-  async handler({ productId, expectedVersion, changes }, { db, req }) {
-    return versionedProduct(await editProduct(db, req, productId, { kind: 'metadata', body: changes }, expectedVersion));
+  description: 'Edit selected product details with the version from crm_catalog_product. For a name-only cleanup, set preserveSourceUpdates true beside changes to protect that name while retaining existing D-Tools sync settings. Supplier and HTTPS productUrl changes alone also preserve other D-Tools updates. Set isActive false to retire or true to restore a CRM product without deleting it. Status and other metadata edits stop D-Tools sync for this product. Use crm_update_catalog_rack for rack specs alone. Returns recalculated rackArtwork and power.',
+  input: { productId, expectedVersion, preserveSourceUpdates: z.boolean().optional(), changes: metadata.partial().refine(nonempty, 'Provide product changes.') },
+  async handler({ productId, expectedVersion, changes, preserveSourceUpdates }, { db, req }) {
+    return versionedProduct(await editProduct(db, req, productId, { kind: 'metadata', body: changes, preserveSourceUpdates }, expectedVersion));
   },
 });
 

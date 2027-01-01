@@ -113,6 +113,7 @@ export function ProjectsPage() {
 export { JobHubPage as ProjectDetailPage } from './job';
 
 interface Product {
+  displayName?: string;
   id: string; name: string; brand: string | null; model: string | null; partNumber: string | null; category: string | null; shortDescription: string | null;
   supplier: string | null; productUrl: string | null; description: string | null; laborHours: number | null; dtoolsId: string | null; editedAt: string | null;
   msrpCents: number | null; unitCostCents: number | null; unitPriceCents: number | null; isDiscontinued: boolean; isActive: boolean; imageUrl: string | null;
@@ -147,10 +148,10 @@ export function ProductsPage() {
   const [details, setDetails] = useState<Product | 'new' | null>(null);
   const refresh = () => void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') });
   const editButton = (p: Product) => (
-    <Button type="button" variant="outline" size="sm" aria-label={`Edit ${p.name}`} onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}><EditIcon /><span className="hidden sm:inline">Edit</span></Button>
+    <Button type="button" variant="outline" size="sm" aria-label={`Edit ${p.displayName ?? p.name}`} onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}><EditIcon /><span className="hidden sm:inline">Edit</span></Button>
   );
   const supplierFor = (product: Product) => (
-    <CatalogSupplier name={product.name} value={product.supplier} save={showCost ? async supplier => {
+    <CatalogSupplier name={product.displayName ?? product.name} value={product.supplier} save={showCost ? async supplier => {
       await patch(`/api/catalog/products/${product.id}`, { supplier: supplier || null });
       await qc.invalidateQueries({ predicate: x => String(x.queryKey[0]).startsWith('/api/crm/products') });
     } : undefined} />
@@ -188,8 +189,8 @@ export function ProductsPage() {
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : null}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 font-medium">
-                          <span className="min-w-0 break-words">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</span>
-                          <ProductPageLink name={p.name} url={p.productUrl} />
+                          <span className="min-w-0 break-words">{p.displayName ?? p.name}</span>
+                          <ProductPageLink name={p.displayName ?? p.name} url={p.productUrl} />
                         </div>
                         <div className="text-xs text-muted-foreground max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2">
                           <div className="truncate">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
@@ -202,7 +203,7 @@ export function ProductsPage() {
                                 <div className="flex min-w-0 flex-wrap items-center gap-x-2">
                                   <div className="hidden sm:contents">{editButton(p)}</div>
                                   <details>
-                                    <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack<span className="hidden sm:contents"> actions</span></DisclosureSummary>
+                                    <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + (p.displayName ?? p.name)}>Rack<span className="hidden sm:contents"> actions</span></DisclosureSummary>
                                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>
                                       {rackSummary(p) ? <><EditIcon /> Edit rack size</> : <><Plus /> Add rack size</>}
                                     </Button>
