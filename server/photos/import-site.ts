@@ -31,7 +31,7 @@ async function destination(db: Db, p: Principal, { jobId, customerId }: z.infer<
 
 export async function importSite(db: Db, p: Principal, target: z.infer<typeof importTarget>) {
   const { propertyId, ...folder } = await destination(db, p, target);
-  const sites = await photoSites(db, folder.customerId, propertyId);
+  const sites = await photoSites(db, folder.customerId, folder.jobId ? { propertyId } : undefined);
   // CRM properties have no verified coordinates. The phone geocodes the address locally.
   return { ...folder, ...sites, lat: null, lng: null, userId: p.userId };
 }

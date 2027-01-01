@@ -151,6 +151,19 @@ describe('Room allocations and custody', () => {
     expect((await db.select().from(custodyEvents)).filter((e) => e.action === 'reserve')).toHaveLength(1);
     expect((await db.select().from(auditLog)).some((a) => a.action === 'custody.reserve')).toBe(true);
   });
+  it('blocks a second pull for an installed line without releasing its reservation or deducting again', async () => {
+    const p = await job();
+    const inventoryId = await stock();
+    await record(plan(p.itemId));
+    await record({ action: 'reserve', ...target(await room(p.projectId)), quantity: 1, inventoryId });
+    await db.update(items).set({ installed: 'Yes' }).where(eq(items.id, p.itemId));
+    const reserved = (await room(p.projectId)).lots[0]!;
+    expect(reserved.pullHold).toMatch(/installation/);
+    expect((await warehouseToday(db)).map(t => t.action)).not.toContain('Pull reserved stock');
+    await owner.post(path).send(event({ action: 'pull', ...lot(reserved), holder: 'Cart', proof: 'Verify line' })).expect(409);
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(1);
+    expect((await db.select().from(custody))[0]!.state).toBe('reserved');
+  });
   it('uses physical counts, separate inspection and bench proof, labeled bins, checkout, and exactly one inventory decrement', async () => {
     const p = await job('Audio', 12),
       inventoryId = await stock(12);

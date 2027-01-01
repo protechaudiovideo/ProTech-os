@@ -12,6 +12,7 @@ import { db, devices, favorites } from './db';
 import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { addFavorite } from './lib/products';
 import { lockNotice } from './lib/lock-notice';
+import { signalSchema, profiles } from './lib/signals';
 import { lockRack, unlockRack, home, versions, linkProject, getSettings, createRackFromJob, getRack, racksForJob, saveRack, wiringLabelSchema, wiringSwapSchema, wiringRevision, type RackView } from './lib/racks';
 import { InputError } from './lib/proposal-common';
 import { seedStarterDevices } from './lib/seed';
@@ -85,7 +86,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -131,13 +132,22 @@ registerTool({
 });
 
 registerTool({
+  name: 'rackbuilder_signal_ports', module: 'rackbuilder', access:'read', strictInput:true,
+  description: 'Look up model-specific AV, speaker and control port profiles for rack equipment and room endpoints. Includes kit parts, sources, shared channel restrictions and connector notes. An empty list means the port map needs review. Use rackbuilder_rack_get with includeWiring to see actual project connections, network and power.',
+  input: { brand:z.string().max(100), model:z.string().max(255), sku:z.string().max(255).optional(), name:z.string().max(255).optional() },
+  async handler({brand,model,sku,name}) {
+    return { profiles:profiles({brand,model,sku:sku ?? '',name:name ?? '',category:''}) };
+  },
+});
+
+registerTool({
   name: 'rackbuilder_rack_edit_wiring', module: 'rackbuilder', access: 'write', strictInput: true,
-  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. Re-read after conflicts. Returns the updated rack and wiring.',
+  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Re-read after conflicts. Returns the updated rack and wiring.',
   input: {
     rackId: z.string().guid(),
     expectedVersion: z.number().int().positive(),
     expectedWiringRevision: z.string().regex(/^[0-9a-f]{64}$/),
-    change: z.union([wiringLabelSchema, wiringSwapSchema]),
+    change: z.union([wiringLabelSchema, wiringSwapSchema, signalSchema]),
   },
   async handler({ rackId, expectedVersion, expectedWiringRevision, change }, ctx) {
     return rackRequest(async () => {
@@ -195,7 +205,7 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_search', module: 'rackbuilder', access: 'read', strictInput: true,
-  description: 'Find jobs by customer, name or number and search the latest 500 Rack Builder projects by rack, project, customer or address. Includes unlinked project IDs and revisions. Does not link projects. Page each result group with offset and limit.',
+  description: 'Find jobs by customer, name, number or assigned site address and search the latest 500 Rack Builder projects by rack, project, customer or address. Includes unlinked project IDs and revisions. Does not link projects. Page each result group with offset and limit.',
   input: { q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(100).optional(),
     offset: z.number().int().min(0).max(100000).optional() },
   async handler({ q, limit = 25, offset = 0 }) {

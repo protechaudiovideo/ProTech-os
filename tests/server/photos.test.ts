@@ -693,7 +693,7 @@ describe('Photos iPhone site import', () => {
   const sitePath = '/api/photos/import-site';
   const checkPath = '/api/photos/import-check';
 
-  it('offers a sole billing address on empty folders and prefers a unique service address or linked property', async () => {
+  it('keeps a billing-only suggestion on client folders and requires a single service site or explicit link for jobs', async () => {
     const s = await setup();
     const customerId = s.customer.id;
     const jobId = s.job.id;
@@ -702,10 +702,13 @@ describe('Photos iPhone site import', () => {
     const billing = { address: '5 Billing Way', isBilling: true };
     const [bill] = await db.insert(properties).values({ customerId, address1: billing.address, isBilling: true }).returning();
     expect(await site({ jobId })).toEqual({
-      jobId, customerId, label: s.job.name, userId: s.tech.id, address: billing.address, addresses: [billing], lat: null, lng: null,
+      jobId, customerId, label: s.job.name, userId: s.tech.id, address: null, addresses: [billing], lat: null, lng: null,
     });
     expect(await site({ customerId })).toMatchObject({ address: billing.address, addresses: [billing] });
     expect((await folder('customer-' + customerId)).address).toBe(billing.address);
+    expect((await folder('job-' + jobId)).address).toBeNull();
+    await upload(s.jules, { jobId });
+    expect((await folder('job-' + jobId)).address).toBeNull();
     const [home] = await db.insert(properties).values({
       customerId, address1: '1 Orchard Ln', city: 'Doylestown', state: 'PA', postalCode: '18901', notes: 'Private',
     }).returning();
@@ -841,7 +844,7 @@ describe('Photos iPhone site import', () => {
       const check = await call('check', { jobId, clientIds: [clientId] }).expect(write ? 200 : 403);
       if (write) {
         expect(site.body.result).toMatchObject({
-          jobId, userId: s.tech.id, address: '5 Billing Way', addresses: [{ address: '5 Billing Way', isBilling: true }],
+          jobId, userId: s.tech.id, address: null, addresses: [{ address: '5 Billing Way', isBilling: true }],
         });
         expect(check.body.result).toEqual({ existing: [clientId] });
         await call('site', { jobId, customerId: s.customer.id }).expect(400);

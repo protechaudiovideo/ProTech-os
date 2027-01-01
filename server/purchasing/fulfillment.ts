@@ -25,6 +25,7 @@ import {
   connected,
   credited,
   getContext,
+  fullyInstalled,
   hasStockConflict,
   isOriginalStock,
   loadMaterials,
@@ -35,6 +36,7 @@ import {
   roomRecords,
   roomTiming,
   roomSchedule,
+  stockDue,
   suppliers,
   type Room,
   type Visits,
@@ -221,6 +223,7 @@ export const canVerifyProduct = (p: Principal) =>
 // Recheck the reserved shelf row itself. The hold already reduced free
 // quantity, so a zero free count does not prevent pulling a verified unit.
 function pullHold(m: Material, lot: Lot, stock: Stock[]) {
+  if (lot.state === 'reserved' && fullyInstalled(m)) return 'Review the existing installation before pulling stock.';
   if (lot.state === 'reserved' && !stock.some((row) => row.id === lot.inventoryId && matchesStock(m, row)))
     return 'Stock details changed. Check the exact part and model or release this reservation.';
 }
@@ -231,6 +234,7 @@ function actionFor(room: Room, m: Material, stock: Stock[], held: boolean) {
   if (has('picked_up')) return 'Check pickup into warehouse or site';
   if (!held) {
     if (has('received')) return 'Inspect delivery';
+    if (has('reserved') && fullyInstalled(m)) return 'Review installed quantity and outstanding reservation';
     if (has('reserved')) return room.lots.some((lot) => pullHold(m, lot, stock))
       ? 'Check the reserved part or release the reservation' : 'Pull reserved stock';
     if (room.lots.some((l) => isUsable(l.state) && waitingTest(room, l))) return 'Complete bench test';
@@ -248,7 +252,7 @@ type StockCandidate = { counted: number; inventoryOnly: boolean; priority: numbe
 // A fully covered or ambiguous item can have no purchase request. Look at
 // possible stock keys and the special routes that never allow a purchase.
 // matchedStock() still controls eligibility, existing reservations and identity.
-async function stockCandidates(db: Db, rules: BusinessRules, projectId?: string) {
+async function stockCandidates(db: Db, rules: BusinessRules) {
   const words = rules.vendorRouting.routes
     .filter((route) => route.steps.some((step) => parseStep(step).inventoryOnly))
     .flatMap((route) => routeKeywords(route.items));
@@ -274,7 +278,7 @@ async function stockCandidates(db: Db, rules: BusinessRules, projectId?: string)
       greatest(coalesce(i.qty_staged, case when lower(trim(i.in_bin_ready))='yes' then i.qty_required else 0 end),
         coalesce(i.qty_installed,0)) as counted
     from projects.items i join projects.projects p on p.id=i.project_id
-    where ${projectId ? sql`p.id=${projectId}` : sql`lower(trim(coalesce(p.status,''))) not in ('archived','completed','complete')`}
+    where lower(trim(coalesce(p.status,''))) not in ('archived','completed','complete')
       and i.qty_required > greatest(0, i.qty_ordered, i.qty_installed, i.qty_staged)
       and coalesce(i.qty_from_locker,0)=0 and lower(trim(coalesce(i.installed,''))) <> 'yes'
       and lower(trim(coalesce(i."group",''))) not in ('return','returns')
@@ -321,24 +325,17 @@ function stockLookup(rows: Stock[]) {
   return (m: Material) => [...new Set([...(index.get(norm(m.item)) ?? []), ...(index.get(norm(m.model)) ?? [])])];
 }
 
-// Match Purchasing's per-list order and use existing line credits first.
-// Only this preview spends down the shared rows. Other jobs still see the
-// shelf as it is until a real reservation is committed.
-function stockPreview(
-  job: JobContext, lines: Material[], rooms: Room[], candidates: Map<string, StockCandidate>,
-  lookup: ReturnType<typeof stockLookup>, review: Review, visits: Visits, held: ReadonlySet<string>,
-) {
-  const plans = new Map<string, { options: Stock[]; check?: StockCheck; countedElsewhere: number }>();
-  if (!job.active || !job.depositCleared) return plans;
+// Spend one shelf balance by the actual date each line is needed. Keep the
+// existing job and materials-list ordering as deterministic tie-breakers.
+// Never turn a preview into a reservation, an order or a stock movement.
+type StockPlan = { options: Stock[]; check?: StockCheck; countedElsewhere: number; available: number };
+type StockDemand = { m: Material; candidate: StockCandidate; needed: number; due: string | null; jobOrder: number };
+function stockPreview(demand: StockDemand[], lookup: ReturnType<typeof stockLookup>) {
   const remaining = new Map<string, number>();
-  const ordered = lines.filter((m) => candidates.has(m.itemId) && !held.has(m.itemId))
-    .sort((a, b) => candidates.get(a.itemId)!.priority - candidates.get(b.itemId)!.priority);
-  for (const m of ordered) {
-    const candidate = candidates.get(m.itemId)!;
-    const assigned = rooms.filter((r) => r.projectId === m.projectId && r.itemId === m.itemId);
-    if (materialBasis(m, review).hold || assigned.some((r) => roomHold(m, r, review, visits))) continue;
-    const needed = m.quantity - Math.max(candidate.counted, accountedFor(m, assigned));
-    if (needed <= 0) continue;
+  const plans = new Map<string, StockPlan>();
+  demand.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') ||
+    a.jobOrder - b.jobOrder || a.candidate.priority - b.candidate.priority);
+  for (const { m, candidate, needed } of demand) {
     const source = lookup(m);
     let countedElsewhere = 0;
     const options = source.map((row) => {
@@ -361,7 +358,7 @@ function stockPreview(
     else if (hasStockConflict(m, source)) status = 'conflict';
     // An ordinary partial shortage stays in Purchasing.
     else if (candidate.inventoryOnly) status = !exact.length ? 'no_match' : available ? 'partial' : 'unavailable';
-    plans.set(m.itemId, { options, countedElsewhere, check: status && { needed, available, status } });
+    plans.set(m.itemId, { options, countedElsewhere, available, check: status && { needed, available, status } });
   }
   return plans;
 }
@@ -381,38 +378,20 @@ function stockAction(check: StockCheck) {
   }
 }
 
-function stockDue(m: Material, visits: Visits, fallback: string | null) {
-  const scope = visits.filter((v) => v.itemIds.includes(m.itemId) && (!m.room || norm(m.room) === norm(v.room)));
-  return scope.length ? (scope.find((v) => !v.cancelled)?.visitDate ?? null) : fallback;
-}
-
 export async function warehouseToday(db: Db): Promise<WarehouseTask[]> {
   return (await connected(db)) ? warehouseTasks(db) : [];
 }
 
-async function warehouseTasks(db: Db, directory?: JobContext[]): Promise<WarehouseTask[]> {
-  const rules = await getBusinessRules(db);
-  const [candidates, checks, ids] = await Promise.all([
-    stockCandidates(db, rules),
-    openProductChecks(db),
-    db.execute<{ id: string }>(sql`
-    select item_id as id from purchasing.room_requirements where archived_at is null
-    union
-    select l.project_item_id as id from purchasing.order_lines l
-    join purchasing.orders o on o.id=l.order_id
-    join projects.items i on i.id=l.project_item_id and i.project_id=o.project_id
-    where o.status in ('placed','shipped','partial','received')
-      and lower(coalesce(i.installed,''))<>'yes' and coalesce(l.placed_quantity,l.quantity)>0
-      and lower(coalesce(i.last_updated_status_1,''))<>'returned'`),
-  ]);
+// A filtered project view must see the same balance as Today and the full
+// warehouse board. Load contexts once per contributing job in this request.
+async function sharedStock(
+  db: Db, rules: BusinessRules, directory?: JobContext[], extraIds?: string[], detail?: string,
+) {
+  const [candidates, checks] = await Promise.all([stockCandidates(db, rules), openProductChecks(db)]);
   const held = new Set(checks.keys());
-  const itemIds = [...new Set([...ids.rows.map((r) => r.id), ...candidates.keys(), ...held])];
-  if (!itemIds.length) return [];
-  const [rooms, materials, orders] = await Promise.all([
-    roomRecords(db, itemIds),
-    loadMaterials(db, { itemIds }),
-    suppliers(db, itemIds),
-  ]);
+  const tasks = extraIds && !detail;
+  const itemIds = [...new Set([...(extraIds ?? []), ...candidates.keys(), ...(tasks ? checks.keys() : [])])];
+  const [rooms, materials] = await Promise.all([roomRecords(db, itemIds), loadMaterials(db, { itemIds })]);
   const byProject = new Map<string, Material[]>();
   for (const m of materials) {
     const group = byProject.get(m.projectId) ?? [];
@@ -424,16 +403,60 @@ async function warehouseTasks(db: Db, directory?: JobContext[]): Promise<Warehou
     directory ?? loadJobs(db, [...byProject.keys()]),
     matchedStock(
       db,
-      materials.flatMap((m) => (candidates.has(m.itemId) || reserved.has(m.itemId) ? [m.item, m.model ?? ''] : [])),
+      materials.flatMap((m) => (m.projectId === detail || candidates.has(m.itemId) || reserved.has(m.itemId) ? [m.item, m.model ?? ''] : [])),
     ),
   ]);
   const lookup = stockLookup(stock);
+  const demand: StockDemand[] = [];
+  const contexts = new Map<string, Awaited<ReturnType<typeof getContext>>>();
+  for (const [jobOrder, job] of jobs.entries()) {
+    const lines = byProject.get(job.projectId);
+    if (!lines || !job.open || !job.accepted) continue;
+    const context = await getContext(db, job.coreProjectId);
+    contexts.set(job.projectId, context);
+    if (!job.active || !job.depositCleared) continue;
+    const { visits, review } = context;
+    for (const m of lines) {
+      const candidate = candidates.get(m.itemId);
+      if (!candidate || held.has(m.itemId) || materialBasis(m, review).hold) continue;
+      const assigned = rooms.filter((r) => r.projectId === m.projectId && r.itemId === m.itemId);
+      if (assigned.some((r) => roomHold(m, r, review, visits))) continue;
+      const needed = m.quantity - Math.max(candidate.counted, accountedFor(m, assigned));
+      if (needed <= 0) continue;
+      demand.push({ m, candidate, needed, jobOrder, due: stockDue(m, visits, job.installDate, assigned) });
+    }
+  }
+  const plans = stockPreview(demand, lookup);
+  return { plans, candidates, checks, held, rooms, byProject, jobs, contexts, lookup };
+}
+
+// Show the shared estimate in Purchasing without using a hypothetical
+// allocation as evidence to increase an order or cancel an existing request.
+export async function estimatedStock(db: Db, rules: BusinessRules, jobs?: JobContext[]) {
+  const { plans } = await sharedStock(db, rules, jobs);
+  return (itemId: string, freeStock: number) => Math.min(plans.get(itemId)?.available ?? freeStock, freeStock);
+}
+
+async function warehouseTasks(db: Db, directory?: JobContext[]): Promise<WarehouseTask[]> {
+  const rules = await getBusinessRules(db);
+  const ids = await db.execute<{ id: string }>(sql`
+    select item_id as id from purchasing.room_requirements where archived_at is null
+    union
+    select l.project_item_id as id from purchasing.order_lines l
+    join purchasing.orders o on o.id=l.order_id
+    join projects.items i on i.id=l.project_item_id and i.project_id=o.project_id
+    where o.status in ('placed','shipped','partial','received')
+      and lower(coalesce(i.installed,''))<>'yes' and coalesce(l.placed_quantity,l.quantity)>0
+      and lower(coalesce(i.last_updated_status_1,''))<>'returned'`);
+  const extraIds = ids.rows.map(r => r.id);
+  const { plans, candidates, checks, held, rooms, byProject, jobs, contexts, lookup } =
+    await sharedStock(db, rules, directory, extraIds);
+  const orders = await suppliers(db, extraIds);
   const tasks: WarehouseTask[] = [];
   for (const job of jobs.filter((j) => j.open && j.accepted)) {
     const lines = byProject.get(job.projectId);
     if (!lines) continue;
-    const { visits, review } = await getContext(db, job.coreProjectId);
-    const preview = stockPreview(job, lines, rooms, candidates, lookup, review, visits, held);
+    const { visits, review } = contexts.get(job.projectId)!;
     for (const m of lines) {
       if (m.quantity <= 0 || isAllowance(m.item, rules)) continue;
       const task = {
@@ -452,7 +475,7 @@ async function warehouseTasks(db: Db, directory?: JobContext[]): Promise<Warehou
         .reduce((n, r) => n + r.quantity, 0);
       if (assigned >= m.quantity) continue;
       const outstanding = orders.filter((o) => o.itemId === m.itemId && o.placed > o.checked);
-      const check = !assigned && !outstanding.length ? preview.get(m.itemId)?.check : undefined;
+      const check = !assigned && !outstanding.length ? plans.get(m.itemId)?.check : undefined;
       if (!outstanding.length && !assigned && !check) continue;
       const arrived = outstanding.some((o) => o.received > o.checked);
       if (due && !arrived) continue;
@@ -536,15 +559,9 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
     (m) => m.quantity > 0 && !isAllowance(m.item, rules) && !m.item.startsWith('[Add ') && m.status !== 'returned',
   );
   const ids = materials.map((m) => m.itemId);
-  const [{ visits, review }, rooms, stock, orders, candidates, latest, events] = await Promise.all([
-    getContext(db, job.coreProjectId),
-    roomRecords(db, ids),
-    matchedStock(
-      db,
-      materials.flatMap((m) => [m.item, m.model ?? '']),
-    ),
+  const [scope, orders, latest, events] = await Promise.all([
+    sharedStock(db, rules, jobs, ids, projectId),
     suppliers(db, ids),
-    stockCandidates(db, rules, projectId),
     latestProductChecks(db, ids, true),
     ids.length
       ? db
@@ -566,12 +583,11 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
           .orderBy(desc(custodyEvents.createdAt))
       : [],
   ]);
+  const { rooms, lookup, candidates, plans, held } = scope;
+  const { visits, review } = scope.contexts.get(projectId) ?? await getContext(db, job.coreProjectId);
   board.visits = visits.filter((v) => !v.cancelled).map(({ materials, ...visit }) => visit);
-  const lookup = stockLookup(stock);
-  const held = new Set([...latest.values()].filter((c) => !c.resolvedAt).map((c) => c.itemId));
-  const preview = stockPreview(job, materials, rooms, candidates, lookup, review, visits, held);
   for (const m of materials) {
-    const plan = preview.get(m.itemId);
+    const plan = plans.get(m.itemId);
     const options = plan?.options ?? lookup(m);
     const assigned = rooms.filter((r) => r.itemId === m.itemId && r.projectId === m.projectId);
     const unassigned = m.quantity - assigned.reduce((n, r) => n + r.quantity, 0);
@@ -599,7 +615,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
           isUsable(lot.state) && isOriginalStock(m, s, lot.inventoryId)))) return [];
         return [{
           id: s.id, name: s.name, location: s.location, folder: s.folder,
-          available: match && !check ? availableFor(s, m.itemId) : 0,
+          available: match && !check && !fullyInstalled(m) && job.active && job.depositCleared ? availableFor(s, m.itemId) : 0,
         }];
       }),
       rooms: assigned.map((r) => {

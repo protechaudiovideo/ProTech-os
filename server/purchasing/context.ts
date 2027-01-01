@@ -37,6 +37,13 @@ export async function getPurchasingSettings(db: Db): Promise<PurchasingSettingsV
   return { ...DEFAULT_PURCHASING_SETTINGS, ...(row?.value ?? {}) };
 }
 
+// A single directory load defines one stock preview. Do not share availability
+// across different requests or reuse a filtered directory as the full balance.
+const directories = new WeakMap<JobContext, JobContext[]>();
+export function purchasingDirectory(job: JobContext) {
+  return directories.get(job);
+}
+
 export interface JobContext {
   projectId: string;
   name: string;
@@ -80,12 +87,13 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
   const rows = (await db.execute(sql`
     select p.id, p.name, p.status, ae.review_orders, to_char(${jobInstallDate(sql`p.project_date`)}, 'YYYY-MM-DD') as install_date,
-      jl.install_date_cleared, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
+      jl.install_date_cleared, p.client_name, p.dtools_project_id, p.core_project_id,
       cp.status as core_status, cp.completed_at, cp.dtools_stage, cp.dtools_stage_group,
       ${settledDeposit(sql`cp.id`)} as settled_deposit, jl.stage_confirmations as confirmations, owner.matches,
       ${proposalRelease(sql`p.id`, sql`owner.matches`)} as proposal_release,
       exists(select 1 from proposals.job_handoffs h where h.core_project_id = cp.id) as handed_off,
-      cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
+      cp.name as core_name, cp.dtools_id as core_dtools_id, site.id as property_id,
+      site.address1, site.address2, site.city, site.state, site.postal_code,
       c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
     from projects.projects p
     left join projects.accepted_equipment ae on ae.project_id = p.id
@@ -93,8 +101,10 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
     cross join lateral (select ${depositCustomerMatches(sql`cp.id`)} as matches) owner
     left join core.job_lifecycle jl on jl.job_id = cp.id
     left join core.customers c on c.id = cp.customer_id
+    left join core.properties site on site.id = cp.property_id and site.customer_id = c.id
+      and c.removed_at is null and c.merged_into_id is null and trim(site.address1) <> ''
     where ${where}
-    order by install_date asc nulls last, p.name asc`)).rows as Row[];
+    order by install_date asc nulls last, p.name asc, p.id asc`)).rows as Row[];
   if (!rows.length) return [];
   const flags = await db.select().from(jobFlags).where(inArray(jobFlags.projectId, rows.map((r) => String(r.id))));
   const out: JobContext[] = [];
@@ -130,13 +140,12 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
       inPipeline || ['accepted', 'won', 'install'].includes(stage);
     if (!ids && (!accepted || !(options?.includeHeld ? open : active))) continue;
     const customerId = r.customer_id ? String(r.customer_id) : null;
-    let siteAddress: ShipToAddress | null = null;
-    if (customerId) {
-      const where2 = r.property_id ? sql`id = ${String(r.property_id)} and customer_id = ${customerId}` : sql`customer_id = ${customerId}`;
-      const [a] = (await db.execute(sql`select * from core.properties where ${where2} order by is_billing asc, created_at asc limit 1`)).rows as Row[];
-      if (a) siteAddress = { name: String(r.display_name ?? ''), line1: String(a.address1), line2: (a.address2 as string) || undefined, city: String(a.city ?? ''), state: String(a.state ?? ''), postalCode: String(a.postal_code ?? '') };
-    }
-    if (!customerConflict && !siteAddress && r.site_address) siteAddress = { name: String(r.client_name ?? r.name), line1: String(r.site_address), city: '', state: '', postalCode: '' };
+    // Neither an older customer property nor free text copied to a materials
+    // list authorizes delivery. Only the assigned site on this exact job does.
+    const siteAddress: ShipToAddress | null = !customerConflict && r.property_id ? {
+      name: String(r.display_name ?? ''), line1: String(r.address1), line2: (r.address2 as string) || undefined,
+      city: String(r.city ?? ''), state: String(r.state ?? ''), postalCode: String(r.postal_code ?? ''),
+    } : null;
     const [latest] = (await db.execute(sql`select trigger from projects.dtools_diff_reports where project_id = ${projectId} order by created_at desc limit 1`)).rows as Row[];
     const hasReport = fromDTools || !!latest;
     const fromProposal = latest?.trigger === 'proposal';
@@ -166,6 +175,7 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
       flags: f,
     });
   }
+  if (!ids && !options?.includeHeld) for (const job of out) directories.set(job, out);
   return out;
 }
 

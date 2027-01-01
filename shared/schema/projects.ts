@@ -543,6 +543,8 @@ export type ProjectWithStats = Project & {
   originalProposalDocumentId?: string;
   allowanceLabor?: import('../projects/labor').AllowanceLabor;
   displayClientName?: string | null;
+  /** Confirmed CRM job property, distinct from the materials list’s editable siteAddress. */
+  displaySiteAddress?: string | null;
   commercialName?: string | null;
   totalItems: number;
   missingItems: number;

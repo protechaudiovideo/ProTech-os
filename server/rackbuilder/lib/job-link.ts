@@ -1,22 +1,21 @@
 // A rack belongs to a job (D-42, plan 5.10). "Job" here is the ProTech OS job record (core.projects, the D-Tools
-// project). This file holds the three places Rack Builder reads other modules:
-//  - autoLinkProjects(): links the older Rack Builder projects to their job, by D-Tools project number, else by
-//    client name + address (only when exactly one job matches; the rest stay under "Not linked to a job");
+// project). Reads never link legacy racks. An editor chooses the exact job.
 //  - jobsByIds()/searchJobs(): job, customer and address for headers, the home list and the job picker;
 //  - jobEquipment(): the job's equipment lines from the Projects module, matched to Rack Builder devices.
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
-import { customers, projects as coreProjects, properties } from '@shared/schema';
+import { originSpeakerSpecs } from '@shared/schema/origin';
+import { customers, projects as coreProjects } from '@shared/schema';
 import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
+import { projectSiteAddress } from '../../crm/project-search';
 import { attachNetwork } from './network-handoff';
 import { rackArtModel } from '@shared/rack-art';
 import { unitKey } from '@shared/rack-inventory';
 import type { RackEndpoint } from '@shared/rack-wiring';
 import type { DeviceSpec, RackType } from '@shared/rackbuilder-rules';
 import { catalogProducts } from './products';
-import { db, devices, projects } from '../db';
+import { db, devices } from '../db';
 
 export const normalize = (v: string | null | undefined) => (v ?? '').normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '');
 
 export interface JobInfo {
   id: string;
@@ -28,29 +27,19 @@ export interface JobInfo {
   address: string | null;
 }
 
-const address = (p: { address1: string; city: string | null; state: string | null } | null) =>
-  p ? [p.address1, [p.city, p.state].filter(Boolean).join(', ')].filter(Boolean).join(', ') : null;
-
 const jobColumns = {
   id: coreProjects.id, name: coreProjects.name, number: coreProjects.number, status: coreProjects.status,
   customerId: coreProjects.customerId, customerName: customers.displayName,
-  address1: properties.address1, city: properties.city, state: properties.state,
+  address: projectSiteAddress,
 };
-type JobRow = { id: string; name: string; number: string | null; status: string; customerId: string | null; customerName: string | null;
-  address1: string | null; city: string | null; state: string | null };
-const jobOut = (r: JobRow): JobInfo => ({
-  id: r.id, name: r.name, number: r.number, status: r.status, customerId: r.customerId, customerName: r.customerName,
-  address: r.address1 ? address({ address1: r.address1, city: r.city, state: r.state }) : null,
-});
 const jobQuery = () => db.select(jobColumns).from(coreProjects)
-  .leftJoin(customers, eq(customers.id, coreProjects.customerId))
-  .leftJoin(properties, eq(properties.id, coreProjects.propertyId));
+  .leftJoin(customers, eq(customers.id, coreProjects.customerId));
 
 export async function jobsByIds(ids: string[]): Promise<Map<string, JobInfo>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
   const rows = await jobQuery().where(inArray(coreProjects.id, unique));
-  return new Map(rows.map((r) => [r.id, jobOut(r)]));
+  return new Map(rows.map((r) => [r.id, r]));
 }
 
 export async function getJob(id: string): Promise<JobInfo | null> {
@@ -60,56 +49,17 @@ export async function getJob(id: string): Promise<JobInfo | null> {
 // A partial search page cannot prove that a project number is unique.
 export async function jobsByNumber(number: string): Promise<JobInfo[]> {
   const rows = await jobQuery().where(sql`lower(trim(${coreProjects.number})) = lower(${number.trim()})`).limit(2);
-  return rows.map(jobOut);
+  return rows;
 }
 
-/** Job picker: by job name, number or customer; active jobs first. */
+/** Job picker by job name, number, customer or assigned site. Active jobs first. */
 export async function searchJobs(q: string | undefined, limit = 25, offset = 0): Promise<JobInfo[]> {
   const term = q?.trim();
   const rows = await jobQuery()
-    .where(term ? or(ilike(coreProjects.name, `%${term}%`), ilike(coreProjects.number, `%${term}%`), ilike(customers.displayName, `%${term}%`)) : undefined)
+    .where(term ? or(ilike(coreProjects.name, `%${term}%`), ilike(coreProjects.number, `%${term}%`), ilike(customers.displayName, `%${term}%`), ilike(projectSiteAddress, `%${term}%`)) : undefined)
     .orderBy(sql`case when ${coreProjects.status} = 'active' then 0 else 1 end`, desc(coreProjects.createdAt), coreProjects.id)
     .limit(limit).offset(offset);
-  return rows.map(jobOut);
-}
-
-/**
- * Links Rack Builder projects that have no job yet: first by D-Tools project number (= the job's number), else by
- * client name + job address. Only an exact single match links; anything else stays unlinked for a person to pick.
- */
-export async function autoLinkProjects(): Promise<number> {
-  const unlinked = await db.select().from(projects).where(and(isNull(projects.coreProjectId), eq(projects.archived, false)));
-  if (!unlinked.length) return 0;
-  const jobs = await db.select({ id: coreProjects.id, number: coreProjects.number, customerId: coreProjects.customerId,
-    propertyId: coreProjects.propertyId, customerName: customers.displayName })
-    .from(coreProjects).leftJoin(customers, eq(customers.id, coreProjects.customerId));
-  if (!jobs.length) return 0;
-  const customerIds = [...new Set(jobs.map((j) => j.customerId).filter((v): v is string => !!v))];
-  const props = customerIds.length ? await db.select().from(properties).where(inArray(properties.customerId, customerIds)) : [];
-  let linked = 0;
-  for (const p of unlinked) {
-    let match: string | null = null;
-    const num = normalize(p.dtoolsProjectNumber);
-    if (num) {
-      const byNumber = jobs.filter((j) => j.number && (normalize(j.number) === num || (digits(j.number) && digits(j.number) === digits(p.dtoolsProjectNumber))));
-      if (byNumber.length === 1) match = byNumber[0]!.id;
-    }
-    if (!match && normalize(p.clientName)) {
-      const where = normalize(p.jobAddress);
-      const byClient = jobs.filter((j) => normalize(j.customerName) === normalize(p.clientName));
-      const atAddress = byClient.filter((j) => {
-        const candidates = props.filter((a) => (j.propertyId ? a.id === j.propertyId : a.customerId === j.customerId));
-        return !!where && candidates.some((a) => normalize(a.address1) && where.startsWith(normalize(a.address1)));
-      });
-      if (atAddress.length === 1) match = atAddress[0]!.id;
-      else if (!atAddress.length && byClient.length === 1 && !where) match = byClient[0]!.id;
-    }
-    if (!match) continue;
-    const done = await db.update(projects).set({ coreProjectId: match })
-      .where(and(eq(projects.id, p.id), isNull(projects.coreProjectId))).returning({ id: projects.id });
-    linked += done.length;
-  }
-  return linked;
+  return rows;
 }
 
 export interface JobLine {
@@ -205,6 +155,12 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
   if (!rows.length) return result;
   const catalog = await db.select({ id: devices.id, manufacturer: devices.manufacturer, model: devices.model, aliases: devices.aliases,
     category: devices.category, ru: devices.ru, archived: devices.archived, rackMountable: devices.rackMountable, poeDrawW: devices.poeDrawW }).from(devices);
+  // Read only the technical columns from the Origin speaker library. The rack
+  // can suggest a load type, but does not program a tap or an amplifier.
+  const speakerRows = rows.some(r => /^(?:origin(?: acoustics)?|ambisonic(?: systems)?)$/i.test(r.brand?.trim() ?? ''))
+    ? await db.select({ name:originSpeakerSpecs.name, brand:originSpeakerSpecs.manufacturer,
+      impedance:originSpeakerSpecs.impedanceRaw, low:originSpeakerSpecs.hasLowZ, distributed:originSpeakerSpecs.hasHiZ,
+      taps:originSpeakerSpecs.hiZTaps, sub:originSpeakerSpecs.isSubwoofer }).from(originSpeakerSpecs) : [];
   const products = await catalogProducts();
   for (const r of rows) {
     if (!r.qty || r.qty < 1 || /^(labor|service|programming)$/i.test(r.kind ?? '')) continue;
@@ -222,7 +178,8 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
     const d = library ?? product;
     if (!d || d.rackMountable === false) result.unmatched++;
     const rack = d && d.rackMountable !== false;
-    if (!rack && /\b(?:cable|wire|bracket|mount|license|labor|connector|balun|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
+    const extender = /\b(?:baluns?|extenders?|hdbaset|eARC|HDMI|IR emitter|HDBase-T)\b/i.test(text) && !/\b(?:wire|cable|prewire|cord)\b/i.test(name);
+    if (!rack && !extender && /\b(?:cable|wire|bracket|mount|license|labor|connector|cord|prewire|adapter|patch panel)\b/i.test([name,r.model].join(' '))) continue;
     // Portable power and extender pairs can live at either end of a run.
     // Keep them on the wiring review without assuming a rack position.
     const remote = /^(?:WB-250-IPW-2|B-540-EXT-70-SLIM)$/i.test(r.model?.trim() ?? '');
@@ -230,10 +187,17 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
       result.review.push('Confirm rack model and height for ' + name);
     if (rack && /^(?:Mini PC|X1 TV Box|ClickShare C-10)$/i.test(d.model))
       result.review.push('Confirm shelf location and chassis size for ' + name + (r.location ? ' – ' + r.location : ''));
+    const speakerMatches = !rack && r.model && r.brand ? speakerRows.filter(s =>
+      normalize(s.name) === normalize(r.model) && normalize(s.brand).replace(/^origin$/, 'originacoustics') === normalize(r.brand).replace(/^origin$/, 'originacoustics')) : [];
+    const speaker = speakerMatches.length === 1 ? speakerMatches[0] : undefined;
     const qty = Math.min(r.qty, rack ? 300 : 500, 2000 - result.endpoints.length);
     if (qty < r.qty) result.review.push('Review the quantity of ' + name + ' (' + r.qty + ').');
     for (let i=0; i<qty; i++) result.endpoints.push({
-      sourceKey: unitKey(r.id, i), name, location: r.location, system: r.system,
+      ...(speaker && { speaker: { impedance:speaker.impedance, low:speaker.low, distributed:speaker.distributed,
+        sub:speaker.sub || /sub(?:woofer)?/i.test(speaker.name), taps:(Array.isArray(speaker.taps) ? speaker.taps : [])
+          .filter(t => t && Number.isFinite(t.wattage) && typeof t.voltage === 'string')
+          .map(t=>t.voltage + ' ' + t.wattage + ' W') } }),
+      sourceKey: unitKey(r.id, i), sku:r.model || '', name, location: r.location, system: r.system,
       model: d?.model || r.model || name, category: r.category || d?.category || null,
       manufacturer: r.brand || d?.manufacturer || null, poeDrawW: product?.poeDrawW ?? catalog.find(c => c.id === d?.id)?.poeDrawW ?? null,
     });

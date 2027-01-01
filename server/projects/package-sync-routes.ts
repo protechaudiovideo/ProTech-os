@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Express } from "express4";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -26,12 +27,18 @@ export function registerPackageSyncRoutes(app: Express, database = db) {
       try {
         const result = await database.transaction(async tx => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('package-sync-links')::bigint)`);
-          const [item] = await tx.select({ id: items.id }).from(items).where(eq(items.id, parsed.data.projectItemId));
+          const [item] = await tx.select({ id: items.id, projectId: items.projectId }).from(items).where(eq(items.id, parsed.data.projectItemId));
           if (!item) return false;
           if (action === "link") await tx.insert(packageItemLinks).values({ ...parsed.data, setBy: actorId }).onConflictDoNothing();
-          else await tx.delete(packageItemLinks).where(and(
-            eq(packageItemLinks.packageId, parsed.data.packageId),
-            eq(packageItemLinks.projectItemId, parsed.data.projectItemId)));
+          else {
+            const removed = await tx.delete(packageItemLinks).where(and(
+              eq(packageItemLinks.packageId, parsed.data.packageId),
+              eq(packageItemLinks.projectItemId, parsed.data.projectItemId))).returning();
+            if (removed.length) await tx.insert(packageSyncLog).values({
+              ...parsed.data, projectId: item.projectId, runId: randomUUID(), trigger: "manual-unlink",
+              decision: "skipped", reason: "Link removed. Require a new explicit link before syncing this package.",
+            });
+          }
           return true;
         });
         res.status(result ? 200 : 404).json({ success: result });

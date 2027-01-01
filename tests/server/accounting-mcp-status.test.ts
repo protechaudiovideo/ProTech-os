@@ -56,5 +56,8 @@ it('reads saved finance snapshots without initialization, diagnostic leaks, sync
   expect(second.body.result.records[0].id).not.toBe(first.body.result.records[0].id);
   for (const r of [status, first, second]) expect(r.text).not.toMatch(/private|payload|candidates|requestId|lastError|realmId/);
   await call('accounting_records', { limit: 101 }).expect(400);
+  await call('accounting_records', { jobId: 'not-a-job' }).expect(400);
+  const other = await call('accounting_records', { jobId: 'dafbc933-0c78-470b-af42-603e9f7fd4e2' }).expect(200);
+  expect(other.body.result.records).toEqual([]);
   expect(await db.select().from(balanceRuns)).toHaveLength(1);
 });

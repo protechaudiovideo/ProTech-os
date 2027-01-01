@@ -12,8 +12,9 @@ import { isDroppedItem } from '@shared/projects/item-visibility';
 import { purchaseOrderEvents,purchaseOrderLines,purchaseOrders,purchaseRequests, type PurchaseRequest } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
-import { accountedFor, credited, hasStockConflict, itemTimings, matchedStock, matchesStock, roomRecords, type Room } from './fulfillment-data';
-import { addDays, daysBetween, todayLocal, type JobContext } from './context';
+import { visitSchedule } from '../lifecycle/visit-schedule';
+import { accountedFor, credited, hasStockConflict, itemTimings, matchedStock, matchesStock, roomRecords, stockDue, type Room } from './fulfillment-data';
+import { addDays, daysBetween, purchasingDirectory, todayLocal, type JobContext } from './context';
 import { routeLine, type RouteResult } from './vendors';
 import { openProductChecks } from './product-check-data';
 
@@ -26,6 +27,7 @@ export const UNPLACED_ORDER_STATUSES = ['prepared', 'needs_approval', 'approved'
 export interface JobLine {
   id: string;
   itemName: string;
+  room?: string | null;
   brand: string | null;
   partNumber: string | null;
   category: string | null;
@@ -45,7 +47,7 @@ export interface JobLine {
 }
 
 export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
-  const rows = (await db.execute(sql`select id, item_name, brand, model_part_sku, category, system, "group", item_type, vendor, who_supplies_item,
+  const rows = (await db.execute(sql`select id, item_name, location, brand, model_part_sku, category, system, "group", item_type, vendor, who_supplies_item,
       qty_required, qty_ordered, qty_from_locker, qty_staged, qty_installed, in_bin_ready, last_updated_status_1,
       cost_per_unit, installed, placed.quantity as placed, placed.received
     from projects.items i left join (
@@ -66,6 +68,7 @@ export async function jobLines(db: Db, projectId: string): Promise<JobLine[]> {
       const staged = Number(r.qty_staged ?? (norm(r.in_bin_ready) === 'yes' ? required : 0));
       return {
         id: String(r.id),
+        room: (r.location as string | null) ?? null,
         itemName: String(r.item_name ?? '').trim() || String(r.model_part_sku ?? 'Item'),
         brand: (r.brand as string | null) ?? null,
         partNumber: (r.model_part_sku as string | null) ?? null,
@@ -181,8 +184,34 @@ export function isAllowance(name: string, rules: BusinessRules) {
   return norm(name) === norm(rules.proposalPricing.extraPartsLabel) || /^extra parts(?:\s*(?:&|and|\/)\s*materials?)?\.?$/i.test(norm(name));
 }
 
-/** The job's shortages (no writes). */
+// The To Order screen shows each available unit once. Checkout, approval
+// and request sizing must use actual reservations, never a preview.
+type Estimate = ReturnType<typeof import('./fulfillment').estimatedStock>;
+const previews = new WeakMap<JobContext[], Estimate>();
 export async function computeShortages(db: Db, job: JobContext, rules: BusinessRules): Promise<ShortageLine[]> {
+  const lines = await physicalShortages(db, job, rules);
+  if (!lines.some(s => s.freeStock > 0)) return lines;
+  const directory = purchasingDirectory(job);
+  const { estimatedStock } = await import('./fulfillment');
+  let preview = directory && previews.get(directory);
+  if (!preview) {
+    preview = estimatedStock(db, rules, directory);
+    if (directory) previews.set(directory, preview);
+  }
+  const estimate = await preview;
+  return lines.map(s => {
+    const projected = estimate(s.line.id, s.freeStock);
+    // An optional full pull is only offered if the whole balance is free.
+    // The staging board and stock-only lines retain partial availability.
+    const freeStock = !s.route.inventoryOnly && !s.toOrder && projected < s.needed - s.pending ? 0 : projected;
+    if (freeStock === s.freeStock) return s;
+    return { ...s, freeStock, route: { ...s.route, note: s.stockConflict ? s.route.note :
+      'Stock is also needed on another project. Confirm the reservation before ordering.' } };
+  });
+}
+
+/** Local demand including only physical counts and real commitments. */
+export async function physicalShortages(db: Db, job: JobContext, rules: BusinessRules): Promise<ShortageLine[]> {
   if (job.purchaseHold) return [];
   const all = await jobLines(db,job.projectId);
   const rooms=await roomRecords(db,all.map(l=>l.id));
@@ -194,6 +223,16 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
   const stock = await matchedStock(db, lines.flatMap((l) => [l.itemName, l.partNumber ?? '']));
   const open = lines.length ? await db.select({ id: purchaseRequests.id, projectItemId: purchaseRequests.projectItemId }).from(purchaseRequests)
     .where(and(inArray(purchaseRequests.projectItemId, lines.map((l) => l.id)), inArray(purchaseRequests.status, ['open', 'flagged']))) : [];
+  // Use the same live visit order as Staging for competing lines within
+  // this job. The global preview never authorizes a purchase on another job.
+  if (job.coreProjectId && lines.length > 1 && stock.length) {
+    const visits = await visitSchedule(db, job.coreProjectId);
+    if (visits.length) {
+      const dates = new Map(lines.map(l => [l.id, stockDue({ itemId: l.id, room: l.room ?? null },
+        visits, job.installDate, rooms.filter(r => r.itemId === l.id)) ?? '9999']));
+      lines.sort((a, b) => dates.get(a.id)!.localeCompare(dates.get(b.id)!));
+    }
+  }
   const out: ShortageLine[] = [];
   for (const l of lines) {
     const assigned = rooms.filter(r => r.itemId === l.id);
@@ -295,7 +334,7 @@ export async function syncShortageRequests(db: Db, job: JobContext, rules: Busin
   // A list brought over by the D-Tools move-out waits for a person to reconcile it first (D-43, DTM-012).
   if (!job.active || !job.accepted || job.importedNotReconciled) return { added: 0, updated: 0, cancelled: 0 };
   await refreshOrderWindows(db,job,rules);
-  const shortages = await computeShortages(db, job, rules);
+  const shortages = await physicalShortages(db, job, rules);
   const timing = timingFor(job.installDate, rules);
   const windows=await itemTimings(db,shortages.map(s=>s.line.id),job.coreProjectId,job.installDate,rules);
   const existing = await db.select().from(purchaseRequests).where(and(eq(purchaseRequests.projectId, job.projectId), eq(purchaseRequests.source, 'shortage'), eq(purchaseRequests.status, 'open')));

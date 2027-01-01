@@ -8,7 +8,7 @@ import { AskEngineering } from '@/components/engineering/AskEngineering';
 // Readiness, Change orders, Daily reports and Logins tabs (job-lifecycle.tsx).
 import { LoadError } from '@/components/load-error';
 import { lazy, Suspense, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, ClipboardList, DraftingCompass, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,10 @@ import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, Read
 const JobKickoff = lazy(() => import('./job-kickoff'));
 const FilesTab = lazy(() => import('@/pages/drive/FilesTab'));
 
+import type { ImportedHistory } from '@shared/job-links';
+
 interface Summary {
+  history?: ImportedHistory | null;
   id: string; name: string; number: string | null; status: string; projectManager: string | null;
   stage: { label: string | null };
   customer: { id: string; name: string; email: string | null; phone: string | null } | null;
@@ -49,19 +52,19 @@ interface EquipmentLine {
   qtyRequired: number | null; qtyOrdered: number | null; qtyStaged: number | null; qtyInstalled: number | null; statusLabel: string; staged: string | null; installed: string | null;
 }
 interface TimeEntry { id: string; worker: string | null; clockIn: string; clockOut: string | null; hours: number | null; locationType: string }
-interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
+interface PackageRow { linked?: boolean; poNumber?: string | null; id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
 interface Documents {
   intakeReview?: Array<{ id: string; name: string; state: 'previous' | 'review' | 'unresolved'; updatedAt: string }>;
   sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'photos' | 'kickoff' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'files' | 'invoices' | 'labor' | 'closeout';
-const TABS: Tab[] = ['overview', 'photos', 'kickoff', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'files', 'invoices', 'labor', 'closeout'];
+type Tab = 'overview' | 'proposals' | 'photos' | 'kickoff' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'files' | 'invoices' | 'labor' | 'closeout';
+const TABS: Tab[] = ['overview', 'proposals', 'photos', 'kickoff', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'files', 'invoices', 'labor', 'closeout'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
   switch (m) {
     case 'projects': return `/jobs/projects/${id}`;
-    case 'timeclock': return '/timeclock/admin/projects';
+    case 'timeclock': return `/timeclock/admin/projects?projectId=${encodeURIComponent(id)}`;
     case 'proposals': return `/proposals/projects/${id}`;
     // Saved designs open in the "Speaker & amp calculator" (plan 5.11, DES-006).
     case 'origin': return `/calculator/origin/project-builder?design=${encodeURIComponent(id)}`;
@@ -75,23 +78,18 @@ export function JobHubPage({ id }: { id: string }) {
   const { user } = useAuth();
   const access = user?.access as Record<string, string> | undefined;
   const { data: p, error, isLoading, refetch } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
-  const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
+  const { data: s, error: summaryError, refetch: retrySummary } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
   const photoAccess = usePhotoAccess();
   const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
   // ?tab=change-orders etc. (notifications link straight to a tab).
-  const [tab, chooseTab] = useState<Tab>(() => {
-    const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
-    return t && TABS.includes(t) ? t : 'overview';
-  });
+  const requestedTab = new URLSearchParams(useSearch()).get('tab') as Tab | null;
   function setTab(next: Tab) {
-    if (next === 'kickoff' || tab === 'kickoff') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', next);
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    }
-    chooseTab(next);
+    const url = new URL(window.location.href);
+    if (next !== 'kickoff') url.searchParams.delete('section');
+    url.searchParams.set('tab', next);
+    navigate(url.pathname + url.search + url.hash, { replace: true });
   }
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -100,11 +98,12 @@ export function JobHubPage({ id }: { id: string }) {
   if (isLoading || !p) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
+    { key: 'proposals', label: 'Proposals', count: s?.counts.proposals, show: has(access, 'proposals') },
     { key: 'photos', label: 'Photos', count: photoCount?.count, show: photoAccess.see },
     { key: 'kickoff', label: 'Kickoff', show: !!life?.versionedKickoff && !!(life.permissions.canSeeKickoff || life.permissions.assignedKickoff) },
     { key: 'readiness', label: 'Readiness', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
-    { key: 'change-orders', label: 'Change orders', count: s?.counts.changeOrderLines, show: !!life && (life.permissions.field || life.permissions.runsJobs || life.permissions.money) },
+    { key: 'change-orders', label: 'Change orders', count: s?.history?.changes.length ? null : s?.counts.changeOrderLines, show: !!life && (life.permissions.field || life.permissions.runsJobs || life.permissions.money) },
     { key: 'reports', label: 'Daily reports', count: s?.counts.dailyReports, show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'logins', label: 'Logins', count: s?.counts.logins, show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'time', label: 'Time', count: s?.counts.timeEntries, show: has(access, 'timeclock') },
@@ -118,6 +117,7 @@ export function JobHubPage({ id }: { id: string }) {
     // Files (docs/features/files.md): the job's folder, the same browser as the Files module.
     { key: 'files', label: 'Files', show: has(access, 'drive') },
   ];
+  const tab = requestedTab && TABS.includes(requestedTab) && tabs.some(t => t.key === requestedTab && t.show) ? requestedTab : 'overview';
   const seesMoney = !!user?.isAdmin || has(access, 'proposals');
   const startIntake = async () => {
     try {
@@ -160,6 +160,8 @@ export function JobHubPage({ id }: { id: string }) {
       <CrmNav />
       {life && tab !== 'kickoff' && <StageBar jobId={id} view={life} />}
       <HubSections<Tab> label="Job sections" current={tab} tabs={tabs} choose={setTab} prefix="tab-job-" />
+      {summaryError && <LoadError label="job links" error={summaryError} retry={() => void retrySummary()} />}
+      {tab === 'proposals' && has(access, 'proposals') && s && <ProposalLinks summary={s} />}
       {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
@@ -167,11 +169,22 @@ export function JobHubPage({ id }: { id: string }) {
         ? <Suspense fallback={<p className="text-sm text-ink-muted">Loading kickoff…</p>}><JobKickoff jobId={id} assignedOnly={!life.permissions.canSeeKickoff} /></Suspense>
         : <p role="status" className="text-sm text-ink-muted">No kickoff package is available to you for this job.</p>)}
       {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} onKickoff={() => setTab('kickoff')} />}
-      {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
-      {tab === 'change-orders' && <ChangeOrdersTab jobId={id} />}
+      {tab === 'equipment' && <>
+        {s?.history?.materials.map(list => (
+          <div key={list.id} className="mb-3 text-sm">
+            <Link href={moduleHref('projects', list.id)} className="font-medium text-primary hover:underline">Review {list.name} · {list.status}</Link>
+            <span className="text-ink-muted"> · Same source ID. Confirm the job link on the materials list.</span>
+          </div>
+        ))}
+        <EquipmentTab id={id} reconciled={s?.equipment} />
+      </>}
+      {tab === 'change-orders' && <>
+        {s?.history?.href && <ChangeHistory history={s.history} />}
+        <ChangeOrdersTab jobId={id} />
+      </>}
       {tab === 'reports' && life && <DailyReportsTab jobId={id} view={life} />}
       {tab === 'logins' && <LoginsTab jobId={id} />}
-      {tab === 'time' && <TimeTab id={id} />}
+      {tab === 'time' && <TimeTab id={id} manage={access?.timeclock === 'manage'} />}
       {tab === 'packages' && <PackagesTab id={id} />}
       {tab === 'documents' && <DocumentsTab id={id} />}
       {tab === 'files' && <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}><FilesTab at={`job:${id}`} /></Suspense>}
@@ -182,10 +195,59 @@ export function JobHubPage({ id }: { id: string }) {
   );
 }
 
+function ProposalLinks({ summary }: { summary: Summary }) {
+  const history = summary.history;
+  const projects = summary.links.proposals;
+  return (
+    <Group title="Proposals">
+      <div className="divide-y divide-line px-3 text-sm" data-testid="job-proposals">
+        {history?.quotes.map(q => (
+          <Link key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-primary hover:underline" href={q.href}>
+            <span>{q.number || 'Archived proposal'}{q.version && ` · v${q.version}`}</span>
+            <span className="capitalize text-ink-muted">{q.status}</span>
+          </Link>
+        ))}
+        {projects.map(r => <Link key={r.id} href={moduleHref('proposals', r.id)} className="block py-2 text-primary hover:underline">{r.name}</Link>)}
+        {history?.href && <Link className="block py-2 text-primary hover:underline" href={history.href}>View source project and revision history</Link>}
+        {!!history?.needsReview && <p className="py-2 text-warn">Verify the original document and version before relying on this history.</p>}
+        {!projects.length && !history?.quotes.some(q => q.status === 'accepted') && (
+          <p className="py-2 text-ink-muted">No accepted proposal is linked here. Check the signed original before ordering.</p>
+        )}
+      </div>
+    </Group>
+  );
+}
+
+function ChangeHistory({ history }: { history: ImportedHistory }) {
+  return (
+    <Group title="D-Tools change history" className="mb-3">
+      <div className="divide-y divide-line px-3 text-sm" data-testid="job-change-history">
+        {history.changes.map(c => (
+          <Link key={c.id} href={c.href} className="flex flex-wrap items-center justify-between gap-2 py-2 hover:underline">
+            <span className="min-w-0 break-words text-primary">{[c.number,c.title].filter(Boolean).join(' · ') || 'Change order'}</span>
+            <span className="text-ink-muted">{c.internal === true ? 'Internal' : c.internal === false ? 'Client' : 'Type unverified'} · {c.status}</span>
+          </Link>
+        ))}
+        <Link className="block py-2 text-primary hover:underline" href={history.href!}>
+          {history.changes.length ? 'Verify signed scope in project history' : 'Check the original project for changes outside ProTech OS'}
+        </Link>
+      </div>
+    </Group>
+  );
+}
+
 function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string>; life?: LifecycleView }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline touch:inline-flex touch:items-center" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
-    ['Address', s?.address ?? '—'],
+    ['Address', p.siteAddress || s?.address || 'Site needs review'],
+    ...(p.number ? [['Project number', p.number] as [string, React.ReactNode]] : []),
+    ...(s?.history?.href && has(access, 'proposals') ? [['Proposals',
+      <Link href={`/projects/${p.id}?tab=proposals`} className="text-primary hover:underline">
+        {s.history.quotes.find(q => q.status === 'accepted')?.number || 'View history'} · {s.history.quotes.length} archived
+      </Link>] as [string, React.ReactNode]] : []),
+    ...(s?.history?.invoices?.needsReconciliation ? [['Invoices',
+      <Link href={`/projects/${p.id}?tab=invoices`} className="text-primary hover:underline">Review history · {s.history.invoices.unmatched} unmatched</Link>
+    ] as [string, React.ReactNode]] : []),
     ['Status', <ProjectStatus status={p.status} />],
     ['Stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
     ...(seesMoney ? [['Price', money(p.priceCents)] as [string, React.ReactNode]] : []),
@@ -207,12 +269,14 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
         <Card density="compact">
           <CardHeader className="pb-3"><CardTitle>Attached to this job</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm" data-testid="list-job-links">
-            {linked.length === 0 && <p className="text-muted-foreground">Nothing yet. Link a materials list, Timeclock project, proposal or design from its page.</p>}
+            {s?.history?.href && <Link className="block text-primary hover:underline" href={s.history.href}>Original project and documents</Link>}
+            {!!s?.history?.materials.length && <Link className="block text-primary hover:underline" href={`/projects/${p.id}?tab=equipment`}>Review materials link</Link>}
+            {s && linked.length === 0 && !s.history?.href && !s.history?.materials.length && <p className="text-muted-foreground">Nothing yet. Link a materials list, Timeclock project, proposal or design from its page.</p>}
             {linked.map((m) => (
               <div key={m}>
                 <div className="text-xs text-muted-foreground">{JOB_LINK_LABELS[m].module}</div>
                 {s!.links[m].map((r) => (
-                  <Link key={r.id} href={moduleHref(m, r.id)} className="flex items-center gap-1 font-medium hover:underline" data-testid={`link-module-${m}-${r.id}`}>
+                  <Link key={r.id} href={m === 'timeclock' && access?.timeclock !== 'manage' ? `/projects/${p.id}?tab=time` : moduleHref(m, r.id)} className="flex items-center gap-1 font-medium hover:underline" data-testid={`link-module-${m}-${r.id}`}>
                     <span className="truncate">{r.name}</span><ExternalLink className="size-3 shrink-0 text-muted-foreground" />
                   </Link>
                 ))}
@@ -288,7 +352,10 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle>Equipment</CardTitle>
         <LayoutRow space="group">
-          {data.projects.map((pr) => <Link key={pr.id} href={`/jobs/projects/${pr.id}`} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>Open in Projects</Link>)}
+          {data.projects.map(pr => <LayoutRow key={pr.id}>
+            <Link href={moduleHref('projects', pr.id)} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>{data.projects.length > 1 ? pr.name : 'Open in Projects'}</Link>
+            {has(user?.access, 'inventory') && <Link href={`/inventory/staging?projectId=${encodeURIComponent(pr.id)}`} className="text-sm text-primary hover:underline">Inventory</Link>}
+          </LayoutRow>)}
         </LayoutRow>
       </CardHeader>
       <CardContent className="p-0">
@@ -328,7 +395,7 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
   );
 }
 
-function TimeTab({ id }: { id: string }) {
+function TimeTab({ id, manage }: { id: string; manage: boolean }) {
   const { data, isLoading, error, refetch } = useQuery<{ projects: Array<{ id: string; name: string }>; entries: TimeEntry[]; everyone: boolean; totalHours: number }>({ queryKey: [`/api/jobs/${id}/time`] });
   if (error) return <LoadError label="time entries" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -337,6 +404,11 @@ function TimeTab({ id }: { id: string }) {
     <Card density="compact">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle>Time {data.everyone ? '' : '(yours)'}</CardTitle>
+        {manage && data.projects.map(project => (
+          <Link key={project.id} className="text-sm text-primary hover:underline" href={moduleHref('timeclock', project.id)}>
+            {project.name} · View hours
+          </Link>
+        ))}
         <span className="text-sm text-muted-foreground" data-testid="text-total-hours">{data.totalHours} hours</span>
       </CardHeader>
       <CardContent className="p-0">
@@ -359,17 +431,18 @@ function TimeTab({ id }: { id: string }) {
 }
 
 function PackagesTab({ id }: { id: string }) {
-  const { data, isLoading, error, refetch } = useQuery<{ packages: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
+  const { data, isLoading, error, refetch } = useQuery<{ packages: PackageRow[]; candidates?: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
   if (error) return <LoadError label="packages" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (!data.packages.length) return <EmptyCard text="No Package Track packages are matched to this job’s equipment yet." />;
+  if (!data.packages.length && !data.candidates?.length) return <EmptyCard text="No Package Track packages are matched to this job’s equipment yet." />;
   return (
     <div className="space-y-2">
-      {data.packages.map((pk) => (
+      {[...data.packages, ...(data.candidates ?? [])].map((pk) => (
         <Card density="compact" key={pk.id} data-testid={`card-package-${pk.id}`}>
           <CardContent className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
             <div className="min-w-0">
-              <div className="font-medium">{pk.name || pk.items.join(', ') || 'Package'}</div>
+              <Link className="font-medium text-primary hover:underline" href={`/protrack/?packageId=${encodeURIComponent(pk.id)}`}>{pk.name || pk.items.join(', ') || 'Package'}</Link>
+              {pk.linked === false && <div className="text-xs text-warn">Check PO {pk.poNumber} · Unconfirmed match</div>}
               <div className="break-all text-xs text-muted-foreground">{pk.carrier.toUpperCase()} {pk.trackingNumber}{pk.deliveryLocation ? ` · to ${pk.deliveryLocation}` : ''}</div>
             </div>
             <LayoutRow wrap={false}>
@@ -379,7 +452,7 @@ function PackagesTab({ id }: { id: string }) {
           </CardContent>
         </Card>
       ))}
-      <Link href="/protrack" className="text-sm text-primary hover:underline">Open Package Track</Link>
+
     </div>
   );
 }

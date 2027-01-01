@@ -2,7 +2,7 @@ import { test, describe, it, beforeAll as before, afterAll as after, beforeEach,
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "@shared/schema/projects";
-import { matchPackage, packageCollisionReason, targetStatus, type TrackerPackage } from "../../../server/projects/package-sync-matching";
+import { matchPackage, numberedPO, packageCollisionReason, targetStatus, type TrackerPackage } from "../../../server/projects/package-sync-matching";
 
 const line = (id: string, extra: Partial<Item> = {}) => ({
   id, itemName: "Widget", invoicePoNumber: null, modelPartSku: null, comments: null, ...extra,
@@ -71,4 +71,11 @@ test("Applied and no-mapping log explanations remain unchanged", () => {
   const source = readFileSync(new URL("../../../server/projects/package-sync.ts", import.meta.url), "utf8");
   assert.ok(source.includes('await log("applied", "exact match and forward status progression")'));
   assert.ok(source.includes('await log("no_mapping", target ? "target status is not configured" : "package status/location has no mapping")'));
+});
+
+test("Numbered POs accept just one complete, matching project number", () => {
+  assert.equal(numberedPO("Smith (P-123)", "P-123"), true);
+  assert.equal(numberedPO("p-123 / study", "P-123"), true);
+  for (const po of ["P-1234", "P-123-ext", "AP-123", "P-1 and P-123", "Smith", undefined])
+    assert.equal(numberedPO(po, "P-123"), false);
 });

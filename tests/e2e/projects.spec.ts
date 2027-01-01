@@ -763,7 +763,7 @@ test('materials show Required / Ordered and only full stock coverage is Fulfille
   });
 });
 
-test('selecting Inventory with Required set and zero Ordered shows Fulfilled without a second count', async ({ page, isMobile }, info) => {
+test('selecting Inventory without a linked reservation keeps the source visible', async ({ page, isMobile }, info) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
   const options = await api(page, 'GET', '/api/projects/dropdown-options');
@@ -784,15 +784,15 @@ test('selecting Inventory with Required set and zero Ordered shows Fulfilled wit
     } else {
       await pick(page, 'button-status-' + id, 'menu-status-' + id + '-Inventory');
     }
-    await expect(order).toHaveText('Fulfilled');
-    await expect(order).toHaveAccessibleName(/Fulfilled from inventory \(Inventory\)/);
+    await expect(order).toHaveText('Inventory');
+    await expect(order).toHaveAccessibleName(/Inventory/);
     await page.getByTestId('button-cancel-edit-mode').click();
-    await expect(status).toHaveText('Fulfilled');
+    await expect(status).toHaveText('Inventory');
     await page.reload();
-    await expect(status).toHaveText('Fulfilled');
+    await expect(status).toHaveText('Inventory');
     expect(await readItem(page, id)).toMatchObject({
       qtyRequired: 2, qtyOrdered: 0, qtyFromLocker: 0, lastUpdatedStatus1: 'Inventory',
-      inBinReady: 'No', installed: 'No', fulfilledFromInventory: true,
+      inBinReady: 'No', installed: 'No', fulfilledFromInventory: false,
     });
   } finally {
     if (added) await api(page, 'DELETE', `/api/projects/dropdown-options/${added.body.id}`);

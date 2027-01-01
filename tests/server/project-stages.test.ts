@@ -3,7 +3,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
-import { customers, projects } from '@shared/schema';
+import { customers, projects, properties } from '@shared/schema';
+import { projects as materials } from '@shared/schema/projects';
 import { projectStageOrder } from '@shared/project-stages';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { botTokens } from './projects/bot-tools';
@@ -45,6 +46,36 @@ describe('project stages (D-Tools order)', () => {
     const prewire = await ben.get('/api/crm/projects?status=all&stage=prewire');
     expect(prewire.body.items.map((p: { name: string }) => p.name)).toEqual(['Prewire job']);
     expect((await ben.get('/api/crm/projects?status=all&stage=none')).body.items.map((p: { name: string }) => p.name)).toEqual(['No stage job']);
+  });
+
+  it('searches and displays only the property assigned to that client job across CRM, materials and tools', async () => {
+    const { jobs, ben } = await setup();
+    const read = await jobReader();
+    const customerId = jobs.deposit.customerId!;
+    const [other] = await db.insert(customers).values({ displayName: 'Other customer' }).returning();
+    const [site, foreign] = await db.insert(properties).values([
+      { customerId, address1: '15 Oak St', address2: 'Unit 5', city: 'Wayne', state: 'PA', postalCode: '19087' },
+      { customerId: other!.id, address1: '99 Other St' },
+      { customerId, address1: '31 Billing St', isBilling: true },
+    ]).returning();
+    await db.update(projects).set({ propertyId: site!.id }).where(eq(projects.id, jobs.deposit.id));
+    await db.update(projects).set({ propertyId: foreign!.id }).where(eq(projects.id, jobs.prewire.id));
+    await db.insert(materials).values({ name: 'AV work', coreProjectId: jobs.deposit.id, clientName: 'Old billing name', siteAddress: 'Old list text' });
+
+    const linked = { id: jobs.deposit.id, customerName: 'Stage Customer', siteAddress: '15 Oak St, Unit 5, Wayne, PA 19087' };
+    const list = (await ben.get('/api/crm/projects').query({ q: 'unit 5' }).expect(200)).body;
+    expect(list).toMatchObject({ total: 1, items: [linked], stageCounts: [{ stage: 'Deposit Paid', n: 1 }] });
+    expect((await ben.get('/api/crm/projects/' + linked.id).expect(200)).body).toMatchObject(linked);
+    expect((await read({ query: '15 oak' })).items).toMatchObject([linked]);
+    expect((await read({ query: 'Other St' })).items).toEqual([]);
+    expect((await read({ query: 'Billing St' })).items).toEqual([]);
+    expect((await read({ id: jobs.prewire.id })).items[0].siteAddress).toBeNull();
+    expect((await read({ id: jobs.finishing.id })).items[0].siteAddress).toBeNull();
+    const dashboard = (await ben.get('/api/projects/projects').expect(200)).body;
+    expect(dashboard).toMatchObject([{
+      displayClientName: linked.customerName, displaySiteAddress: linked.siteAddress,
+      clientName: 'Old billing name', siteAddress: 'Old list text',
+    }]);
   });
 
   it('ranks exact job numbers, names and customers before pagination, preserving filters and price permissions', async () => {

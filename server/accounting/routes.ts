@@ -4,7 +4,7 @@
 // Every change is audited.
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { and, desc, ilike, lt, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, lt, type SQL } from 'drizzle-orm';
 import { accountingRecords, type AccountingRecord } from '@shared/schema';
 import { accountingSettingsSchema, qboWebUrl, type AccountingRecordView } from '@shared/accounting';
 import { finances, queueFilter } from './read-policy';
@@ -30,7 +30,7 @@ function need(ok: boolean, message?: string) {
 
 export function recordView(r: AccountingRecord): AccountingRecordView {
   return {
-    id: r.id, kind: r.kind as AccountingRecordView['kind'], direction: r.direction as 'out' | 'in', summary: r.summary, amountCents: r.amountCents,
+    id: r.id, jobId: r.jobId, customerId: r.customerId, kind: r.kind as AccountingRecordView['kind'], direction: r.direction as 'out' | 'in', summary: r.summary, amountCents: r.amountCents,
     status: r.status as AccountingRecordView['status'], waitingFor: r.waitingFor, qboType: r.qboType, qboId: r.qboId,
     qboUrl: qboWebUrl(r.qboType, r.qboId, env().QBO_ENVIRONMENT === 'sandbox'), attempts: r.attempts, nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null,
     lastError: r.lastError, detail: r.detail, sentAt: r.sentAt?.toISOString() ?? null,
@@ -70,14 +70,18 @@ export function accountingRoutes(db: Db) {
   // @mcp balances_accounting_records
   r.get('/records', async (req, res) => {
     need(finances(currentPrincipal(req)), 'Accounting is office only.');
-    const q = z.object({
+    const parsed = z.object({
       status: z.enum(['all', 'waiting', 'failed', 'sent', 'review', 'skipped']).default('all'),
+      jobId: z.uuid().optional(),
       q: z.string().trim().max(100).optional(),
       before: z.string().datetime().optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
-    }).parse(req.query);
+    }).safeParse(req.query);
+    if (!parsed.success) throw badRequest('Check the project ID and accounting filters.');
+    const q = parsed.data;
     const where: SQL[] = [];
     if (q.status !== 'all') where.push(queueFilter(q.status));
+    if (q.jobId) where.push(eq(accountingRecords.jobId, q.jobId));
     if (q.q) where.push(ilike(accountingRecords.summary, `%${q.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`));
     if (q.before) where.push(lt(accountingRecords.updatedAt, new Date(q.before)));
     const rows = await db.select().from(accountingRecords).where(where.length ? and(...where) : undefined).orderBy(desc(accountingRecords.updatedAt)).limit(q.limit + 1);

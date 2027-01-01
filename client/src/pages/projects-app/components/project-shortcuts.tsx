@@ -91,7 +91,7 @@ export function ProjectShortcuts({ isAdmin, reports, project, canSeePhotos, phot
             <FileSignature className="text-brand" aria-hidden />Proposal
           </a>
         ) : (
-          <Link href="~/proposals/quotes" data-testid="link-project-proposal">
+          <Link href={photoJob ? `~/projects/${photoJob}?tab=proposals` : `~/crm/job-links`} data-testid="link-project-proposal" title={photoJob ? "Open this job’s proposals" : "Review the missing job link"}>
             <FileSignature className="text-brand" aria-hidden />Proposals
           </Link>
         )}

@@ -1,4 +1,5 @@
-import { visibleProject } from "../item-prices";
+import { canSeeProjectPrices, visibleProject } from "../item-prices";
+import { originalProposalDocumentId } from "../proposal-documents";
 import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -52,10 +53,11 @@ export function projectRouteFixtures(options: ProjectRouteFixtureOptions = {}) {
       return true;
     },
     async getProject(id: string) { return records.get(id); },
+    async getProjectDocuments() { return []; },
     async createItem() { throw new Error("Unexpected template item creation"); },
   };
   const context = {
-    z, storage, console, visibleProject, companyCamUrlField, wifiTextField, wifiChangeRequestedField, formatDToolsScope, preservesScopeWording, ...dtoolsScopeRules,
+    z, storage, console, visibleProject, canSeeProjectPrices, originalProposalDocumentId, companyCamUrlField, wifiTextField, wifiChangeRequestedField, formatDToolsScope, preservesScopeWording, ...dtoolsScopeRules,
     isDToolsConfigured: () => true,
     async fetchDToolsProjectDetail(dtoolsProjectId: string) {
       dtoolsCalls.push(dtoolsProjectId);

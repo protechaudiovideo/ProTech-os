@@ -1148,7 +1148,17 @@ describe('Projects ↔ ProTrack inside ProTech OS (TRK-108/109, PRJ-089…094)',
     expect(after!.lastUpdatedStatus1).toBe('In Transit');
     // The same through the module call the 30-minute sweep job uses; idempotent.
     expect((await syncProjectPackages(project.id, 'test')).synced).toBe(0);
+    expect(await db.select().from(PJ.packageItemLinks)).toMatchObject([
+      { packageId: pkg.id, projectItemId: item.id, setBy: 'system:package-sync' },
+    ]);
     expect((await runJob(db, 'projects-package-sync')).status).toBe('ok');
+    await db.update(PT.packages).set({ poNumber: 'Reassigned PO' }).where(eq(PT.packages.id, pkg.id));
+    expect((await syncProjectPackages(project.id, 'test')).matches).toEqual([]);
+    await db.update(PT.packages).set({ poNumber: 'Smith Theater' }).where(eq(PT.packages.id, pkg.id));
+    await pm.post('/api/projects/internal/package-item-links/unlink')
+      .send({ packageId: pkg.id, projectItemId: item.id }).expect(200);
+    expect((await syncProjectPackages(project.id, 'test')).matches).toEqual([]);
+    expect(await db.select().from(PJ.packageItemLinks)).toEqual([]);
     // Never the Replit app, never any outside host.
     expect(outbound).toEqual([]);
   });

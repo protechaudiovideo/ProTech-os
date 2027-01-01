@@ -21,6 +21,7 @@ import { currentPrincipal, hasScope, requireModule } from '../access/middleware'
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, lockMaterialsList, setJobLink } from './links';
+import { jobPackages, packageJobs } from './packages';
 import { getJobSummary } from './summary';
 import { canReadJobSign, JOB_SIGN } from './job-sign';
 
@@ -267,24 +268,17 @@ export function spineRoutes(db: Db) {
     res.json({ projects: links.timeclock, entries, everyone, totalHours: Math.round(entries.reduce((t, e) => t + (e.hours ?? 0), 0) * 10) / 10 });
   });
 
+  // @mcp crm_job_packages
   r.get('/:id/packages', crmView, async (req, res) => {
     needModule(currentPrincipal(req), 'protrack');
-    const job = await jobOr404(db, req);
-    const links = await linkedRecords(db, job.id);
-    const ids = links.projects.map((x) => x.id);
-    const rows = ids.length
-      ? ((await db.execute(sql`select p.id, p.tracking_number, p.carrier, p.name, p.status, p.estimated_delivery, p.actual_delivery, p.delivery_location,
-          p.processed_location, p.po_number, array_agg(distinct coalesce(i.item_name, '')) as items
-          from projects.package_item_links l join projects.items i on i.id = l.project_item_id join protrack.packages p on p.id = l.package_id
-          where i.project_id in (${inList(ids)}) group by p.id order by p.created_at desc`)).rows as Row[])
-      : [];
-    res.json({
-      packages: rows.map((p) => ({
-        id: p.id, trackingNumber: p.tracking_number, carrier: p.carrier, name: p.name, status: p.status, estimatedDelivery: p.estimated_delivery,
-        actualDelivery: p.actual_delivery, deliveryLocation: p.delivery_location, processedLocation: p.processed_location, poNumber: p.po_number,
-        items: (p.items as string[]).filter(Boolean),
-      })),
-    });
+    res.json(await jobPackages(db, (await jobOr404(db, req)).id));
+  });
+
+  // @mcp crm_package_jobs
+  r.get('/package/:packageId/jobs', crmView, async (req, res) => {
+    needModule(currentPrincipal(req), 'protrack');
+    const packageId = z.string().min(1).max(128).parse(req.params.packageId);
+    res.json({ jobs: await packageJobs(db, packageId) });
   });
 
   r.get('/:id/documents', crmView, async (req, res) => {

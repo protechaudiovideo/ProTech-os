@@ -13,6 +13,7 @@ import { getPurchasingSettings, loadJobs } from './context';
 import { itemLabel } from './ledger-import';
 import { jobDemand, linkedStockHold, orderFilters, productHoldFields, queuedRequests, requestChecks } from './queue-reads';
 import { searchOrdered } from './returns';
+import { estimatedStock } from './fulfillment';
 import { remainingRequest, timingFor } from './shortage';
 import { requestVersion, requiresModelReview, routeLine, stockOnlyHold } from './vendors';
 import type { BusinessRules } from '@shared/business-rules';
@@ -34,7 +35,7 @@ function requestSummary(r: PurchaseRequest, rules: BusinessRules, neededBy = r.n
 
 registerTool({
   name: 'purchasing_queue', module: 'purchasing', access: 'read', strictInput: true,
-  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. Manual acceptance and deposit clearance apply only to the same list and job. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Held lists stay out of the queue. Pass projectId to review a held list’s purchaseHold and saved requests without new demand, or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Use requestVersion and current vendor with purchasing_request_vendor for a confirmed seller. Respect purchaseHold on each item. A productCheckDueOn date means stop now, including before the deadline. Resolve the model, finish or fit in Receiving and staging. Verify modelReviewRequired on the original project line. Check stockConflict in Inventory before buying or reserving. Inventory-only demand with too little free stock needs warehouse review. Inspect separate material estimates with projects_conduit_queue if permitted. These never authorize a purchase.',
+  description: 'Inspect active accepted jobs, room-adjusted shortage deadlines, current deposit clearance, job schedule, order timing, demand and saved requests. Manual acceptance and deposit clearance apply only to the same list and job. A cleared installation date stays empty. When customerReviewRequired is true, reconcile the customer and job before ordering. Pages include jobs with no shortage. Held lists stay out of the queue. Pass projectId to review a held list’s purchaseHold and saved requests without new demand, or unassignedOnly for unassigned requests. No sync, preparation or placement. Demand accounts for staged and installed units. freeStock is a shared estimate across released projects. When stockReviewRequired appears, confirm the reservation in inventory_staging before ordering. A competing estimate never authorizes a new purchase. Reconcile uncertain location or shipment counts in Projects. Refresh To Order when quantityReviewRequired is true. Use requestVersion and current vendor with purchasing_request_vendor for a confirmed seller. Respect purchaseHold on each item. A productCheckDueOn date means stop now, including before the deadline. Resolve the model, finish or fit in Receiving and staging. Verify modelReviewRequired on the original project line. Check stockConflict in Inventory before buying or reserving. Inventory-only demand with too little free stock needs warehouse review. Inspect separate material estimates with projects_conduit_queue if permitted. These never authorize a purchase.',
   input: { projectId, unassignedOnly: z.boolean().optional(), offset, limit: z.number().int().min(1).max(10).optional() },
   async handler({ projectId, unassignedOnly, offset = 0, limit = 5 }, { db }) {
     if (projectId && (unassignedOnly || offset)) throw badRequest('Use a project ID without unassignedOnly or a page offset.');
@@ -49,6 +50,7 @@ registerTool({
       }
       const jobs = (await loadJobs(tx, projectId ? [projectId] : undefined)).filter(j => j.open && j.accepted);
       if (projectId && !jobs.length) throw notFound('That job is not on the order list.');
+      const estimate = await estimatedStock(tx, rules, projectId ? undefined : jobs);
       jobs.sort((a, b) => (a.installDate ?? '9999').localeCompare(b.installDate ?? '9999') || a.projectId.localeCompare(b.projectId));
       const result = paged(jobs.slice(offset), offset, limit);
       const items = [];
@@ -69,7 +71,9 @@ registerTool({
           }),
           demand: shortages.map(({ line, needed, pending, freeStock, toOrder, route, openRequestId, stockConflict, productCheckDueOn }) => ({
             projectItemId: line.id, item: itemLabel(line.itemName, null), partNumber: line.partNumber,
-            needed, pending, freeStock, inventoryOnly: (productCheckDueOn ? routeLine(line, rules) : route).inventoryOnly, toOrder, openRequestId,
+            needed, pending, freeStock: estimate(line.id, freeStock),
+            ...(estimate(line.id, freeStock) < freeStock ? { stockReviewRequired: true } : {}),
+            inventoryOnly: (productCheckDueOn ? routeLine(line, rules) : route).inventoryOnly, toOrder, openRequestId,
             ...productHoldFields(productCheckDueOn),
             ...(stockConflict ? { stockConflict } : {}),
           })),

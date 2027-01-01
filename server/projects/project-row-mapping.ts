@@ -36,10 +36,11 @@ export function mapProjectListRow(row: any) {
   const company = commercial ? client.company?.trim() || client.display?.trim() : null;
   const contact = client?.contact?.trim();
   const displayClientName = (commercial && contact !== "(no name)" && contact)
-    || client?.person?.trim() || row.client_name?.trim() || client?.display?.trim() || null;
+    || client?.display?.trim() || client?.person?.trim() || row.client_name?.trim() || null;
   return {
     ...baseProject(row),
     displayClientName,
+    displaySiteAddress: client?.address?.trim() || null,
     commercialName: company || null,
     wifiChangeRequested: row.wifi_change_requested === true,
   };

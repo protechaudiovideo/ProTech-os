@@ -283,7 +283,7 @@ export default function StagingPage() {
                     )}
                     {!!item.countedElsewhere && (
                       <p className="text-muted-foreground">
-                        {item.countedElsewhere} already counted for other lines on this list. This estimate does not reserve stock.
+                        {item.countedElsewhere} already counted for other project lines. This estimate does not reserve stock.
                       </p>
                     )}
                     {item.orders.map((o) => (

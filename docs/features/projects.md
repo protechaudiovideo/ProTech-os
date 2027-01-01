@@ -9,6 +9,20 @@ Source note: this list is written from the Replit (running) code. Every hand-wri
 
 ProTech Projects ("ProTech Materials Checklist") replaced the Excel materials workbook. It holds one record per installation project with its equipment lines (what is needed, ordered, staged, installed), scope of work, technician checklist, documents, WiFi and contact details. Gavin (bot, via MCP) and Ben's team (Admin, Manager, User/technician) use it to track every equipment line from D-Tools acceptance to installation. It imports projects from D-Tools Cloud and CSV/Excel, pulls package status from ProTrack, pushes stock deductions to Inventory, reads Inventory reservation notes, and matches product manuals to items.
 
+## Current job links and inventory checks for Grok and Codex
+
+Use these rules for the current app. They supersede earlier instructions about Inventory status and project-level stock counts.
+
+Use `crm_get_job_summary` with the confirmed job ID. History contains published D-Tools quote revisions and changes for authorized proposal readers, exact materials list candidates for Projects readers and invoice review counts for finance readers. An archived acceptance does not release work. Verify signed scope in the original, especially for multiple versions or an internal change. Review candidates on the materials list before linking. A blank installation site needs confirmation.
+
+Use `crm_job_packages` and `crm_package_jobs` for confirmed links from project items or purchasing shipments. Both require CRM and Package Track read access. A job number in PO text alone yields only a candidate. Check the order and tracking record before linking. Finance users can filter `balances_accounting_records` by exact `jobId`. That filter reads local sync records and never initiates a QuickBooks action.
+
+When package sync is enabled, `projects_sync_project_packages` can link a verified local inbound package using a unique project name or matching project number plus order or tracking evidence. Check durable pairs with `projects_list_package_item_links` and review collisions in `projects_list_package_sync_log`. Use the explicit link tools for confirmed split shipments. A manual removal blocks automatic relinking on that list. Never treat a package scan as a receipt.
+
+Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key. Projects displays Required / Ordered. Read `fulfilledFromInventory` on `projects_get_item` or each line of `projects_list_project_items`. Choosing Inventory records intended supply. Fulfilled requires the full positive quantity and zero ordered, with linked room stock or an eligible project folder. On other eligible lines a recorded locker transfer can also cover the quantity. Open orders, requests, stock flags and product checks require review. Check physical stock, staging and installation separately.
+
+For an inventory-only item, zero to order can still mean a shortage. Use `inventory_staging` with Projects and Inventory read access. Review `stockCheck`, physical quantities and any `stockConflict` on purchasing demand. `inventory_check_availability` summarizes by name and can combine different models. Only reserve verified matching stock for its room. The warehouse estimates stock across released jobs by install date. `countedElsewhere` includes earlier lines across projects. Check `stockReviewRequired` in `purchasing_queue` before ordering. Estimates never reserve stock or authorize a purchase. A `pullHold` requires verification of the recorded part or release of its reservation. Keep custody evidence through reviews and returns.
+
 ## Screens
 
 | Route | Page file | What it shows |
@@ -644,7 +658,7 @@ If all five were ordered and only two arrived, keep **Ordered** at 5. For a plac
 ### Package Tracker (ProTrack) sync
 
 #### PRJ-088 Deterministic package-to-item matching
-- **What:** Order of matching: one explicit link; else package PO must equal the project name exactly (trim/case-fold), then order/tracking number equal to the item's Invoice/PO (several items: narrow by exact name or whole-token SKU ≥4 chars); else whole tracking token ≥8 chars in item comments. No fuzzy matching; multiple candidates or two packages claiming one item change nothing.
+- **What:** A single explicit link takes priority. Otherwise require a unique project name matching the PO or one matching CRM project number on the PO. The order or tracking number must match the line’s Invoice/PO, narrowed by exact name or whole SKU when needed. A whole tracking token of at least eight characters in comments is also accepted. Sync records a durable link only for verified inbound packages with tracking. Verify split shipments manually. Manual unlinking blocks automatic relinking. Ambiguous claims leave status unchanged.
 - **Why:** replit.md "Matching precedence".
 - **Where:** `server/package-sync-matching.ts`.
 - **Proof:** `server/package-sync-matching.test.ts`.

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
+import { projects as clockProjects } from '@shared/schema/timeclock';
+import { accountingLinks } from '@shared/schema/accounting';
 import { customers, matchReviews, notifications, products, projects, properties, syncRuns, timelineEvents } from '@shared/schema';
 import { DToolsError, paced, setDToolsGet, type DToolsGet, type DtClient, type DtProduct, type DtProject } from '../../server/integrations/dtools';
 import { runDToolsSync } from '../../server/crm/dtools-sync';
@@ -386,7 +388,34 @@ describe('possible duplicates on the review list', () => {
   });
   const ids = async () => Object.fromEntries((await db.select().from(customers)).map((c) => [c.dtoolsId, c]));
 
-  it('"same person" folds the duplicate into the kept record, and the hourly import keeps it that way', async () => {
+  it.each(['billing property', 'Timeclock project', 'QuickBooks link'])('keeps the review open and preserves the original %s on a blocked merge or hide', async (dependency) => {
+    if (dependency !== 'billing property') fakeClients.find(c => c.id === 'dt-c3')!.billingAddress = null;
+    if (dependency === 'QuickBooks link') fakeProjects = fakeProjects.filter(p => p.clientId !== 'dt-c3');
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await runDToolsSync(db, { trigger: 'manual' });
+    const { 'dt-c1': keep, 'dt-c3': dup } = await ids();
+    const [job] = await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j3'));
+    if (dependency === 'Timeclock project') {
+      await db.insert(clockProjects).values({ name: 'Service call', coreProjectId: job!.id });
+    } else if (dependency === 'QuickBooks link') {
+      await db.insert(accountingLinks).values({ localType: 'customer', localId: dup!.id, qboType: 'Customer', qboId: 'fixture', origin: 'matched' });
+    }
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    for (const action of [{ outcome: 'same_person', keepCustomerId: keep!.id }, { outcome: 'removed', removeCustomerIds: [dup!.id] }]) {
+      const result = await admin.post(`/api/crm/reviews/${item.id}/resolve`).send(action).expect(409);
+      expect(result.body.code).toBe('customer_dependencies');
+    }
+    expect((await ids())['dt-c3']).toMatchObject({ mergedIntoId: null, removedAt: null });
+    expect((await db.select().from(matchReviews).where(eq(matchReviews.id, item.id)))[0]?.status).toBe('pending');
+    if (job) expect((await db.select().from(projects).where(eq(projects.id, job.id)))[0]?.customerId).toBe(dup!.id);
+    if (dependency === 'billing property') expect(await db.select().from(properties).where(eq(properties.customerId, dup!.id))).toHaveLength(1);
+    if (dependency === 'Timeclock project') expect(await db.select().from(clockProjects).where(eq(clockProjects.coreProjectId, job!.id))).toHaveLength(1);
+    if (dependency === 'QuickBooks link') expect(await db.select().from(accountingLinks).where(eq(accountingLinks.localId, dup!.id))).toHaveLength(1);
+  });
+
+  it('"same person" folds a duplicate with a bare project into the kept record, and the hourly import keeps it that way', async () => {
+    fakeClients.find(c => c.id === 'dt-c3')!.billingAddress = null;
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
     await runDToolsSync(db, { trigger: 'manual' });
@@ -415,7 +444,9 @@ describe('possible duplicates on the review list', () => {
     expect((await admin.get(`/api/crm/customers/${dup!.id}`)).body.customer.mergedIntoId).toBe(keep!.id);
   });
 
-  it('"remove" hides a record without touching D-Tools, survives the next import, and can be restored', async () => {
+  it('"remove" hides an unlinked record without touching D-Tools, survives the next import, and can be restored', async () => {
+    fakeClients.find(c => c.id === 'dt-c3')!.billingAddress = null;
+    fakeProjects = fakeProjects.filter(p => p.clientId !== 'dt-c3');
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
     await runDToolsSync(db, { trigger: 'manual' });

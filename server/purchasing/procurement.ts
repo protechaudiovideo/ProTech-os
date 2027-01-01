@@ -183,6 +183,10 @@ export async function lockPurchaseContext(db: Db, order: PurchaseOrder) {
     // edits of an existing schedule. Re-read timing only after these locks.
     await db.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${'visits:' + id}))`);
     await db.execute(sql`select id from core.projects where id=${id} for update`);
+    if (order.shipToKind === 'site') {
+      await db.execute(sql`select site.id from core.properties site join core.projects job
+        on job.property_id=site.id and job.customer_id=site.customer_id where job.id=${id} for share of site`);
+    }
     await db.execute(
       sql`select id from core.invoice_milestones where job_id=${id} and trigger='acceptance' and archived_at is null order by id for share`,
     );
@@ -210,6 +214,15 @@ export async function procurementCheck(db: Db, order: PurchaseOrder, lines: Purc
   const revision = await productRevision(db, linkedIds);
   const scope = requestScope(requests);
   const job = order.projectId ? await loadJob(db, order.projectId) : null;
+  // Recheck the saved destination on approval, claim and checkout. A site
+  // correction must not silently redirect an already prepared order.
+  if (order.shipToKind === 'site') {
+    const fields = ['name', 'line1', 'line2', 'city', 'state', 'postalCode'] as const;
+    if (!job?.siteAddress || !order.shipToAddress ||
+        fields.some(key => norm(job.siteAddress?.[key]) !== norm(order.shipToAddress?.[key]))) {
+      holds.push('Verify the installation site on this job and reselect the shipping address before checkout.');
+    }
+  }
   const identity = order.reviewBasis?.startsWith('customer:') ? order.reviewBasis.split(':').slice(0, 2).join(':') + ':' : '';
   if (order.projectId || order.coreProjectId) {
     if (!job || !job.active || !job.accepted || order.coreProjectId !== job.coreProjectId)

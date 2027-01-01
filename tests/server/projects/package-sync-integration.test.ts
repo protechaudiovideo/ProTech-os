@@ -24,6 +24,7 @@ import { eq } from "drizzle-orm";
 import express from "express4";
 import { db, resetDb } from "../helpers";
 import * as schema from "@shared/schema/projects";
+import { projects as jobs } from "@shared/schema/core";
 import { resetProjectsApp } from "../../../server/projects";
 import { syncProjectPackages, sweepProjectPackages, createTrackerFetcher } from "../../../server/projects/package-sync";
 import { wholeToken, type TrackerPackage } from "../../../server/projects/package-sync-matching";
@@ -160,6 +161,17 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
     assert.equal((await logs(packages[0]!.id))[0]!.decision, "unmatched");
     packages = [pkgFor(item, { trackingNumber: "non-matching", name: "TEST Package Widgets" })];
     assert.equal((await run()).synced, 0);
+  });
+
+  it("A unique CRM number allows a different PO label only with exact line evidence", async () => {
+    const [job] = await database.insert(jobs).values({ name: "Studio", number: "P-81" }).returning();
+    await database.update(schema.projects).set({ coreProjectId: job!.id }).where(eq(schema.projects.id, project.id));
+    const item = await newItem({ invoicePoNumber: "TRACK81001" });
+    packages = [pkgFor(item, { poNumber: "Studio P-811" }), pkgFor(item, { poNumber: "P-81", trackingNumber: "OTHER81001" })];
+    assert.equal((await run()).synced, 0);
+    packages = [pkgFor(item, { poNumber: "Studio (P-81)" })];
+    assert.equal((await run()).synced, 1);
+    await database.update(schema.projects).set({ coreProjectId: null }).where(eq(schema.projects.id, project.id));
   });
 
   it("Two packages claim one item: both ambiguous, no status or state change", async () => {

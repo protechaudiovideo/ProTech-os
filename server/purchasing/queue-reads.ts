@@ -3,7 +3,7 @@ import { purchaseOrders, purchaseRequests, type PurchaseRequest } from '@shared/
 import type { BusinessRules } from '@shared/business-rules';
 import type { Db } from '../db';
 import type { JobContext } from './context';
-import { computeShortages, isAllowance, stockConflictHold, timingFor, type ShortageLine } from './shortage';
+import { physicalShortages, isAllowance, stockConflictHold, timingFor, type ShortageLine } from './shortage';
 import { itemTimings } from './fulfillment-data';
 import { routeLine, stockOnlyHold } from './vendors';
 import { productCheckHold } from '@shared/product-checks';
@@ -46,7 +46,7 @@ export function productHoldFields(productCheckDueOn?: string) {
 export async function linkedDemand(db: Db, job: JobContext, rows: PurchaseRequest[], rules: BusinessRules) {
   const linked = rows.filter(r => r.projectId === job.projectId && (r.projectItemId || r.source === 'shortage'));
   if (!linked.length) return [];
-  const current = new Map((await computeShortages(db, job, rules)).map(s => [s.line.id, s]));
+  const current = new Map((await physicalShortages(db, job, rules)).map(s => [s.line.id, s]));
   return linked.map(request => {
     const line = request.projectItemId ? current.get(request.projectItemId) : undefined;
     return { request, line, hold: linkedStockHold(line) };
@@ -67,7 +67,7 @@ export async function selectionHold(db: Db, job: JobContext | null, rows: Purcha
 
 // No request synchronization, date-change processing, notifications or other side effects.
 export async function jobDemand(db: Db, job: JobContext, rules: BusinessRules) {
-  const shortages = await computeShortages(db, job, rules);
+  const shortages = await physicalShortages(db, job, rules);
   const byItem = new Map(shortages.map(s => [s.line.id, s]));
   const saved = await queuedRequests(db, job.projectId, rules);
   const checks = await requestChecks(db, saved);

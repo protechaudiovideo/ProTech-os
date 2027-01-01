@@ -235,7 +235,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
     labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}${sideTag(p)}`, lines: [name], qr: false });
   }
-  if (input.wiring?.panels.length) {
+  if (input.wiring && (input.wiring.panels.length || input.wiring.signals?.links.length)) {
     drawWiring(pdf, input.wiring, { regular, bold, header, footer });
     labels.push(...wiringLabels(input.wiring, regular));
   }

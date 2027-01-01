@@ -4,6 +4,8 @@ import { sonosProduct } from './rack-placement';
 import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 
 export interface RackEndpoint {
+  sku?: string;
+  speaker?: { impedance: string | null; low: boolean; distributed: boolean; sub: boolean; taps:string[] };
   assignedNetwork?: boolean;
   networkUplink?: number;
   networkClients?: { number: number; sourceKey: string; label: string; watts: number }[];
@@ -42,7 +44,7 @@ export interface WiringPanel {
   sfp?: number;
   face?: 'Front' | 'Rear';
 }
-export interface WiringPlan { panels: WiringPanel[]; warnings: string[] }
+export interface WiringPlan { signals?: import('./signal-types').SignalPlan; panels: WiringPanel[]; warnings: string[] }
 
 // WB-800-FP quick start guide p. 4. ACC is a control cable, not an Ethernet connection.
 // The 12-outlet PDU has an extra unprotected accessory receptacle on the opposite face.

@@ -23,6 +23,7 @@ export interface JobPageData { job: Job; racks: RackSummary[]; equipment: { line
 export type Snapshot = DeviceSpec & { missing: boolean; artworkUrl?: string | null };
 export interface RackView {
   id: string; version: number; viewingVersion: number; doc: RackDoc; specs: Snapshot[]; totals: Totals; checks: Check[];
+  wiringRevision: string;
   wiring: import('@shared/rack-wiring').WiringPlan;
   settings: RackSettings; locked: LockInfo | null; job: Job | null;
   project: { id: string; name: string; clientName: string; jobAddress: string; dtoolsProjectNumber: string | null; coreProjectId: string | null };

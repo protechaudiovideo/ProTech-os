@@ -4,7 +4,7 @@ import { normalizeEquipmentStatus } from "@shared/projects/equipment-status";
 export type TrackerPackage = {
   id: string; name?: string; poNumber?: string; po?: string; purchaseOrder?: string;
   trackingNumber?: string; orderNumber?: string; status?: string;
-  deliveryLocation?: string; processedLocation?: string; carrier?: string;
+  deliveryLocation?: string; processedLocation?: string; carrier?: string; isArchived?: boolean;
 };
 export const folded = (value: unknown): string => typeof value === "string" ? value.trim().toLowerCase() : "";
 // Hyphen/underscore are part of identifiers. Never accept SKU ABCD in ABCD-XL,
@@ -13,6 +13,14 @@ export function wholeToken(text: unknown, token: string) {
   const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^\\p{L}\\p{N}_-])${escaped}(?=$|[^\\p{L}\\p{N}_-])`, "u").test(folded(text));
 }
+// A customer can have several jobs. A numbered label can identify the job
+// only when exactly one complete project number agrees with its CRM link.
+// Line identity still requires separate order/tracking evidence below.
+export function numberedPO(po: string | undefined, number: string | null) {
+  const codes = folded(po).match(/(?<![\p{L}\p{N}_-])p-\d+(?![\p{L}\p{N}_-])/gu);
+  return codes?.length === 1 && codes[0] === folded(number);
+}
+
 type Match = { item?: Item; decision: "matched" | "unmatched" | "ambiguous"; reason: string };
 function unique(candidates: Item[], route: string): Match {
   return candidates.length === 1 ? { item: candidates[0], decision: "matched", reason: `matched by ${route}` } :
