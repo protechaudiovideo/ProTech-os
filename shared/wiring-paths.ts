@@ -232,6 +232,29 @@ export function traceSocket(plan: WiringPlan, panel: WiringPanel, socket: Wiring
   };
   if (!socket.sourceKey) return { steps:[point(panel,socket)], warnings:['No assigned endpoint.'] };
   const steps = follow({panel,socket});
+  // These are explicit device-to-device cables. Leave the original switch
+  // route and its field label intact, including when no such cables exist.
+  if (panel.kind === 'network' && !socket.reserved && plan.network) {
+    const map = plan.network;
+    const name = (unit: string, port: string) => {
+      const d = map.devices.find(device => device.key === unit);
+      const jack = d?.profile.ports.find(p => p.id === port);
+      return d && jack && d.name + ' · ' + jack.label;
+    };
+    const seen = new Set<string>([socket.sourceKey]);
+    for (const unit of seen) {
+      const cables = map.links.filter(l => l.sonosFeed && l.a.unit === unit);
+      if (!cables.length) break;
+      const { a, b } = cables[0];
+      const left = name(a.unit, a.port), right = name(b.unit, b.port);
+      if (cables.length !== 1 || seen.has(b.unit) || !left || !right) {
+        warnings.add('Review the downstream Sonos cable at ' + (left || socket.label) + '.');
+        break;
+      }
+      steps.push(left, right);
+      seen.add(b.unit);
+    }
+  }
   if (!socket.reserved && feeds(panel.kind, socket.sourceKey).length > 1)
     warnings.add('Multiple assignments for ' + socket.label + '. Check the destination.');
   const power = panel.kind === 'network' ? feeds('power',panel.sourceKey) : [];

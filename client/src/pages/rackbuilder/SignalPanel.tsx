@@ -10,8 +10,10 @@ import { routeIssue, routeSummary } from '@shared/signal-routing';
 import { traceSocket } from '@shared/wiring-paths';
 import { inspectionLabels } from '@shared/signal-types';
 import { useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, ChevronRight, Plus } from 'lucide-react';
+import { ArrowDown, ArrowRight, ChevronRight, EthernetPort, Plus, List, Workflow } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { CableDiagram } from './CableDiagram';
 import { Input } from '@/components/ui/input';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -19,9 +21,13 @@ import { cn } from '@/lib/utils';
 import { FIELD_TYPES, signalNames, type FieldPortEdit, type SignalChange, type SignalPlan,
   type SignalPort, type SignalUnit, type Terminal } from '@shared/signal-types';
 import { attached, blocked, branch, protectedLink, streamLink, choices, describe, opposite, resolve, same, signalRuns } from '@shared/signal-wiring';
-import { networkName, type NetworkEnd } from '@shared/network-ports';
+import { networkName, networkPartner, type NetworkEnd } from '@shared/network-ports';
 import { panelSockets, socketName, type WiringPlan } from '@shared/rack-wiring';
-import { CoreFace, SpeakerFace, hasSpeakerFace } from './SpeakerFace';
+import { hasSpeakerFace } from './SpeakerFace';
+import { portDrawing, targetKey, ownsTarget } from './port-drawing';
+import { PowerConnection, type OpenPanel } from './PowerConnection';
+import { signalCable, networkCable, panelCable } from '@shared/wiring-cables';
+import type { NetworkDevice } from '@shared/network-ports';
 
 interface Props {
   unit: SignalUnit;
@@ -29,7 +35,10 @@ interface Props {
   plan: SignalPlan;
   busy: boolean;
   portId?: string;
-  onNetwork?:()=>void;
+  wiring: WiringPlan;
+  device?:NetworkDevice;
+  onPanel:OpenPanel;
+  onNetwork?:(id?:string)=>void;
   onEdit?: (edit: SignalChange) => Promise<unknown>;
   onOpen: (terminal: Terminal) => void;
 }
@@ -79,9 +88,12 @@ function info(port: SignalPort) {
     port.arc === 'earc' ? 'eARC' : port.arc?.toUpperCase(),port.manual && 'Field added'].filter(Boolean).join(' · ');
 }
 
-export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNetwork}:Props) {
+export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNetwork,wiring,device,onPanel}:Props) {
   const [id,select] = useState(portId ?? unit.ports[0]?.id);
-  const port = unit.ports.find(p => p.id === id) ?? unit.ports[0];
+  const drawing = portDrawing(unit,device?.profile);
+  const picked = drawing?.targets.find(t=>ownsTarget(t,id ?? ''));
+  const extra = picked && (picked.kind==='power' || picked.kind==='reference') ? picked : undefined;
+  const port = extra ? undefined : unit.ports.find(p=>p.id===id) ?? unit.ports[0];
   const selected = {unit:unit.id,port:port?.id ?? ''};
   const link = plan.links.find(l => attached(l,selected));
   const other = link && opposite(link,selected);
@@ -119,19 +131,35 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNe
     terminal: {unit:unit.id,port:port.id},
   }));
   const target = destinations.find(d=>d.id===destination)?.terminal;
-  const heading = hasSpeakerFace(unit) ? 'Speaker outputs' : 'Connections';
+  const count = plan.links.filter(l=>l.from.unit===unit.id || l.to.unit===unit.id).length;
+  const additional = drawing?.targets.filter(t=>t.kind!=='signal') ?? [];
   return <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]" data-testid="signal-panel">
-    <div ref={top} className="flex items-center justify-between gap-2">
-      <h3 className="font-semibold">{heading}</h3>
-      {onNetwork && <Button variant="link" size="inline" disabled={busy || !!mode} aria-label="Network ports" onClick={onNetwork}>Network</Button>}
-      <span className="text-small text-muted-foreground">{plan.links.filter(l=>l.from.unit===unit.id || l.to.unit===unit.id).length} connected</span>
+    <div ref={top} className="flex items-center justify-between gap-1">
+      <h3 className="font-semibold">{drawing?'Tap a port':'Connections'}</h3>
+      {onNetwork && <Button variant="secondary" tone="brand" size="inline" inset="compact" disabled={busy || !!mode}
+        aria-label="Network ports" onClick={()=>onNetwork()}><EthernetPort/>Network</Button>}
+      <span className="text-small text-muted-foreground">{count} linked</span>
     </div>
     {unit.peer && <p className="text-small text-muted-foreground">Other rack · {unit.peer.name}</p>}
-    <TerminalFace unit={unit} selected={selected.port} disabled={busy || !!mode} onSelect={choose}/>
-    <CoreFace unit={unit} selected={selected.port} disabled={busy || !!mode} onSelect={choose}/>
-    {hasSpeakerFace(unit) && <SpeakerFace unit={unit} selected={selected.port} disabled={busy || !!mode} onSelect={choose}/>}
+    {drawing && <TerminalFace unit={unit} drawing={drawing} selected={extra ? targetKey(extra) : selected.port}
+      disabled={busy || !!mode} onSelect={t=>{
+        if (t.kind==='network') return onNetwork?.(t.id);
+        const wired = t.roles && [t.id,...t.roles].find(p=>plan.links.some(l=>attached(l,{unit:unit.id,port:p})));
+        choose(wired ?? targetKey(t));
+      }}/>}
     {mode === 'port' ? <FieldEditor busy={busy} save={fieldPort => void save({unit:unit.id,fieldPort})} cancel={reset} /> :
+    extra?.kind==='power' ? <PowerConnection wiring={wiring} sourceKey={unit.peer ? undefined : unit.sourceKey}
+      note={unit.peer ? 'Check power in '+unit.peer.name : extra.note} label={extra.label} busy={busy} open={onPanel}/> :
+    extra ? <div className="border-y py-2" aria-live="polite">
+      <div className="font-semibold text-brand">{extra.label}</div>
+      <p className="text-small text-muted-foreground">{extra.note}</p>
+    </div> :
     port && <div className="space-y-2 border-y py-2">
+      {!!picked?.roles?.length && <ChoiceField aria-label="Jack function" disabled={busy || !!mode} value={port.id}
+        onChange={e=>choose(e.target.value)}>
+        {[picked.id,...picked.roles].map(p=>unit.ports.find(o=>o.id===p)).map(p=>p && <option key={p.id} value={p.id}>{p.label}</option>)}
+      </ChoiceField>}
+      {picked?.note && <p className="text-small text-muted-foreground">{picked.note}</p>}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold text-brand">{port.label}</div>
@@ -150,7 +178,7 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNe
       {link?.issue && <p className="text-small text-warn">{link.issue}</p>}
       {other && !mode && <Button surface="row" disabled={busy || !resolve(plan,other)} onClick={()=>onOpen(other)}
         className="flex w-full items-center gap-2 text-left">
-        <ArrowRight/><span className="min-w-0 flex-1 whitespace-normal">{describe(plan,other)}{link?.label && <span className="block text-small text-muted-foreground">{link.label}</span>}</span><ChevronRight/>
+        <ArrowRight/><span className="min-w-0 flex-1 whitespace-normal">{describe(plan,other)}{link && <span className="block text-small text-muted-foreground">{[signalCable(plan,link),link.label].filter(Boolean).join(' · ')}</span>}</span><ChevronRight/>
       </Button>}
       {!mode && <>
         {link && !link.issue && <FloorLocation target={floorLink(floorLinks,link.label)}/>}
@@ -216,13 +244,28 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNe
         </Button>;
       })}
     </div>
+    {!!additional.length && <details>
+      <DisclosureSummary density="inline" data-tap="inline" className="text-sm">Other connectors · {additional.length}</DisclosureSummary>
+      <div className="divide-y">
+        {additional.map(t=>{
+          const partner = t.kind==='network' && device && networkPartner(wiring,{unit:device.key,port:t.id});
+          return <Button key={targetKey(t)} surface="item" size="sm" disabled={busy || !!mode} aria-pressed={targetKey(t)===id}
+            onClick={()=>t.kind==='network' ? onNetwork?.(t.id) : choose(targetKey(t))}
+            className="flex w-full items-center justify-between gap-2 whitespace-normal text-left">
+            <span>{t.label}{partner && <span className="block text-small text-muted-foreground">{partner}</span>}</span>
+            <ChevronRight className="shrink-0 text-muted-foreground"/>
+          </Button>;
+        })}
+      </div>
+    </details>}
     {onEdit && !unit.peer && !mode && <Button variant="ghost" size="sm" disabled={busy} onClick={()=>{setMode('port');top.current?.scrollIntoView({block:'start'});}}><Plus/>Add a verified port</Button>}
   </div>;
 }
 
 // Follow cables through devices, keeping each physical connection separate.
 // A matrix's active crosspoint is deliberately not inferred from its cables.
-export function Schematic({wiring,open,panel,busy,edit,floorLinks,network}:{
+export function Schematic({wiring,open,panel,busy,edit,floorLinks,network,view,setView,onDevices,focus}:{
+  view:string; setView:(v:string)=>void; onDevices:()=>void; focus?:string;
   network:(end:NetworkEnd)=>void;
   wiring:WiringPlan;floorLinks?:FloorLinks;open:(terminal:Terminal)=>void;panel:(id:string,n?:number)=>void;
   busy:boolean;edit?:Props['onEdit'];
@@ -234,20 +277,38 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks,network}:{
   const routes = plan.routes ?? [];
   const matches = (s:string)=>s.toLowerCase().includes(filter.trim().toLowerCase());
   const selected = signalRuns(plan, l=>matches([l.label,l.description,l.issue,l.inspection?.note,
+    signalCable(plan,l), describe(plan,l.from), describe(plan,l.to),
     l.circuit?.zone, l.circuit?.role, inspectionLabels[l.inspection?.state ?? 'planned'], floorLink(floorLinks,l.label)?.roomName,
     ...circuitBranches(l).map(t=>describe(plan,t))].join(' '))).flat();
   const streams = selected.filter(l=>streamLink(plan,l)).length;
-  return <div data-testid="schematic" className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+  const direct = (wiring.network?.links ?? []).filter(({a,b,note})=>
+    !a.port.startsWith('socket-') && !b.port.startsWith('socket-') &&
+    matches([networkCable(wiring,a,b),networkName(wiring,a),networkName(wiring,b),note].join(' ')));
+  const panels = wiring.panels.map(p=>({panel:p,
+    sockets:panelSockets(p).filter(s=>s.sourceKey && matches([p.name,s.label,s.autoLabel,socketName(p,s),panelCable(wiring,p,s),
+      socketFloorLink(floorLinks,s)?.roomName,...(filter?traceSocket(wiring,p,s).steps:[])].join(' '))),
+  })).filter(g=>g.sockets.length);
+  return <Tabs value={view} onValueChange={setView} data-testid="schematic" className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+    <div className="flex items-center justify-between gap-2">
+      <TabsList aria-label="Schematic view">
+        <TabsTrigger value="list" density="compact"><List className="size-icon"/>List</TabsTrigger>
+        <TabsTrigger value="diagram" density="compact"><Workflow className="size-icon"/>Diagram</TabsTrigger>
+      </TabsList>
+      <Button variant="link" size="inline" disabled={busy} onClick={onDevices}>Devices</Button>
+    </div>
     <label className="block text-small">Find a device, room or cable
       <Input value={filter} onChange={e=>setFilter(e.target.value)}/>
     </label>
     {error && <p role="alert" className="text-destructive">{error}</p>}
+    <TabsContent value="diagram">
+      <CableDiagram {...{wiring,plan,focus,filter,selected,direct,panels,open,panel,network,busy}}/>
+    </TabsContent>
+    <TabsContent value="list" className="space-y-1">
     <h3 className="font-semibold">Signal cables · {selected.length-streams}{streams>0 && ' · Streams · '+streams}</h3>
     {!selected.length && <p className="text-small text-muted-foreground">{filter?'No matching signal cables.':'Assign a port on a device to see both ends here.'}</p>}
     <div className="divide-y">
       {selected.map(l=>{
-        const a=resolve(plan,l.from);
-        const title = (streamLink(plan,l) ? 'Stream · ' : '') + (l.label || (a && signalNames[a.port.kind]) || 'Signal cable');
+        const title = [signalCable(plan,l),l.label].filter(Boolean).join(' · ');
         const loadIssue = l.circuit && circuitIssue(plan,l);
         return <div key={JSON.stringify([l.from,l.to,l.owner?.id])} className="py-2">
           <FieldCheck key={l.inspection?.at} link={l} title={title} busy={busy} loadIssue={loadIssue}
@@ -277,6 +338,20 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks,network}:{
         </div>;
       })}
     </div>
+    {direct.map(({a,b})=><Button key={JSON.stringify(a)} surface="row" disabled={busy}
+      size="sm" className="block w-full text-left whitespace-normal" onClick={()=>network(a)}>
+      <span className="block text-small text-muted-foreground">{networkCable(wiring,a,b)}</span>
+      {networkName(wiring,a) ?? 'Check source'} → {networkName(wiring,b) ?? 'Check destination'}
+    </Button>)}
+    {panels.map(({panel:p,sockets})=><details key={p.deviceId} open={!!filter || undefined}>
+      <DisclosureSummary>{p.name} · {sockets.length}</DisclosureSummary>
+      {sockets.map(s=><Button key={s.number} surface="item" size="sm" onClick={()=>panel(p.deviceId,s.number)}
+        className="flex w-full items-center gap-2 text-left whitespace-normal" disabled={busy}>
+        <span className="shrink-0 text-small text-brand">{socketName(p,s)}</span>
+        <span className="min-w-0">{s.label}<span className="block text-small text-muted-foreground">{panelCable(wiring,p,s)}</span></span>
+      </Button>)}
+    </details>)}
+    </TabsContent>
     {routes.length>0 && <details>
       <DisclosureSummary>Video routes · {routes.length}</DisclosureSummary>
       {routes.map(r=>{
@@ -292,21 +367,5 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks,network}:{
       })}
     </details>}
     {!filter && <WiringReview wiring={wiring} busy={busy} onOpen={open} onApply={edit} onPanel={panel}/>}
-    {wiring.network?.links.map(({a,b})=>{
-      if (a.port.startsWith('socket-') || b.port.startsWith('socket-')) return null;
-      const label = networkName(wiring,a)+' → '+networkName(wiring,b);
-      return matches(label) && <Button key={JSON.stringify(a)} surface="row" disabled={busy}
-        size="sm" className="w-full text-left whitespace-normal" onClick={()=>network(a)}>{label}</Button>;
-    })}
-    {wiring.panels.map(p=>{
-      const sockets = panelSockets(p).filter(s=>s.sourceKey && matches([p.name,s.label,socketName(p,s),
-        socketFloorLink(floorLinks,s)?.roomName,...(filter?traceSocket(wiring,p,s).steps:[])].join(' ')));
-      return !!sockets.length && <details key={p.deviceId} open={!!filter || undefined}>
-        <DisclosureSummary>{p.name} · {sockets.length}</DisclosureSummary>
-        {sockets.map(s=><Button key={s.number} surface="item" size="sm" onClick={()=>panel(p.deviceId,s.number)} className="flex w-full items-center gap-2 text-left whitespace-normal">
-          <span className="shrink-0 text-small text-brand">{socketName(p,s)}</span><span className="min-w-0">{s.label}</span>
-        </Button>)}
-      </details>;
-    })}
-  </div>;
+  </Tabs>;
 }

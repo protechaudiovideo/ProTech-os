@@ -63,7 +63,9 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [face, setFace] = useState<'front' | 'rear'>('front');
   const [labels, setLabels] = useState(false);
   const [printLabels,setPrintLabels] = useState(false);
-  const [wiringId, setWiringId] = useState<string | null>(()=>new URLSearchParams(window.location.search).get('wiring')==='1' ? '' : null);
+  const [wiringEntry] = useState(()=>new URLSearchParams(window.location.search).get('wiring'));
+  const startView = wiringEntry==='list' || wiringEntry==='diagram' ? wiringEntry : undefined;
+  const [wiringId, setWiringId] = useState<string | null>(startView || wiringEntry==='1' ? '' : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [dialog, setDialog] = useState<null | 'history' | 'size' | 'arrange' | 'print'>(null);
@@ -478,7 +480,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <SheetDescription>{doc.rack.name}</SheetDescription>
           </SheetHeader>
           {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
-          {saveState === 'saved' ? <Wiring plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined}
+          {saveState === 'saved' ? <Wiring plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined} initialView={wiringId ? undefined : startView}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
         </SheetContent>

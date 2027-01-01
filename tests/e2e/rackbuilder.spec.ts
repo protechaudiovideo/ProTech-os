@@ -4,7 +4,7 @@
 // server has no D-Tools keys). Nothing reaches an outside host.
 import pg from 'pg';
 import { PDFParse } from 'pdf-parse';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
 
@@ -361,6 +361,9 @@ test('WattBox and Araknis tap targets and wiring labels persist through a move, 
     await panel.selectOption(id);
     await expect(map.locator('button[data-testid^="socket-"]')).toHaveCount(count);
     await expect(map.locator('button[data-testid^="control-"]')).toHaveCount(count===8?0:3);
+    await map.getByTestId('panel-power').click();
+    await expect(page.getByTestId('power-connection')).toContainText(count===8?'AC power cord':'AC power input');
+    await expect(edit).toHaveCount(0);
     if (count!==8) {
       await map.getByTestId('control-accessory-1').click();
       await expect(page.getByTestId('network-port-accessory-1')).toHaveAttribute('aria-pressed','true');
@@ -394,7 +397,10 @@ test('WattBox and Araknis tap targets and wiring labels persist through a move, 
   await expect(page.getByTestId('connection-3')).toHaveAttribute('aria-pressed', 'true');
   for (const count of [24, 16]) {
     await panel.selectOption('AN-220-SW-R-' + count + '-POE');
-    await expect(araknis.locator('button')).toHaveCount(count + 2);
+    await expect(araknis.locator('button[data-testid^="socket-"]')).toHaveCount(count + 2);
+    await araknis.getByTestId('panel-power').click();
+    await expect(page.getByTestId('power-connection')).toContainText('AC power input');
+    await expect(edit).toHaveCount(0);
     for (const n of [count + 1, count + 2]) {
       await araknis.getByTestId('socket-' + n).click();
       await expect(page.getByTestId('connection-' + n)).toHaveAttribute('aria-pressed','true');
@@ -517,4 +523,153 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   await expect(field.locator('summary')).toContainText('Landed');
   await map.getByRole('button').filter({hasText:'Output 7'}).click();
   await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed','true');
+
+  // The installer's label must not hide the cable type or make it unsearchable.
+  await dialog.getByRole('button', { name: 'Schematic', exact: true }).click();
+  const listTab = map.getByRole('tab', { name: 'List', exact: true });
+  const diagramTab = map.getByRole('tab', { name: 'Diagram', exact: true });
+  const diagram = map.getByTestId('cable-diagram');
+  const search = map.getByLabel('Find a device, room or cable');
+  await listTab.click();
+  await search.fill('Speaker cable');
+  await expect(map).toContainText('Signal cables · 1');
+  await expect(map).toContainText('Speaker cable');
+  await expect(field.locator('summary')).toContainText('Kitchen left');
+  await expect(map).not.toContainText('Living room IR');
+  await diagramTab.click();
+  await expect(search).toHaveValue('Speaker cable');
+  await expect(diagram).toBeVisible();
+  await expect(diagram).toContainText('Speaker cable');
+  await expect(diagram).toContainText('Kitchen left');
+  await expect(diagram).not.toContainText('Living room IR');
+  await listTab.click();
+  await expect(diagram).toBeHidden();
+  await expect(search).toHaveValue('Speaker cable');
+  await expect(field.locator('summary')).toContainText('Landed');
+  await diagramTab.click();
+  await page.goto('/rack-builder/racks/'+rack.id+'?wiring=diagram');
+  await expect(diagramTab).toHaveAttribute('aria-selected','true');
+  await expect(diagram).toContainText('Kitchen left');
+  await diagram.getByRole('button', { name: /Output 7/i }).click();
+  await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('rear-panel jacks open the exact signal or network port and preserve both cable assignments for technicians', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const job = await jobWithLines(tag(), []);
+  const catalog = await (await page.request.get(API + '/devices')).json() as { id: string; model: string }[];
+  const rack = await (await page.request.post(API + '/jobs/' + job + '/racks', {
+    data: { name: 'Media rack', heightU: 24, depthIn: 20, type: 'floor' },
+  })).json();
+  const devices = ['AN-620-SW-R-24-POE', 'CORE 3', 'Core Nano', 'Amp Multi', 'Amp', 'WB-800-IPVM-12'].map((model, i) => ({
+    id: 'device-' + i, name: model, modelId: catalog.find(d => d.model === model)!.id, uBottom: 22 - 4 * i,
+    ...(model.startsWith('WB-') ? { face:'rear' } : {}),
+  }));
+  const put = await page.request.put(API + '/racks/' + rack.id, {
+    data: { expectedVersion: rack.version, doc: { ...rack.doc, devices } },
+  });
+  expect(put.status(), await put.text()).toBe(200);
+
+  const dialog = page.getByRole('dialog');
+  const device = dialog.getByLabel('Wiring device');
+  const signals = dialog.getByTestId('signal-panel');
+  const network = dialog.getByTestId('network-editor');
+  const assignment = network.getByTestId('network-assignment');
+  const amp = /Sonos Amp$/;
+  async function selectRack(model: RegExp) {
+    const option = device.locator('optgroup[label="Rack"] option').filter({ hasText: model });
+    await device.selectOption((await option.getAttribute('value'))!);
+    await expect(signals).toBeVisible();
+  }
+  async function openAmp() {
+    await page.goto('/rack-builder/racks/' + rack.id);
+    await page.getByTestId('rack-wiring').click();
+    await selectRack(amp);
+  }
+  // Measure the physical drawing independently of the overlaid button. A displaced
+  // target, or a neighboring control intercepting a touch, should fail this test.
+  async function tap(jack: Locator) {
+    await jack.scrollIntoViewIfNeeded();
+    const box = (await jack.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    if (phone()) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  }
+  const jack = (kind: string, index = 0) => signals.locator('svg [data-jack="' + kind + '"]').nth(index);
+  async function signalJack(kind: string, id: string, index = 0) {
+    await tap(jack(kind, index));
+    await expect(signals.getByTestId('terminal-' + id)).toHaveAttribute('aria-pressed', 'true');
+  }
+  async function networkJack(drawing: Locator, id: string, label: string) {
+    await tap(drawing);
+    await expect(network.getByTestId('network-port-' + id)).toHaveAttribute('aria-pressed', 'true');
+    await expect(assignment.getByText(label, { exact: true })).toBeVisible();
+  }
+  async function backToSignals(model: RegExp) {
+    await dialog.getByRole('button', { name: 'Signal ports', exact: true }).click();
+    await expect(signals).toBeVisible();
+    await expect(device.locator('option:checked')).toHaveText(model);
+  }
+  async function connect(query: string, destination: RegExp) {
+    await dialog.getByRole('combobox', { name: 'Connect to' }).fill(query);
+    await page.getByRole('listbox', { name: 'Matching destinations' }).getByRole('option', { name: destination }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  }
+
+  await openAmp();
+  // Select Sub between the two RCA inputs so a dead second jack cannot pass.
+  await signalJack('hdmi', 'arc');
+  await signalJack('rca', 'line-in', 0);
+  await signalJack('rca', 'sub', 2);
+  await signalJack('rca', 'line-in', 1);
+  await signals.getByRole('button', { name: 'Assign', exact: true }).click();
+  const feed = /CORE 3.*Audio out 1/;
+  await connect('Audio out 1', feed);
+  await expect(signals.getByTestId('terminal-line-in')).toContainText(feed);
+  await networkJack(jack('ethernet', 1), 'network-2', 'Ethernet 2');
+  await tap(network.locator('svg [data-jack="rca"]').nth(2));
+  await expect(signals.getByTestId('terminal-sub')).toHaveAttribute('aria-pressed','true');
+  await networkJack(jack('ethernet', 0), 'network-1', 'Ethernet 1');
+  await assignment.getByRole('button', { name: 'Change', exact: true }).click();
+  const patch = /AN-620-SW-R-24-POE.*Port 12\b/;
+  await connect('Port 12', patch);
+  await expect(network.getByTestId('network-port-network-1')).toContainText(patch);
+  await backToSignals(amp);
+
+  await selectRack(/Amp Multi/);
+  await signalJack('rca', 'line-in', 0);
+  await signalJack('rca', 'sub', 2);
+  await signalJack('rca', 'line-in', 1);
+  await signalJack('usb-c', 'adapter');
+  await networkJack(jack('ethernet'), 'network-1', 'Network');
+  await backToSignals(/Amp Multi/);
+
+  await selectRack(/CORE 3/);
+  await expect(signals.getByTestId('terminal-analog-out-1')).toContainText('Line in L/R');
+  await networkJack(jack('ethernet', 0), 'lan-1', 'ENET out');
+  await backToSignals(/CORE 3/);
+  await networkJack(jack('ethernet', 1), 'network-1', 'ENET / PoE+ in');
+  await backToSignals(/CORE 3/);
+
+  await selectRack(/Core Nano/);
+  const lanB = signals.getByTestId('terminal-face').locator('svg text').filter({ hasText: /^LAN B$/ }).locator('..');
+  await networkJack(lanB, 'network-2', 'LAN B');
+  await backToSignals(/Core Nano/);
+  await dialog.getByRole('button',{name:'Schematic',exact:true}).click();
+  await dialog.getByRole('tab',{name:'Diagram',exact:true}).click();
+  await dialog.getByLabel('Find a device, room or cable').fill('Power cord');
+  await dialog.getByTestId('cable-diagram').getByRole('button',{name:/Sonos Amp Multi/}).click();
+  await expect(signals.getByTestId('face-power-in')).toHaveAttribute('aria-pressed','true');
+  await signals.getByTestId('power-connection').getByRole('button',{name:/WattBox.*Outlet/}).click();
+  await expect(dialog.locator('[data-testid^="connection-"][aria-pressed="true"]')).toContainText('Amp Multi');
+
+  await page.context().clearCookies();
+  await login(page, 'tech@e2e.test');
+  await openAmp();
+  await signalJack('rca', 'line-in', 0);
+  await expect(signals.getByTestId('terminal-line-in')).toContainText(feed);
+  await expect(signals.getByRole('button', { name: /^(Assign|Change|Disconnect)$/ })).toHaveCount(0);
+  await networkJack(jack('ethernet'), 'network-1', 'Ethernet 1');
+  await expect(assignment).toContainText(patch);
+  await expect(assignment.getByRole('button')).toHaveCount(0);
 });

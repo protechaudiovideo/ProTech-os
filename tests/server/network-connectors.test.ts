@@ -2,7 +2,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { NetworkConnectors, networkRegions } from '../../client/src/pages/rackbuilder/NetworkConnectors';
-import { networkConnectors, networkTerminalProfile, type NetworkProfile } from '@shared/network-connectors';
+import { panelInlet } from '../../client/src/pages/rackbuilder/panel-inlet';
+import { AraknisDiagram, WattBoxDiagram, araknisGrid, wattBoxTargets } from '../../client/src/pages/rackbuilder/RackPanelArt';
+import { networkConnectors, networkModel, networkTerminalProfile, type NetworkProfile } from '@shared/network-connectors';
 import { rackModels } from '@shared/rack-art';
 
 const get = (model: string, brand?: string) => networkConnectors({ model, brand })!;
@@ -114,8 +116,25 @@ describe('Model-specific cable endpoints', () => {
     expect(networkRegions(c4,{ ...unit,label:'Another controller' })).toEqual([]);
   });
 
+  it('matches signal-only models without interchanging Apple TV generations or Q-SYS revisions', () => {
+    const models = ['A2169','A1842','TV 4K 128 GB (Wi-Fi and Ethernet)','Core 110f v2'];
+    for (const model of models) {
+      const profile = networkConnectors(networkModel(model)!)!;
+      const unit = { ...networkTerminalProfile(model)!, id:'1',name:'Rack',sourceKey:'1' };
+      expect(networkRegions(profile,unit),model).toHaveLength(1);
+      if (unit.label === 'Apple TV 4K') {
+        expect(networkRegions(profile,{...unit,note:'A2737 · Wi-Fi only'})).toEqual([]);
+        expect(networkRegions(profile,{...unit,note:unit.note==='A2169'?'A2843':'A2169'})).toEqual([]);
+      } else {
+        expect(networkRegions(profile,{...unit,label:'Q-SYS Core 110f'})).toEqual([]);
+        expect(ids(profile)).toEqual(['network-1','network-2']);
+      }
+    }
+  });
+
   it('renders one accessible target per reviewed jack, in bounds with disjoint tap areas', () => {
-    const profiles = rackModels.flatMap(d=>networkConnectors(d) ?? []);
+    const profiles = [...rackModels, networkModel('A2169')!, networkModel('Core 110f v2')!]
+      .flatMap(d=>networkConnectors(d) ?? []);
     expect(profiles.length).toBeGreaterThan(110);
     for (const p of profiles) {
       expect(p.source,p.model).toMatch(/^https:\/\//);
@@ -130,10 +149,22 @@ describe('Model-specific cable endpoints', () => {
       expect(html.match(/aria-pressed="true"/g)?.length,p.model).toBe(1);
       expect(html.match(/disabled=""/g)?.length,p.model).toBe(p.ports.length);
       expect(html).not.toMatch(/NaN|Infinity/);
-      for (const {crop:[left,top,width,height],targets} of networkRegions(p)) {
+      for (const {crop:[left,top,width,height],targets,layout,focus} of networkRegions(p)) {
+        // No untappable signal or power ports in a network-only close-up.
+        if (layout) {
+          expect(layout.sockets,p.model).toHaveLength(targets.length);
+          for (const s of layout.sockets) {
+            expect(['rj45','sfp'],p.model).toContain(s.jack);
+            expect(targets.some(([,x,y])=>x===s.x && y===s.y),p.model).toBe(true);
+          }
+        }
         for (const [i,[id,x,y,,w=38,h=36]] of targets.entries()) {
           const name = p.model+' '+id;
           expect(html).toContain('data-testid="network-face-'+id+'"');
+          if (focus) {
+            expect(focus.windows.some(([l,t,w,h]) =>
+              x>=l && y>=t && x<=l+w && y<=t+h),name).toBe(true);
+          }
           expect(x-w/2,name).toBeGreaterThanOrEqual(left);
           expect(x+w/2,name).toBeLessThanOrEqual(left+width);
           expect(y-h/2,name).toBeGreaterThanOrEqual(top);
@@ -145,4 +176,45 @@ describe('Model-specific cable endpoints', () => {
       }
     }
   });
+});
+
+describe('AC power entry on wiring panels', () => {
+  const state = {selected:1,assigned:[],reserved:[]};
+  for (const compact of [true,false]) {
+    it('matches WattBox artwork and leaves outlets and control jacks clear (compact '+compact+')', () => {
+      for (const layout of ['wb6','wb8','wb12'] as const) {
+        const {height,targets} = wattBoxTargets(layout,compact);
+        const box = panelInlet(layout,compact,targets.length)!;
+        const {x,y,w,h} = box;
+        const html = renderToStaticMarkup(createElement(WattBoxDiagram,{layout,compact,...state}));
+        expect(html).toContain(layout==='wb8' ? 'cx="'+x+'" cy="'+y+'" r="19"' : 'translate('+x+' '+y+')');
+        expect(x-w/2).toBeGreaterThanOrEqual(45);
+        expect(x+w/2).toBeLessThanOrEqual(955);
+        expect(y-h/2).toBeGreaterThanOrEqual(0);
+        expect(y+h/2).toBeLessThanOrEqual(height);
+        for (const t of targets)
+          expect(Math.abs(t.x*10-x)).toBeGreaterThanOrEqual((t.width*10+w)/2);
+        if (layout==='wb8') continue;
+        const [cx,cy] = layout==='wb12' ? (compact?[753,194]:[610,143]) : (compact?[135,95]:[321,57]);
+        for (let i=0; i<3; i++)
+          expect(Math.abs(cx+45*i-x)>=22+w/2 || Math.abs(cy-y)>=25+h/2).toBe(true);
+      }
+      expect(panelInlet('wb6',compact,8)).toBeUndefined();
+    });
+
+    it('anchors the Araknis inlet to the rear and keeps the front logo inactive (compact '+compact+')', () => {
+      for (const count of [8,16,24]) for (const multiGig of [true,false]) for (const sfp of [0,2]) {
+        const diagram = {multiGig,front:false,sfp};
+        const grid = araknisGrid(count,diagram,compact);
+        const html = renderToStaticMarkup(createElement(AraknisDiagram,{grid,...state}));
+        const {x,y,w,h} = panelInlet(diagram,compact,count)!;
+        expect(html).toContain('translate('+x+' '+y+') scale(');
+        expect(x-w/2).toBeGreaterThanOrEqual(45);
+        expect(x+w/2).toBeLessThan(grid.left);
+        expect(y-h/2).toBeGreaterThanOrEqual(0);
+        expect(y+h/2).toBeLessThan(grid.height*.84-6);
+        expect(panelInlet({...diagram,front:true},compact,count)).toBeUndefined();
+      }
+    });
+  }
 });
