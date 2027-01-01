@@ -137,7 +137,7 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   const view = await (await page.request.get(`${API}/plans/${planId}`)).json();
   expect(view.doc.floors.map((f: { name: string }) => f.name)).toEqual(['First Floor', 'Second Floor']);
   expect(view.doc.floors.map((f: { widthPt: number; heightPt: number; rotation: number }) => [f.widthPt, f.heightPt, f.rotation])).toEqual([[2592, 1728, 0], [2592, 1728, 90]]);
-  expect(view.doc.address).toBe('12 Oak Street, Bryn Mawr, PA');
+  expect(view.doc.address).toBe('12 Oak Street, Bryn Mawr, PA 19010');
 
   // Place two speakers and a TV (LAY-11).
   if (phone()) {
@@ -295,7 +295,7 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   const download = page.waitForEvent('download');
   await page.getByTestId('button-download-pdf').click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('12 Oak Street, Bryn Mawr, PA - Design Plan.pdf');
+  expect(file.suggestedFilename()).toBe('12 Oak Street, Bryn Mawr, PA 19010 - Design Plan.pdf');
   const pdf = await PDFDocument.load(await (await import('node:fs/promises')).readFile((await file.path())!));
   expect(pdf.getPageCount()).toBe(2);
   expect([pdf.getPage(0).getWidth(), pdf.getPage(0).getHeight()]).toEqual([2592, 1728]);
