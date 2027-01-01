@@ -10,6 +10,7 @@ import type { Db } from '../db';
 import { badRequest, conflict, HttpError, notFound } from '../lib/http';
 import { seal, sealingConfigured, unseal } from '../lib/seal';
 import { registerTool } from '../platform/mcp';
+import { FIELD_HISTORY, isFieldHistory } from './field-history';
 
 const projectId = z.string().min(1).max(255).refine(v => !v.includes('\0'));
 const version = z.number().int().positive();
@@ -60,8 +61,9 @@ async function save(db: Db, req: Request, pid: string, accountId?: string) {
   const { service, username, signInNote, password } = data;
   return db.transaction(async tx => {
     // Serialize creates and renames by project without storing a searchable login fingerprint.
-    const [project] = await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, pid)).for('update');
+    const [project] = await tx.select({ id: projects.id, historyOfId: projects.historyOfId }).from(projects).where(eq(projects.id, pid)).for('update');
     if (!project) throw notFound();
+    if (project.historyOfId) throw conflict(FIELD_HISTORY);
     const rows = await tx.select().from(accounts).where(eq(accounts.projectId, pid));
     const old = rows.find(row => row.id === accountId);
     if (accountId && !old) throw notFound();
@@ -152,6 +154,7 @@ export function projectAccountRoutes(db: Db) {
     enabled();
     const input = check(z.strictObject({ version }), req.body);
     await db.transaction(async tx => {
+      if (await isFieldHistory(tx, { projectId: pid(req) }, true)) throw conflict(FIELD_HISTORY);
       const [row] = await tx.delete(accounts).where(and(match(pid(req), aid(req)), eq(accounts.version, input.version))).returning();
       if (!row) throw stale();
       await log(tx, req, row, 'deleted');

@@ -131,7 +131,12 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const isMobile = useIsMobile();
-  const { canEditProjects: canEdit, user } = useAuth();
+  const { canEditProjects, user } = useAuth();
+  const { data: project, isLoading: projectLoading, error: projectError, refetch: retryProject } = useQuery<ProjectWithStats>({
+    queryKey: ["/api/projects", id],
+  });
+  // Field history retains its installation records. It must never run the editable list's automatic package sync.
+  const canEdit = !!project && canEditProjects && !project.historyOfId;
   const [editLayout, setEditLayout] = useState<"quick" | "all">("quick");
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const layoutKey = user && "projects:edit-layout:" + user.id;
@@ -391,10 +396,6 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
     updateProjectMutation.mutate({ status: "Archived" });
   };
 
-  const { data: project, isLoading: projectLoading, error: projectError, refetch: retryProject } = useQuery<ProjectWithStats>({
-    queryKey: ["/api/projects", id],
-  });
-
   const { data: items, isLoading: itemsLoading, error: itemError, refetch: retryItems, dataUpdatedAt: itemsRevision } = useQuery<Item[]>({
     queryKey: ["/api/projects", id, "items"],
     enabled: !!id,
@@ -404,8 +405,9 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
   });
   // Reuse the Inventory shortcut's access-checked response. Only confirmed
   // movements may be described as deducted, including after a page reload.
-  const reservations = useReservations(id, itemsRevision, undefined, !!id && !!features?.inventory_app && !!items);
-  const stockLines = new Map((reservations.isError ? [] : reservations.data?.stockLines ?? [])
+  const inventoryEnabled = !!project && !project.historyOfId && !!features?.inventory_app;
+  const reservations = useReservations(id, itemsRevision, undefined, inventoryEnabled && !!items);
+  const stockLines = new Map((!inventoryEnabled || reservations.isError ? [] : reservations.data?.stockLines ?? [])
     .map(line => [line.projectItemId, line]));
 
   const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
@@ -1072,8 +1074,13 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
                     <Link href={`~/customers/${link.job.customerId}`} className="font-semibold text-primary hover:underline" data-testid="link-project-customer">{link.job.customerName}</Link>
                   )}
                   <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
-                    {displayName}
+                    {project.historyOfId && "Field history · "}{displayName}
                   </h2>
+                  {project.historyOfId && (
+                    <Link href={`/projects/${project.historyOfId}`} className="text-small text-primary hover:underline" data-testid="link-current-equipment">
+                      Open equipment list
+                    </Link>
+                  )}
                 </div>
                 {canEdit && (
                   <Button
@@ -1126,7 +1133,7 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
               <ProjectLabor items={projectItems} allowance={project.allowanceLabor} planned={plannedLabor} onChange={setPlannedLabor} />
             </div>
           )}
-          {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
+          {inventoryEnabled && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
           {photoJob && auth?.user?.access.rackbuilder && auth.user.access.rackbuilder !== "none" && (
             <Button asChild variant="link" size="sm" inset="compact">
               <Link href={`~/rack-builder/jobs/${photoJob}`} data-testid="link-rack-layout">
@@ -1377,7 +1384,7 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
                                     editLayout={editLayout}
                                     expandedItemId={expandedItemId}
                                     onExpandItem={setExpandedItemId}
-                                    onStageItems={staging.stageItems}
+                                    onStageItems={canEdit ? staging.stageItems : undefined}
                                     stockLines={stockLines}
                                     stagingPending={staging.pending || bulkUpdateMutation.isPending}
                                     selectedItems={selectedItems}

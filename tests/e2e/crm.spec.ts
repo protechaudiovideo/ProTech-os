@@ -161,3 +161,22 @@ test('a duplicate record is folded into the kept customer from the review list',
   await page.getByTestId('tab-timeline').click();
   await expect(page.getByText('Duplicate record C-185 folded into this customer (same person)')).toBeVisible();
 });
+
+test('client names open the CRM profile and the project description opens its job', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  const { items } = await (await page.request.get('/api/crm/projects?q=P-2001')).json();
+  const job = items.find((p: { number: string }) => p.number === 'P-2001');
+  await page.goto('/projects');
+  const row = page.getByTestId(`row-project-${job.id}`);
+  await expect(row).not.toContainText('P-2001');
+  await row.getByRole('link', { name: 'Smith Residence' }).click();
+  await expect(page).toHaveURL('/customers/' + job.customerId);
+  await expect(page.getByText('Jane Smith')).toBeVisible();
+  await page.goBack();
+  await row.getByRole('link', { name: 'Theater' }).press('Enter');
+  await expect(page).toHaveURL('/projects/' + job.id);
+  // An href alone missed the compact header's section picker intercepting taps.
+  await page.getByTestId('link-job-client').click();
+  await expect(page).toHaveURL('/customers/' + job.customerId);
+  await expect(page.getByText('Jane Smith')).toBeVisible();
+});

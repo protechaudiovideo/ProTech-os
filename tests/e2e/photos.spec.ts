@@ -7,6 +7,8 @@ import { revealCrmControl } from './crm-sections';
 // and phone (same database, one after the other).
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import pg from 'pg';
+import { E2E_DB } from '../../playwright.config';
 import { DEVICES } from '../../shared/layout/devices';
 import { frameHeader, MARKUP_WIDTHS } from '../../shared/photos';
 import { login } from './login';
@@ -510,20 +512,6 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await page.getByRole('button', { name: 'Go back', exact: true }).click();
   await expect(page.getByTestId('photo-projects')).toBeVisible();
 
-  // A job with client photos but no photos of its own must not strand a technician.
-  await page.route('**/api/photos/count?jobId=*', route => route.fulfill({ json: { count: 0 } }));
-  await page.goto(`/photos/job-${job.id}`);
-  await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('link-project-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
-  await page.getByTestId('link-project-job').click();
-  await expect(page.getByTestId('tab-content-photos')).toBeVisible();
-  await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible();
-  await page.getByTestId('photos-this-job').click();
-  await expect(page.getByTestId('photos-this-job')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('link-job-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
-  await noSideScroll(page);
-
   // All photos: filter by tag and by person, search captions, select and save originals.
   await page.goto('/photos/all');
   await expect(page.getByTestId('text-page-title')).toHaveText('All photos');
@@ -573,6 +561,40 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   const count = Number((await page.getByTestId('text-photo-count').textContent())!.split(' ')[0]);
   await pick.getByTestId('input-photo-camera').setInputFiles({ name: 'more.jpg', mimeType: 'image/jpeg', buffer: await testJpeg({ r: 90, g: 90, b: 90 }) });
   await expect(page.getByTestId('text-photo-count')).toHaveText(`${count + 1} photos`, { timeout: 30_000 });
+});
+
+test('a job with no direct photos opens all client photos without reassigning another job’s work', async ({ page, isMobile }) => {
+  await login(page, 'pm@e2e.test');
+  const job = await theater(page);
+  await addFilterPhotos(page, job.id, 'Theater only ' + crypto.randomUUID());
+  const clientTotal = (await (await page.request.get(`/api/photos/count?customerId=${job.customerId}`)).json()).count;
+  const db = new pg.Client({ connectionString: E2E_DB });
+  await db.connect();
+  const sibling = crypto.randomUUID();
+  try {
+    await db.query("insert into core.projects(id,customer_id,name,status) values ($1,$2,'Patio speakers','completed')", [sibling, job.customerId]);
+    await page.goto(`/photos/job-${sibling}`);
+    await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('text-photo-count')).toHaveText(`${clientTotal} photos`);
+    await expect(page.getByTestId('link-project-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
+    await page.getByTestId('link-project-job').click();
+    await expect(page).toHaveURL(`/projects/${sibling}?tab=photos&photoScope=client`);
+    await expect(page.getByTestId('job-display-name')).toHaveText('Patio speakers');
+    await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('text-photo-count')).toHaveText(`${clientTotal} photos`);
+    await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible();
+    if (!isMobile) await expect(page.getByTestId('tab-job-photos')).toHaveText(`Photos ${clientTotal}`);
+    await page.getByTestId('photos-this-job').click();
+    await expect(page.getByTestId('photos-this-job')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('No photos assigned to this job yet.')).toBeVisible();
+    if (!isMobile) await expect(page.getByTestId('tab-job-photos')).toHaveText('Photos 0');
+    await expect(page.getByTestId('link-job-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
+    await noSideScroll(page);
+    expect((await db.query('select id from core.photos where job_id = $1', [sibling])).rowCount).toBe(0);
+  } finally {
+    await db.query('delete from core.projects where id = $1', [sibling]);
+    await db.end();
+  }
 });
 
 async function addFilterPhotos(page: Page, jobId: string, caption: string) {

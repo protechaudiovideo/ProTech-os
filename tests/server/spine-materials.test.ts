@@ -7,6 +7,7 @@ import { runJob } from '../../server/platform/jobs';
 import { setProposalsContext } from '../../server/proposals';
 import { loadJob, loadJobs } from '../../server/purchasing/context';
 import { autoLinkJobs } from '../../server/spine/links';
+import { materialsConflict } from '../../server/spine/materials-match';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 const links = (id: string) => '/api/jobs/links/projects/' + id;
@@ -91,6 +92,63 @@ it('the scheduled matcher holds conflicting IDs, customers, confirmed sites and 
   for (const source of conflicts) expect(await current(source.id)).toBeNull();
   for (const source of clean) expect(await current(source.id)).toBe(job.id);
   expect(JSON.parse(scheduled.detail!).links.projects).toMatchObject({ linked: clean.length, toReview: conflicts.length });
+});
+
+it('recognizes postal spellings without guessing across unit, street, state, ZIP or unresolved site notes', () => {
+  const site = (address: string) => ({ address, customerName: 'Smith', dtoolsId: null, number: null });
+  for (const [first, second] of [
+    ['152 S Pine St, Philadelphia, PA 19147', '152 S Pine St, Philadelphia, Pennsylvania 19147'],
+    ['21 First Ave., Unit B, Philadelphia, PA 19143', '21 First Avenue, Unit B, Philadelphia, Pennsylvania 19143'],
+    ['33 Green Road, Bryn Mawr, PA 19010', '33 Green Road, Bryn Mawr, Pennsylvania 19010'],
+    ['55 Maple Rd\nTrenton, NJ\n08608', '55 Maple Road, Trenton, New Jersey 08608'],
+    ['66 Green Dr., Dover, DE 19901-1234', '66 Green Drive, Dover, Delaware 19901-1234'],
+    ['77 Hill Ave, Narberth, PA 19072, USA', '77 Hill Avenue, Narberth, Pennsylvania 19072'],
+  ] as const) expect(materialsConflict(site(first), site(second))).toBeNull();
+  const job = site('17 Oak Street, Unit 4, Media, Pennsylvania 19063');
+  for (const address of [
+    '18 Oak St, Unit 4, Media, PA 19063', '17 Oak St, Unit 5, Media, PA 19063',
+    '17 Oak St, Media, PA 19063', '17 Oak St, Unit 4, Media, NJ 19063',
+    '17 Oak St, Unit 4, Media, PA 19064', '17 Oak St, Unit 4, Media, PA',
+    '17 Oak St, Unit 4, Media, PA 19063 (verify 19 Oak)', '17 Oak St, Unit 4, Philadelphia, PA 19063',
+    '17 Oak St, Unit 4, Media, PA 19063, Canada',
+  ]) expect(materialsConflict(site(address), job)).toBe('site');
+  expect(materialsConflict(site('17 St Lane, Media, PA 19063'), site('17 Street Lane, Media, PA 19063'))).toBe('site');
+});
+
+it('checks a proposed materials link for an admin without writing or approving it and rechecks before saving', async () => {
+  const { owner, admin, job, customer } = await people();
+  const manager = await createUser({ email: 'manager@example.test', role: 'project_manager' });
+  // Legacy jobs with a single nonbilling site may have no explicit property assignment.
+  await db.insert(properties).values({ customerId: customer.id, address1: '17 Pine Avenue', city: 'Media',
+    state: 'Pennsylvania', postalCode: '19063', isBilling: false });
+  const siteAddress = '17 Pine Ave, Media, PA 19063';
+  const source = await list({ clientName: customer.displayName, name: job.name, siteAddress });
+  const existing = await list({ coreProjectId: job.id });
+  const args = { module: 'projects', recordId: source.id, proposedJobId: job.id };
+  const mint = async (userId: string, scopes = ['crm:read', 'projects:read']) => 'Bearer ' + (await admin.post('/api/admin/tokens')
+    .send({ userId, scopes, name: 'Check a list' }).expect(201)).body.token;
+  const full = await mint(owner.id);
+  const call = (auth: string, input: object = args) => request(app).post('/api/agent/tools/crm_job_link')
+    .set('Authorization', auth).send(input);
+  await call(await mint(manager.id)).expect(403);
+  await call(await mint(owner.id, ['crm:read'])).expect(403);
+  const response = await request(app).post('/mcp').set('Authorization', full).set('Accept', 'application/json, text/event-stream')
+    .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'crm_job_link', arguments: args } }).expect(200);
+  expect(JSON.parse(response.body.result.content[0].text)).toMatchObject({
+    coreProjectId: null, preflight: { jobId: job.id, conflict: null, otherLists: 1 },
+  });
+  expect(response.text).not.toContain('Pine');
+  expect((await call(full, { ...args, recordId: existing.id }).expect(200)).body.result.preflight.otherLists).toBe(0);
+  expect(await current(source.id)).toBeNull();
+  expect(await db.select().from(matchReviews)).toHaveLength(0);
+  await db.update(materials).set({ siteAddress: siteAddress + ' (verify 19)' }).where(eq(materials.id, source.id));
+  expect((await call(full).expect(200)).body.result.preflight.conflict).toBe('site');
+  const blocked = await admin.put(links(source.id)).send({ coreProjectId: job.id }).expect(409);
+  expect(blocked.body).toMatchObject({ code: 'site', error: expect.stringContaining('installation address') });
+  expect(await current(source.id)).toBeNull();
+  await db.update(materials).set({ siteAddress }).where(eq(materials.id, source.id));
+  await admin.put(links(source.id)).send({ coreProjectId: job.id }).expect(200);
+  expect(await current(source.id)).toBe(job.id);
 });
 
 it('protects both sides of a native sale even when a second list shares its customer and title', async () => {

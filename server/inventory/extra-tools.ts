@@ -30,7 +30,7 @@ registerTool({
 
 registerTool({
   name: 'inventory_reservation_overview', module: 'inventory', access: 'read', strictInput: true,
-  description: 'Read stock held for projects. With Projects read and the integration enabled, stockLines lists explicit Inventory requests, issues to review and confirmed Staged deductions. Also returns roomStock and legacy physical folders. Pending demand overlaps stockLines. Do not add them together. When disconnected, project details are unknown. Offset pages each collection. Only a person in Projects can stage or undo.',
+  description: 'Read stock held for projects. With Projects read and the integration enabled, stockLines lists explicit Inventory requests, issues to review and confirmed Staged deductions. Preserved field copies are excluded. Also returns roomStock and legacy physical folders. Pending demand overlaps stockLines. Do not add them together. When disconnected, project details are unknown. Offset pages each collection. Only a person in Projects can stage or undo.',
   input: { projectId: projectKey.optional(), ...page },
   async handler({ projectId, offset, limit }, { principal, db }) {
     const canRead = projectsAllowed(principal);

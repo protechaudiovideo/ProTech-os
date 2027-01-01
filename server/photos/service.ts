@@ -157,8 +157,20 @@ function publicExtra(extra: Record<string, unknown> | null) {
 
 const v = (fileId: string | null) => (fileId ? `?v=${fileId.slice(0, 8)}` : '');
 
+// A reviewed CompanyCam master may be larger than the app's camera-roll
+// import. Keep the app file and every existing URL intact. Both download paths
+// independently require normal photo visibility and matching file ownership.
+export function sourceOriginal(r: PhotoRow): string | null {
+  if (r.source !== 'app' || isVideoType(r.extra?.videoType)) return null;
+  const meta = r.extra?.companycam;
+  if (!meta || typeof meta !== 'object' || !('alternateOriginalFileId' in meta)) return null;
+  const id = meta.alternateOriginalFileId;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) && id !== r.originalFileId ? id : null;
+}
+
 export function photoView(p: Principal, r: PhotoRow, jobName: string | null, customerName: string | null): PhotoView {
   const base = `/api/photos/${r.id}/image`;
+  const master = sourceOriginal(r);
   return {
     id: r.id, jobId: r.jobId, jobName, customerId: r.customerId, customerName,
     takenAt: r.takenAt.toISOString(), takenById: r.takenById, takenByName: r.takenByName,
@@ -172,7 +184,8 @@ export function photoView(p: Principal, r: PhotoRow, jobName: string | null, cus
     urls: {
       thumb: `${base}/thumb${v(r.thumbFileId ?? r.displayFileId ?? r.originalFileId)}`,
       display: `${base}/display${v(r.displayFileId ?? r.originalFileId)}`,
-      original: `${base}/original${v(r.originalFileId)}`,
+      original: master ? `${base}/companycam${v(master)}` : `${base}/original${v(r.originalFileId)}`,
+      ...(master && { appOriginal: `${base}/original${v(r.originalFileId)}` }),
       annotated: r.annotatedFileId ? `${base}/annotated${v(r.annotatedFileId)}` : null,
     },
   };

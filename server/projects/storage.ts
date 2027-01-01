@@ -181,7 +181,7 @@ export class DatabaseStorage implements IStorage {
       )
       FROM core.projects job JOIN core.customers c ON c.id = job.customer_id
       LEFT JOIN intake.property_keys site ON site.id = job.property_id AND site.customer_id = c.id
-      WHERE job.id = p.core_project_id AND c.removed_at IS NULL AND c.merged_into_id IS NULL
+      WHERE job.id = coalesce(p.core_project_id, p.history_job_id) AND c.removed_at IS NULL AND c.merged_into_id IS NULL
     )` : sql`NULL`;
     const rows = await db.execute(sql`
       SELECT p.*, ${client} AS linked_client,
@@ -261,7 +261,7 @@ export class DatabaseStorage implements IStorage {
 
   async duplicateProject(id: string, newName: string): Promise<Project | undefined> {
     const original = await this.getProject(id);
-    if (!original) return undefined;
+    if (!original || original.historyOfId) return undefined;
 
     const newProject = await this.createProject({
       name: newName,

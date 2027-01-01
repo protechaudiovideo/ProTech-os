@@ -157,7 +157,7 @@ async function stockLines(
     left join inventory.items it on it.id=d.inventory_item_id
     left join inventory.folders f on f.id=it.folder_id
     left join inventory.locations loc on loc.id=f.location_id
-    where (d.id is not null or i.id=any(${sql.param([...requests.keys()])}::text[]))
+    where p.history_of_id is null and (d.id is not null or i.id=any(${sql.param([...requests.keys()])}::text[]))
       ${projectId !== undefined ? sql`and i.project_id=${projectId}` : sql``}
     order by d.created_at desc nulls first, i.id`);
   // Allocate across all projects first, even on a project-filtered read.

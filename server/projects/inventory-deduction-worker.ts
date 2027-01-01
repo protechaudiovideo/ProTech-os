@@ -42,8 +42,10 @@ export async function deliverInventoryDeduction(given: WorkerOptions = {}): Prom
     if (!(await inventoryDeductionEnabled(tx))) return false;
     const baseUrl = configuredInventoryBaseUrl(options.baseUrl);
     const claimed = await tx.execute(sql`
-      SELECT * FROM projects.inventory_deduction_outbox
+      SELECT d.* FROM projects.inventory_deduction_outbox d
       WHERE delivered_at IS NULL AND result IS NULL
+        AND NOT EXISTS (SELECT 1 FROM projects.projects p WHERE p.history_of_id IS NOT NULL
+          AND (p.id=d.project_id OR p.id=(SELECT i.project_id FROM projects.items i WHERE i.id=d.project_item_id)))
         AND (next_attempt_at <= ${now} OR (${Boolean(baseUrl)} AND created_at <= ${new Date(now.getTime() - MAX_AGE_MS)}))
       ORDER BY next_attempt_at, id
       LIMIT 1 FOR UPDATE SKIP LOCKED

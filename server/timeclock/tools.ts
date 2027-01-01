@@ -14,6 +14,7 @@ import "./dispatch-api";
 import "./field-days";
 import "./payroll-comparison";
 import "./pilot-status";
+import "./reconcile-history";
 import { getJobHealth, setSchedule } from "../platform/jobs";
 import { entrySnapshot } from "./punches";
 import crypto from "node:crypto";

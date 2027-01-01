@@ -89,6 +89,9 @@ export const projects = pgTable("projects", {
   dtoolsProjectNumber: varchar("dtools_project_number", { length: 50 }),
   dtoolsLastSyncAt: timestamp("dtools_last_sync_at"),
   // The job this materials list belongs to (plan 5.1, SPN-001): the CRM project from D-Tools.
+  // 0144 pins this pair to a different live list on the same job.
+  historyOfId: varchar("history_of_id"),
+  historyJobId: uuid("history_job_id"),
   coreProjectId: uuid("core_project_id").references(() => coreProjects.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -114,6 +117,8 @@ export const projectsRelations = relations(projects, ({ many }) => ({
 }));
 
 export const insertProjectSchema = createInsertSchema(projects).omit({
+  historyOfId: true,
+  historyJobId: true,
   id: true,
   createdAt: true,
   updatedAt: true,

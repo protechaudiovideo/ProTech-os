@@ -1,4 +1,5 @@
-import { mapProjectListRow, mappedProjectName } from '../../../server/projects/project-row-mapping';
+import { distinctProjectLabels } from '@shared/project-display';
+import { mapProjectDetailRow, mapProjectListRow, mappedProjectName } from '../../../server/projects/project-row-mapping';
 import { test, describe, it, beforeAll as before, afterAll as after, beforeEach, afterEach } from "vitest";
 import assert from "node:assert/strict";
 import { projectRouteFixtures } from "../../../server/projects/test-utils/project-route-fixtures";
@@ -69,4 +70,29 @@ test('display scopes keep explicit work first and suggest only known trades for 
   assert.equal(project.name, base.name);
   assert.equal('scope_items' in project, false);
   assert.equal(mappedProjectName({ ...generic, project_date: '2026-10-10' }), 'Project · Oct 10, 2026');
+});
+
+test('field history maps its own relationship without becoming an active equipment list', () => {
+  for (const map of [mapProjectListRow, mapProjectDetailRow]) {
+    const field = map({ id: 'old', name: 'Field copy', history_of_id: 'plan', history_job_id: 'job' });
+    assert.equal(field.historyOfId, 'plan');
+    assert.equal(field.historyJobId, 'job');
+    assert.equal(field.coreProjectId, null);
+    assert.equal(map({ id: 'plan', name: 'Plan', core_project_id: 'job' }).historyOfId, null);
+  }
+});
+
+test('colliding scopes remain distinct with same-day or missing dates and separate clients', () => {
+  const label = 'Video installation';
+  const labels = distinctProjectLabels([
+    { id: 'second', label, group: 'a', createdAt: '2026-04-07T18:00:00Z' },
+    { id: 'first', label, group: 'a', createdAt: '2026-04-07T12:00:00Z' },
+    { id: 'other', label, group: 'b', createdAt: '2026-04-07T12:00:00Z' },
+    { id: 'x', label, group: 'a' }, { id: 'y', label, group: 'a' },
+  ]);
+  assert.equal(labels.get('first'), 'Video installation · Apr 7, 2026 · Project 1');
+  assert.equal(labels.get('second'), 'Video installation · Apr 7, 2026 · Project 2');
+  assert.equal(labels.get('other'), label);
+  assert.notEqual(labels.get('x'), labels.get('y'));
+  assert.equal(mappedProjectName({ name: 'Site needs review', scope_items: ['Projection Screens'] }), label);
 });

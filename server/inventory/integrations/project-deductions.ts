@@ -5,7 +5,8 @@ import {
   projectInventoryDeductions as deductions, projectItemInventoryLinks as links, projectDeductionFlags as flags,
 } from "@shared/schema/inventory";
 import type { ProjectDeductionInput } from "@shared/inventory/project-deductions";
-import { recordProjectRevert } from "./project-deduction-flags";
+import { ProjectEventConflict, recordProjectRevert } from "./project-deduction-flags";
+import { FIELD_HISTORY, isFieldHistory } from "../../projects/field-history";
 import { restoreProjectDeduction } from "./project-deduction-restores";
 import { projectDeductionRevertMode } from "./project-deduction-mode";
 import { conflictTitle, mountEvidence } from "./reserved-conflict-presentation";
@@ -32,8 +33,10 @@ function historicalResponse(row: Ledger) {
 }
 
 // Shared with Projects staging and flag resolution, including before a ledger exists.
-export async function lockProjectItem(tx: Tx, projectItemId: string) {
+export async function lockProjectItem(tx: Tx, projectItemId: string, projectId?: string) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${projectItemId})::bigint)`);
+  if (await isFieldHistory(tx, { itemId: projectItemId, projectId }, true))
+    throw new ProjectEventConflict(FIELD_HISTORY);
 }
 
 export async function reservedConflictBlock(tx: Tx, projectItemId: string, ledger?: Ledger) {
@@ -49,6 +52,10 @@ export async function reservedConflictBlock(tx: Tx, projectItemId: string, ledge
 async function lockedLedger(tx: Tx, projectItemId: string) {
   const [row] = await tx.select().from(deductions).where(eq(deductions.projectItemId, projectItemId))
     .orderBy(desc(deductions.deductCycle)).limit(1).for("update");
+  // A legacy restore can arrive after the original line was deleted. The
+  // recorded project still identifies the list even if the sender omits it.
+  if (row?.projectId && await isFieldHistory(tx, { projectId: row.projectId }, true))
+    throw new ProjectEventConflict(FIELD_HISTORY);
   return row;
 }
 
@@ -125,7 +132,7 @@ async function reviewLegacyReservation(tx: Tx, input: ProjectDeductionInput, ale
 export async function receiveProjectDeduction(input: ProjectDeductionInput) {
   let newFlagId: string | undefined;
   const result = await db.transaction(async tx => {
-    await lockProjectItem(tx, input.projectItemId);
+    await lockProjectItem(tx, input.projectItemId, input.projectId);
     const latest = await lockedLedger(tx, input.projectItemId);
     const blocked = await reservedConflictBlock(tx, input.projectItemId, latest);
     if (blocked) return blocked;

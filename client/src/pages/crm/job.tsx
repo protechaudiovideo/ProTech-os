@@ -26,7 +26,7 @@ import { actionRow, FactRow, Group } from '../grouped';
 import { ExtraActions, HubSections, canManage, useCrmLevel, CrmNav, day, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
-import { useJobPhotoCounts } from '../photos/JobPhotoScope';
+import { useJobPhotoScope } from '../photos/JobPhotoScope';
 import { JobPhotosTab } from '../photos/tabs';
 import { CameraButton, usePhotoAccess } from '../photos/components';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
@@ -39,6 +39,7 @@ import type { ImportedHistory } from '@shared/job-links';
 
 interface Summary {
   history?: ImportedHistory | null;
+  fieldHistory?: Array<{ id: string; name: string }>;
   id: string; name: string; number: string | null; status: string; projectManager: string | null;
   stage: { label: string | null };
   customer: { id: string; name: string; email: string | null; phone: string | null } | null;
@@ -84,7 +85,8 @@ export function JobHubPage({ id }: { id: string }) {
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
   const photoAccess = usePhotoAccess();
-  const { badge: photoBadge } = useJobPhotoCounts(id, p?.customerId, photoAccess.see);
+  const photoScope = useJobPhotoScope(id, p?.customerId ?? null, photoAccess.see);
+  const photoBadge = photoScope.wide ? photoScope.clientCount : photoScope.jobCount;
   // ?tab=change-orders etc. (notifications link straight to a tab).
   const requestedTab = new URLSearchParams(useSearch()).get('tab') as Tab | null;
   function setTab(next: Tab) {
@@ -133,7 +135,7 @@ export function JobHubPage({ id }: { id: string }) {
         actions={user && <JobConnect jobId={id} userId={user.id} kickoff={tab === 'kickoff'} />}
         className="mb-3"
         title={p.customerId && p.customerName
-          ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-client">{p.customerName}</Link>
+          ? <Link href={`/customers/${p.customerId}`} className="relative z-10 hover:underline" data-testid="link-job-client">{p.customerName}</Link>
           : p.customerName || p.name}
         description={<>
           {p.customerName && <span data-testid="job-display-name">{p.displayProjectName || p.name}</span>}
@@ -173,7 +175,7 @@ export function JobHubPage({ id }: { id: string }) {
       {tab === 'proposals' && has(access, 'proposals') && s && <ProposalLinks summary={s} />}
       {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
-      {tab === 'photos' && <JobPhotosTab key={id} jobId={id} jobName={p.displayProjectName || p.name} customerId={p.customerId ?? null} />}
+      {tab === 'photos' && <JobPhotosTab key={id} scope={photoScope} jobId={id} jobName={p.displayProjectName || p.name} customerId={p.customerId ?? null} />}
       {tab === 'kickoff' && life && ((life.permissions.canSeeKickoff || life.permissions.assignedKickoff) && life.versionedKickoff
         ? <Suspense fallback={<p className="text-sm text-ink-muted">Loading kickoff…</p>}><JobKickoff jobId={id} assignedOnly={!life.permissions.canSeeKickoff} /></Suspense>
         : <p role="status" className="text-sm text-ink-muted">No kickoff package is available to you for this job.</p>)}
@@ -185,7 +187,7 @@ export function JobHubPage({ id }: { id: string }) {
             <span className="text-ink-muted"> · Same source ID. Confirm the job link on the materials list.</span>
           </div>
         ))}
-        <EquipmentTab id={id} reconciled={s?.equipment} />
+        <EquipmentTab id={id} fieldHistory={s?.fieldHistory} />
       </>}
       {tab === 'change-orders' && <>
         {s?.history?.href && <ChangeHistory history={s.history} />}
@@ -343,7 +345,7 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
   );
 }
 
-function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['equipment'] }) {
+function EquipmentTab({ id, fieldHistory = [] }: { id: string; fieldHistory?: Summary['fieldHistory'] }) {
   const { user } = useAuth();
   const manageLinks = canManage(useCrmLevel());
   const canFlag = ['edit', 'manage'].includes(String(user?.access.projects ?? 'none'));
@@ -361,6 +363,12 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle>Equipment</CardTitle>
         <LayoutRow space="group">
+          {fieldHistory.map((list, index) => (
+            <Link key={list.id} href={moduleHref('projects', list.id)} className="text-sm text-primary hover:underline"
+              title={list.name} data-testid={`link-field-history-${list.id}`}>
+              Field history{fieldHistory.length > 1 && ` ${index + 1}`}
+            </Link>
+          ))}
           {data.projects.map(pr => <LayoutRow key={pr.id}>
             <Link href={moduleHref('projects', pr.id)} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>{data.projects.length > 1 ? pr.name : 'Open in Projects'}</Link>
             {has(user?.access, 'inventory') && <Link href={`/inventory/staging?projectId=${encodeURIComponent(pr.id)}`} className="text-sm text-primary hover:underline">Inventory</Link>}

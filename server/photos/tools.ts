@@ -44,7 +44,7 @@ registerTool({
 
 registerTool({
   name: 'photos_get', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
-  description: 'Inspect one visible photo by ID, including annotation, original and display paths requiring authentication.',
+  description: 'Inspect one visible photo by ID, including annotation, original and display paths requiring authentication. For matched camera-roll imports, urls.original is the full-resolution source and urls.appOriginal retains the app upload.',
   input: { photoId: z.string().uuid() },
   async handler({ photoId }, { db, principal }) {
     const row = await loadVisible(db, principal, photoId);
@@ -212,7 +212,7 @@ registerTool({
 
 registerTool({
   name: 'photos_export', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
-  description: 'Prepare an authenticated ZIP download path for selected active photos, including originals and annotated copies. Fetch with the same token against the OS origin. Never a public link.',
+  description: 'Prepare an authenticated ZIP download path for selected active photos, including the highest-resolution reviewed original and annotated copies. Fetch with the same token against the OS origin. Never a public link.',
   input: { ids: z.array(z.string().uuid().toLowerCase()).min(1).max(100) },
   async handler({ ids }, { db, principal }) {
     const unique = [...new Set(ids)];

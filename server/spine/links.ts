@@ -19,6 +19,8 @@ export interface LinkableRecord {
   name: string;
   client: string | null;
   address?: string | null;
+  historyOfId?: string | null;
+  historyJobId?: string | null;
   status?: string | null;
   number: string | null;
   dtoolsId: string | null;
@@ -40,7 +42,7 @@ const TABLES: Record<JobLinkModule, { table: SQL; rows: SQL }> = {
   projects: {
     table: sql`projects.projects`,
     rows: sql`select id::text as id, name, client_name as client, dtools_project_number as number, dtools_project_id as dtools_id,
-      null::uuid as customer_id, core_project_id, status, site_address as address from projects.projects`,
+      null::uuid as customer_id, core_project_id, history_of_id, history_job_id, status, site_address as address from projects.projects`,
   },
   timeclock: {
     table: sql`timeclock.projects`,
@@ -67,6 +69,7 @@ const TABLES: Record<JobLinkModule, { table: SQL; rows: SQL }> = {
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const toRecord = (r: Row): LinkableRecord => ({
+  ...(r.history_of_id ? { historyOfId: str(r.history_of_id), historyJobId: str(r.history_job_id) } : {}),
   id: String(r.id), name: String(r.name ?? ''), client: str(r.client), number: str(r.number), dtoolsId: str(r.dtools_id),
   address: str(r.address), status: str(r.status), customerId: str(r.customer_id), coreProjectId: str(r.core_project_id),
 });
@@ -154,9 +157,15 @@ export function jobCandidates(rec: LinkableRecord, jobs: JobCandidate[], module?
 
 /** Recheck both directions of a sold handoff. A new list must never inherit another list's acceptance.
  * Take the job lock before reading handoffs so an acceptance in progress has committed first. */
-async function materialsHold(db: Db, rec: LinkableRecord, id: string, rule?: MatchRule) {
+export async function materialsHold(db: Db, rec: LinkableRecord, id: string, rule?: MatchRule) {
   const locked = await db.execute(sql`select id from core.projects where id=${id} for share`);
   if (!locked.rowCount) return 'no_match';
+  return checkMaterialsLink(db, rec, id, rule);
+}
+
+// The read-only preview runs the same checks without holding locks. The manual
+// and scheduled writers always check again after locking both records.
+async function checkMaterialsLink(db: Db, rec: LinkableRecord, id: string, rule?: MatchRule) {
   const [job] = (await db.execute<Row & JobCandidate & { address: string | null; mismatch: boolean }>(sql`
     select p.id, p.name, p.number, p.dtools_id as "dtoolsId", p.customer_id as "customerId",
       c.display_name as "customerName", s.address,
@@ -176,15 +185,27 @@ async function materialsHold(db: Db, rec: LinkableRecord, id: string, rule?: Mat
   return null;
 }
 
+const materialsIssues = {
+  dtools_id: 'The list and job have different D-Tools project IDs.',
+  dtools_number: 'The list and job have different D-Tools project numbers.',
+  customer: 'The client on the list differs from the client on the job.',
+  site: 'The installation address on the list differs from the job site. Check the street, unit and ZIP.',
+  handoff: 'This list and job do not match the proposal handoff. Check the original sold equipment list.',
+};
+
 /** Called in the same transaction as the audit entry. Missing expectations allow initial attachment only. */
 export async function setJobLink(db: Db, module: JobLinkModule, recordId: string, coreProjectId: string | null, actorUserId: string | null, expectedCoreProjectId?: string | null) {
   const rec = module === 'projects' ? await lockMaterialsList(db, recordId) : await getLinkableRecord(db, module, recordId);
   if (!rec) throw notFound(`That ${JOB_LINK_LABELS[module].record.toLowerCase()} does not exist.`);
   if (module === 'projects') {
+    if (rec.historyOfId) throw conflict('This field history already belongs to a materials list.');
+    if (rec.coreProjectId && rec.coreProjectId !== coreProjectId &&
+        (await db.execute(sql`select 1 from projects.projects where history_of_id=${rec.id} limit 1`)).rowCount)
+      throw conflict('This list has field history. Review the related records first.');
     if (rec.coreProjectId !== (expectedCoreProjectId ?? null)) throw conflict('The materials link changed. Reload it before choosing a job.');
     const issue = coreProjectId && await materialsHold(db, rec, coreProjectId);
     if (issue === 'no_match') throw badRequest('That job does not exist.');
-    if (issue) throw conflict('This list conflicts with the job. Check its D-Tools details, customer, site and sold materials.', issue);
+    if (issue) throw conflict(materialsIssues[issue], issue);
   } else if (coreProjectId) {
     const job = await getJobRef(db, coreProjectId);
     if (!job) throw badRequest('That job does not exist.');
@@ -205,10 +226,19 @@ export async function setJobLink(db: Db, module: JobLinkModule, recordId: string
   return { before: rec.coreProjectId, after: coreProjectId };
 }
 
-export async function getJobLink(db: Db, module: JobLinkModule, recordId: string) {
+export async function getJobLink(db: Db, module: JobLinkModule, recordId: string, proposedJobId?: string) {
   const rec = await getLinkableRecord(db, module, recordId);
   if (!rec) throw notFound();
-  return { module, recordId, coreProjectId: rec.coreProjectId, job: rec.coreProjectId ? await getJobRef(db, rec.coreProjectId) : null };
+  const coreProjectId = rec.coreProjectId ?? rec.historyJobId ?? null;
+  const link = { module, recordId, coreProjectId, job: coreProjectId ? await getJobRef(db, coreProjectId) : null,
+    ...(rec.historyOfId ? { historyOfId: rec.historyOfId } : {}) };
+  if (!proposedJobId) return link;
+  if (module !== 'projects') throw badRequest('Only a materials list can be checked against a proposed job.');
+  const issue = await checkMaterialsLink(db, rec, proposedJobId);
+  const [row] = (await db.execute<{ count: number }>(sql`
+    select count(*)::int as count from projects.projects
+    where core_project_id=${proposedJobId} and id<>${rec.id}`)).rows;
+  return { ...link, preflight: { jobId: proposedJobId, conflict: issue, otherLists: row!.count } };
 }
 
 /** Every module record linked to a job, by module. */
@@ -244,7 +274,7 @@ export async function autoLinkJobs(db: Db, modules: readonly JobLinkModule[] = J
     const reviews = await db.select().from(matchReviews).where(eq(matchReviews.source, source));
     const reviewByRef = new Map(reviews.map((r) => [r.sourceRef, r]));
     for (const rec of await records(db, module)) {
-      if (rec.coreProjectId) {
+      if (rec.coreProjectId || rec.historyJobId) {
         counts.alreadyLinked++;
         continue;
       }
@@ -258,7 +288,7 @@ export async function autoLinkJobs(db: Db, modules: readonly JobLinkModule[] = J
         // A manual link, unlink or dismissal may have committed after the scan began.
         const list = await lockMaterialsList(tx, rec.id);
         if (!list) return 'leftAlone';
-        if (list.coreProjectId) return 'alreadyLinked';
+        if (list.coreProjectId || list.historyJobId) return 'alreadyLinked';
         const [latest] = await tx.select().from(matchReviews).where(and(
           eq(matchReviews.source, source), eq(matchReviews.sourceRef, rec.id))).for('update');
         if (latest && latest.status !== 'pending') return 'leftAlone';

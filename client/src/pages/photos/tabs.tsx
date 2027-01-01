@@ -1,12 +1,13 @@
 // The Photos tabs on the job page and the customer page (PHO-051, PHO-052).
-import { JobPhotoScope, useJobPhotoScope } from './JobPhotoScope';
+import { JobPhotoScope, type useJobPhotoScope } from './JobPhotoScope';
 import { useState } from 'react';
 import { Segmented } from '@/components/ds/segmented';
 import { PendingUploads, PhotoTimeline, TakePhotosButtons, TakePhotosDialogButton, useFacets, usePhotoAccess } from './components';
 
-export function JobPhotosTab({ jobId, jobName, customerId }: { jobId: string; jobName: string; customerId: string | null }) {
+export function JobPhotosTab({ jobId, jobName, customerId, scope }: {
+  jobId: string; jobName: string; customerId: string | null; scope: ReturnType<typeof useJobPhotoScope>;
+}) {
   const access = usePhotoAccess();
-  const scope = useJobPhotoScope(jobId, customerId, access.see);
   return (
     <div data-testid="tab-content-photos">
       {(access.take || scope.available) && (

@@ -89,8 +89,15 @@ export function ProjectsPage() {
               {items.map((p) => (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
                   <TableCell>
-                    <Link href={`/projects/${p.id}`} onClick={event => event.stopPropagation()} className="font-medium hover:underline">{p.customerName || projectScope(p.name) || 'Unnamed project'}</Link>
-                    <div className="text-xs text-ink-muted">{p.displayProjectName || projectScope(p.name, p.customerName)}</div>
+                    {p.customerId && p.customerName && (
+                      <Link href={`/customers/${p.customerId}`} onClick={event => event.stopPropagation()} className="font-medium hover:underline">{p.customerName}</Link>
+                    )}
+                    <Link href={`/projects/${p.id}`} onClick={event => event.stopPropagation()} data-tap="inline"
+                      className={p.customerId && p.customerName ? 'block min-h-0 text-xs hover:underline' : 'font-medium hover:underline'}>
+                      <span className={p.customerId && p.customerName ? 'text-ink-muted' : undefined}>
+                        {p.displayProjectName || projectScope(p.name, p.customerName) || 'Open job'}
+                      </span>
+                    </Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.siteAddress && <span className="md:hidden">{p.siteAddress}</span>}{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
                   <TableCell className="max-md:!hidden text-sm md:table-cell">{p.siteAddress || '—'}</TableCell>

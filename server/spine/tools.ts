@@ -1,5 +1,6 @@
 // GrokBot tools for the job spine (SPN-011, SPN-023): read a job's summary and search the shared catalog.
 import { z } from 'zod';
+import './reconcile-materials';
 import { findSpecs } from '../catalog-specs/pages';
 import { readPage } from '../catalog-specs/normalize';
 import { registerTool } from '../platform/mcp';
@@ -19,7 +20,7 @@ import '../connect/mcp';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',
-  description: 'One CRM job with customer, site, stage, equipment lines, racks, time entries, packages, intakes confirmed for this job and site, proposals and designs. signDocuments counts non-draft Sign records explicitly linked to this job, including pending documents. It is null without Sign view and sign:read. History separates archived quotes and changes, unlinked material candidates and finance-only invoice review. An absent site requires confirmation. Counts do not prove a signature, payment or job readiness.',
+  description: 'One CRM job with customer, site, stage, equipment lines, racks, time entries, packages, intakes confirmed for this job and site, proposals and designs. signDocuments counts non-draft Sign records explicitly linked to this job, including pending documents. It is null without Sign view and sign:read. fieldHistory contains retained completed lists excluded from equipment counts. counts.orders includes noncancelled orders linked through the primary materials list and excludes conflicting job IDs. History separates archived quotes and changes, unlinked material candidates and finance-only invoice review. An absent site requires confirmation. Counts do not prove a signature, payment or job readiness.',
   input: { jobId: z.string().uuid().describe('The CRM project id (crm_get_customer lists them)') },
   async handler({ jobId }, { db, principal }) {
     const s = await getJobSummary(db, jobId, undefined, principal);
@@ -119,13 +120,15 @@ const manageReviews = (p: Principal) => p.access.crm === 'manage' && hasScope(p,
 
 registerTool({
   name: 'crm_job_link', module: 'crm', access: 'read', strictInput: true, permitted: anySource,
-  description: 'Read the CRM job attached to an exact record. Requires read access to its module. Calculator designs are owner-only. Manual links require a signed-in session.',
-  input: { module: sourceModule, recordId: z.string().trim().min(1).max(128) },
-  async handler({ module, recordId }, { db, principal }) {
+  description: 'Read the CRM job attached to an exact record. Requires read access to its module. Calculator designs are owner-only. For materials lists, admins can supply proposedJobId to check for conflicts and count other lists on that job. A null preflight conflict does not confirm identity or acceptance. historyOfId identifies a retained field list. Manual links require a signed-in session.',
+  input: { module: sourceModule, recordId: z.string().trim().min(1).max(128),
+    proposedJobId: z.string().uuid().optional().describe('Admin only, module projects. Read-only materials link check.') },
+  async handler({ module, recordId, proposedJobId }, { db, principal }) {
     if (!canReadSource(principal, module)) throw forbidden();
+    if (proposedJobId && !principal.isAdmin) throw forbidden();
     const owner = designOwnerFilter(module, recordId, principal.userId);
     if (owner && !(await db.execute(sql`select 1 where ${owner}`)).rows.length) throw notFound();
-    return getJobLink(db, module, recordId);
+    return getJobLink(db, module, recordId, proposedJobId);
   },
 });
 

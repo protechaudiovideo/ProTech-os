@@ -46,6 +46,8 @@ function baseProject(row: any) {
     dtoolsProjectNumber: row.dtools_project_number,
     dtoolsLastSyncAt: row.dtools_last_sync_at,
     coreProjectId: row.core_project_id ?? null,
+    historyOfId: row.history_of_id ?? null,
+    historyJobId: row.history_job_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

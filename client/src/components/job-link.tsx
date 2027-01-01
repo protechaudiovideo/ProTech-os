@@ -13,7 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import type { JobLinkModule, JobRef } from '@shared/job-links';
 
-interface LinkState { module: JobLinkModule; recordId: string; coreProjectId: string | null; job: JobRef | null; canEdit: boolean }
+interface LinkState { historyOfId?: string | null; module: JobLinkModule; recordId: string; coreProjectId: string | null; job: JobRef | null; canEdit: boolean }
 interface JobRow { id: string; name: string; number: string | null; customerName: string | null; status: string }
 
 export function jobLabel(job: Pick<JobRef, 'name' | 'customerName'>) {
@@ -52,6 +52,7 @@ export function JobLink({ module, recordId, className, projectDetails = false }:
   const [editing, setEditing] = useState<LinkState | null>(null);
   if (!id || error || !data) return null;
   const job = data.job;
+  const canChange = data.canEdit && !data.historyOfId;
   return (
     <div className={cn('flex min-w-0 items-center gap-2 text-sm', className)} data-testid={`job-link-${module}`}>
       {!projectDetails && <Briefcase className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
@@ -66,10 +67,10 @@ export function JobLink({ module, recordId, className, projectDetails = false }:
         >
           {projectDetails ? "Project Details" : `Job: ${jobLabel(job)}`}
         </a>
-      ) : !(projectDetails && data.canEdit) && (
+      ) : !(projectDetails && canChange) && (
         <span className="text-muted-foreground" data-testid="text-no-job">Not linked to a job</span>
       )}
-      {data.canEdit && (projectDetails ? (
+      {canChange && (projectDetails ? (
         <Button surface="cell" type="button" className="inline-flex shrink-0 items-center gap-1"
           data-tap="inline" aria-label={job ? "Change linked job" : "Link to job"} title={job ? "Change linked job" : undefined}
           onClick={() => setEditing(data)} data-testid="button-change-job">
@@ -80,7 +81,7 @@ export function JobLink({ module, recordId, className, projectDetails = false }:
           <Link2 className="size-3.5" /> {job ? 'Change' : 'Link to job'}
         </Button>
       ))}
-      {editing?.module === module && editing.recordId === id && (
+      {canChange && editing?.module === module && editing.recordId === id && (
         <JobPicker
           current={editing.job}
           onClose={() => setEditing(null)}
