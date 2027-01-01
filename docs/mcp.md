@@ -2,6 +2,10 @@
 
 Every release should keep agent workflows in step with the app. Consider lookup, data entry, corrections, diagnostics and safe testing when adding or changing a feature. Start with the current tools. A change to an existing field or rule often needs an updated tool even when it adds no route.
 
+## Browser recovery diagnostics
+
+A signed-in staff browser can report a failed page to `POST /api/page-failures`. Runtime logs identify `page_failure` warnings by permitted module or shell, asset or rendering failure, version comparison and server revision. Counts are approximate. Reports can be lost offline, signed-out visits are excluded and each user can submit up to six reports per minute. The report excludes addresses, page paths, error text, stack traces, drafts and user identifiers. There is no corresponding agent write tool because an agent cannot attest to a browser failure. Access to hosting logs remains separate.
+
 ## Company decisions and instructions
 
 With administrator access and `core:read`, use `business_task_sources` for a specific task such as `crew_plan`, `customer_appointment`, `owner_question` or `proposal_release`. An optional `ruleId` locates a known S-number. A supplied `indexEditedAt` checks the directory against a revision fetched in the authorized Notion account. A changed index or an unknown ID requires a new lookup. A matching timestamp cannot establish permission or the current text of the governing section.

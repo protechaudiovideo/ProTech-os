@@ -144,6 +144,8 @@ export function createApp(db: Db) {
   app.use('/api/import-files', importRoutes(db));
 
   const api = Router();
+  // Page diagnostics contain three fixed choices, never an error body or URL.
+  api.use('/page-failures', express.json({ limit: 512 }));
   // 4 MB: a signer's drawn signatures arrive as images (Sign allowed 4 MB; Vercel's cap is about 4.5 MB).
   api.use(express.json({ limit: '4mb' }));
   api.use(authenticate(db));

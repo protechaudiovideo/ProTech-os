@@ -47,7 +47,8 @@ import SignContacts from '@/pages/sign/contacts';
 import SignSettings from '@/pages/sign/settings';
 import SignPage from '@/pages/sign/sign';
 import CalculatorApp, { calculatorRedirect } from '@/pages/calculator/CalculatorApp';
-import { lazy, Suspense } from 'react';
+import { preparePageRecovery } from '@/lib/page-version';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
 import { UploadDock } from '@/pages/photos/components';
 
@@ -126,6 +127,9 @@ function Routes() {
 
 function SignedInRoutes({ location }: { location: string }) {
   const { data, user, isLoading, error, refetch } = useAuth();
+  useEffect(() => {
+    if (user) return preparePageRecovery();
+  }, [user?.id]);
 
   if (error && !data) {
     return (
