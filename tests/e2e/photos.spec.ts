@@ -510,6 +510,20 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await page.getByRole('button', { name: 'Go back', exact: true }).click();
   await expect(page.getByTestId('photo-projects')).toBeVisible();
 
+  // A job with client photos but no photos of its own must not strand a technician.
+  await page.route('**/api/photos/count?jobId=*', route => route.fulfill({ json: { count: 0 } }));
+  await page.goto(`/photos/job-${job.id}`);
+  await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('link-project-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
+  await page.getByTestId('link-project-job').click();
+  await expect(page.getByTestId('tab-content-photos')).toBeVisible();
+  await expect(page.getByTestId('photos-all-client')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible();
+  await page.getByTestId('photos-this-job').click();
+  await expect(page.getByTestId('photos-this-job')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('link-job-client')).toHaveAttribute('href', `/customers/${job.customerId}`);
+  await noSideScroll(page);
+
   // All photos: filter by tag and by person, search captions, select and save originals.
   await page.goto('/photos/all');
   await expect(page.getByTestId('text-page-title')).toHaveText('All photos');

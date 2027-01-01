@@ -1,3 +1,4 @@
+import { jobTitles } from '../crm/job-titles';
 // Photos: who may do what, the list with its filters, and the changes (caption, tags, markup, move, delete).
 // docs/features/photos.md PHO-0xx. No prices or money anywhere.
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
@@ -278,6 +279,7 @@ export async function countPhotos(db: Db, f: { jobId?: string; customerId?: stri
 
 export type PhotoProjectKind = 'job' | 'customer' | 'none' | 'archive';
 export interface PhotoProject {
+  displayProjectName?: string;
   key: string; kind: PhotoProjectKind; id: string | null;
   jobId: string | null; customerId: string | null;
   name: string; number: string | null; customerName: string | null; address: string | null; status: string | null;
@@ -407,7 +409,10 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
     limit ${limit} offset ${offset}`);
   const rows = res.rows as Array<Record<string, unknown>>;
   const total = rows.length ? Number(rows[0]!.total) : 0;
-  return { projects: rows.map(projectRow), total, ...(history && {
+  const folders = rows.map(projectRow);
+  const labels = await jobTitles(db, p, folders.flatMap(f => f.jobId ? [f.jobId] : []));
+  for (const folder of folders) if (folder.jobId) folder.displayProjectName = labels.get(folder.jobId);
+  return { projects: folders, total, ...(history && {
     historyLimited: history.historyLimited, ambiguousClients: history.ambiguousClients,
   }) };
 }
@@ -441,7 +446,9 @@ export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind,
       .where(and(eq(projects.id, id), visibleCustomer()));
     if (!job) throw notFound('That job was not found.');
     const { address } = await photoSites(db, job.customer_id, job);
-    return projectRow({ ...job, address, kind: 'job', n: 0, last_at: null, cover_id: null });
+    const folder = projectRow({ ...job, address, kind: 'job', n: 0, last_at: null, cover_id: null });
+    folder.displayProjectName = (await jobTitles(db, p, [id])).get(id);
+    return folder;
   }
   if (kind === 'customer' && id) {
     const [c] = await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(and(eq(customers.id, id), visibleCustomer()));

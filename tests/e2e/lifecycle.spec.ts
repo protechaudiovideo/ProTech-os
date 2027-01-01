@@ -29,7 +29,8 @@ test('a project manager sees the stage bar, what is blocking, the kickoff checkl
   await login(page, 'pm@e2e.test');
   const jobId = await theaterJobId(page);
   await page.goto(`/projects/${jobId}`);
-  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('job-display-name')).toHaveText('Theater');
   await expect(page.getByTestId('card-stage-bar')).toBeVisible();
   await expect(page.getByTestId('stage-lead')).toHaveAttribute('data-done', 'true');
   await expect(page.getByTestId('list-blocking')).toBeVisible();

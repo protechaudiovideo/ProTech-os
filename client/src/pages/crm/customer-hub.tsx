@@ -28,6 +28,7 @@ export const HUB_TABS: HubTab[] = ['overview', 'jobs', 'photos', 'proposals', 'd
 export interface HubCounts { customerId: string; tabs: { jobs: number; proposals: number | null; documents: number | null; messages: number | null; service: number | null; photos?: number | null } }
 
 interface HubJob {
+  displayProjectName?: string;
   id: string; name: string; number: string | null; status: string; projectManager: string | null; dtoolsStage: string | null;
   stage: { key: string | null; label: string; done: number; total: number } | null;
   counts: { equipmentLines: number | null; racks: number | null; packages: number | null; timeEntries: number | null };
@@ -87,7 +88,7 @@ export function QuickActions({ customerId, customerName }: { customerId: string;
             <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Which job?</DropdownMenuLabel>
             {jobs.map((j) => (
               <DropdownMenuItem key={j.id} asChild>
-                <Link href={`/rack-builder/jobs/${j.id}`} data-testid={`menu-new-rack-${j.id}`}><span className="truncate">{j.name}</span></Link>
+                <Link href={`/rack-builder/jobs/${j.id}`} data-testid={`menu-new-rack-${j.id}`}><span className="truncate">{j.displayProjectName || j.name}</span></Link>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -130,7 +131,7 @@ export function JobsTab({ customerId }: { customerId: string }) {
           <CardContent className="space-y-2.5 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <Link href={`/projects/${j.id}`} className="font-medium text-primary hover:underline" data-testid={`link-hub-job-${j.id}`}>{j.name}</Link>
+                <Link href={`/projects/${j.id}`} className="font-medium text-primary hover:underline" data-testid={`link-hub-job-${j.id}`}>{j.displayProjectName || j.name}</Link>
                 <div className="text-xs text-muted-foreground">{[j.dtoolsStage, j.projectManager && `PM ${j.projectManager}`, j.status === 'active' ? null : j.status].filter(Boolean).join(' · ') || 'Job'}</div>
               </div>
               <LayoutRow>

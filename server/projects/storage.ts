@@ -3,7 +3,7 @@ import { allowanceLabor } from "./transfer-labor";
 import { randomUUID } from "crypto";
 import { withPickupDefault } from "@shared/projects/item-defaults";
 import { classifyManual, type ManualCategory } from "@shared/projects/manual-categories";
-import { mapProjectDetailRow, mapProjectListRow } from "./project-row-mapping";
+import { mapProjectDetailRow, mapProjectListRow, projectScopeColumns } from "./project-row-mapping";
 import { 
   projects, 
   items, 
@@ -172,7 +172,7 @@ export class DatabaseStorage implements IStorage {
     // the item aggregation so multiple contacts can never multiply equipment counts.
     const client = withClients ? sql`(
       SELECT json_build_object(
-        'kind', c.kind, 'display', c.display_name, 'company', c.company_name, 'address', site.address,
+        'kind', c.kind, 'jobName', job.name, 'display', c.display_name, 'company', c.company_name, 'address', site.address,
         'person', concat_ws(' ', c.first_name, c.last_name),
         'contact', (SELECT min(ct.name) FROM core.contacts ct
                     WHERE ct.customer_id = c.id AND ct.is_primary AND c.kind = 'commercial'
@@ -184,6 +184,7 @@ export class DatabaseStorage implements IStorage {
     )` : sql`NULL`;
     const rows = await db.execute(sql`
       SELECT p.*, ${client} AS linked_client,
+        ${projectScopeColumns},
         COUNT(i.id) FILTER (WHERE ${counted})::int AS total_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND i.in_bin_ready = 'No')::int AS missing_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND COALESCE(i.in_bin_ready,'No') != 'Yes' AND COALESCE(i.in_bin_ready,'No') != 'N/A' AND COALESCE(i.installed,'No') != 'Yes')::int AS unaccounted_items,
@@ -207,6 +208,7 @@ export class DatabaseStorage implements IStorage {
   async getProject(id: string): Promise<ProjectWithStats | undefined> {
     const rows = await db.execute(sql`
       SELECT p.*,
+        ${projectScopeColumns},
         COUNT(i.id) FILTER (WHERE ${counted})::int AS total_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND i.in_bin_ready = 'No')::int AS missing_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND COALESCE(i.in_bin_ready,'No') != 'Yes' AND COALESCE(i.in_bin_ready,'No') != 'N/A' AND COALESCE(i.installed,'No') != 'Yes')::int AS unaccounted_items,

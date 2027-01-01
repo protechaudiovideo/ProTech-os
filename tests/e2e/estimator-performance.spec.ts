@@ -72,7 +72,8 @@ test('owner can review proposals and completed work without sending anything', a
   await panel.getByText('Theater', { exact: true }).click();
   await expect(panel.getByText('Check time entries.')).toBeVisible();
   await panel.getByText('View project').click();
-  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('job-display-name')).toHaveText('Theater');
   await page.goto(path + '?performance=1');
   await panel.getByRole('link', { name: new RegExp(name) }).click();
   await expect(page).toHaveURL(new RegExp('/quotes/' + quoteId + '[?]tab=review'));

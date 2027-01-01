@@ -25,6 +25,7 @@ import { actionRow, FactRow, Group } from '../grouped';
 import { ExtraActions, HubSections, canManage, useCrmLevel, CrmNav, day, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
+import { useJobPhotoCounts } from '../photos/JobPhotoScope';
 import { JobPhotosTab } from '../photos/tabs';
 import { CameraButton, usePhotoAccess } from '../photos/components';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
@@ -82,7 +83,7 @@ export function JobHubPage({ id }: { id: string }) {
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
   const photoAccess = usePhotoAccess();
-  const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
+  const { badge: photoBadge } = useJobPhotoCounts(id, p?.customerId, photoAccess.see);
   // ?tab=change-orders etc. (notifications link straight to a tab).
   const requestedTab = new URLSearchParams(useSearch()).get('tab') as Tab | null;
   function setTab(next: Tab) {
@@ -99,7 +100,7 @@ export function JobHubPage({ id }: { id: string }) {
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
     { key: 'proposals', label: 'Proposals', count: s?.counts.proposals, show: has(access, 'proposals') },
-    { key: 'photos', label: 'Photos', count: photoCount?.count, show: photoAccess.see },
+    { key: 'photos', label: 'Photos', count: photoBadge, show: photoAccess.see },
     { key: 'kickoff', label: 'Kickoff', show: !!life?.versionedKickoff && !!(life.permissions.canSeeKickoff || life.permissions.assignedKickoff) },
     { key: 'readiness', label: 'Readiness', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
@@ -129,8 +130,14 @@ export function JobHubPage({ id }: { id: string }) {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         className="mb-3"
-        title={p.name}
-        description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'}
+        title={p.customerId && p.customerName
+          ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-client">{p.customerName}</Link>
+          : p.customerName || p.name}
+        description={<>
+          {p.customerName && <span data-testid="job-display-name">{p.displayProjectName || p.name}</span>}
+          {[p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).map((stage, index) =>
+            <span key={index}>{p.customerName || index ? ' · ' : ''}{stage}</span>)}
+        </>}
       />
       <div className={actionRow} data-glass-off="">
         {/* D-51: only ProTech OS jobs are badged; jobs imported from D-Tools carry no D-Tools badge any more. */}
@@ -164,7 +171,7 @@ export function JobHubPage({ id }: { id: string }) {
       {tab === 'proposals' && has(access, 'proposals') && s && <ProposalLinks summary={s} />}
       {(tab === 'overview' || tab === 'readiness') && <BenchTests jobId={id} />}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
-      {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
+      {tab === 'photos' && <JobPhotosTab key={id} jobId={id} jobName={p.displayProjectName || p.name} customerId={p.customerId ?? null} />}
       {tab === 'kickoff' && life && ((life.permissions.canSeeKickoff || life.permissions.assignedKickoff) && life.versionedKickoff
         ? <Suspense fallback={<p className="text-sm text-ink-muted">Loading kickoff…</p>}><JobKickoff jobId={id} assignedOnly={!life.permissions.canSeeKickoff} /></Suspense>
         : <p role="status" className="text-sm text-ink-muted">No kickoff package is available to you for this job.</p>)}
@@ -239,7 +246,7 @@ function ChangeHistory({ history }: { history: ImportedHistory }) {
 function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string>; life?: LifecycleView }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline touch:inline-flex touch:items-center" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
-    ['Address', p.siteAddress || s?.address || 'Site needs review'],
+    ...(p.siteAddress || s?.address ? [['Address', p.siteAddress || s?.address] as [string, React.ReactNode]] : []),
     ...(p.number ? [['Project number', p.number] as [string, React.ReactNode]] : []),
     ...(s?.history?.href && has(access, 'proposals') ? [['Proposals',
       <Link href={`/projects/${p.id}?tab=proposals`} className="text-primary hover:underline">

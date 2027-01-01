@@ -29,7 +29,7 @@ import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { FilterSwitch, directoryFilters, DirectorySearch } from '../grouped';
 
-interface ProjectRow { siteAddress?: string | null; id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
+interface ProjectRow { displayProjectName?: string; siteAddress?: string | null; id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
 export function ProjectsPage() {
   const phone = useIsPhone();
@@ -79,8 +79,8 @@ export function ProjectsPage() {
           <Table phoneCards>
             <TableHeader>
               <TableRow>
-                <TableHead>Client and site</TableHead>
-                <TableHead className="hidden md:table-cell">Scope</TableHead>
+                <TableHead>Client and project</TableHead>
+                <TableHead className="hidden md:table-cell">Site</TableHead>
                 <TableHead className="hidden lg:table-cell">Stage</TableHead>
                 <TableHead className="text-right">Price</TableHead>
               </TableRow>
@@ -90,10 +90,10 @@ export function ProjectsPage() {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
                   <TableCell>
                     <Link href={`/projects/${p.id}`} onClick={event => event.stopPropagation()} className="font-medium hover:underline">{p.customerName || projectScope(p.name) || 'Unnamed project'}</Link>
-                    <div className="text-xs text-ink-muted">{p.siteAddress || 'Site needs review'}</div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.customerName && <span className="md:hidden">{projectScope(p.name, p.customerName)}</span>}{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
+                    <div className="text-xs text-ink-muted">{p.displayProjectName || projectScope(p.name, p.customerName)}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.siteAddress && <span className="md:hidden">{p.siteAddress}</span>}{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
-                  <TableCell className="max-md:!hidden text-sm md:table-cell">{p.customerName && projectScope(p.name, p.customerName) || '—'}</TableCell>
+                  <TableCell className="max-md:!hidden text-sm md:table-cell">{p.siteAddress || '—'}</TableCell>
                   <TableCell className="max-lg:!hidden text-sm lg:table-cell">{p.stage ?? '—'}</TableCell>
                   <TableCell className="text-right text-sm" data-phone="end">{money(p.priceCents)}</TableCell>
                 </TableRow>

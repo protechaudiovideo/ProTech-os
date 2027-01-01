@@ -1,4 +1,4 @@
-import { projectScope } from '@shared/project-display';
+import { projectDateLabel, projectDisplayName, projectScope } from '@shared/project-display';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
@@ -96,20 +96,23 @@ function projectLabels(projects: ProjectWithStats[]) {
   const labels = new Map<string, string>();
   const groups = new Map<string, ProjectWithStats[]>();
   for (const project of projects) {
-    const key = [project.status === 'Complete', clientTitle(project), project.displaySiteAddress?.trim()].join('|').toLowerCase();
+    const label = projectDisplayName(project);
+    const title = clientTitle(project);
+    labels.set(project.id, compareNames(title, label) === 0 ? '' : label);
+    const key = [project.status === 'Complete', title, label, project.displaySiteAddress?.trim()].join('|').toLowerCase();
     const group = groups.get(key) ?? [];
     group.push(project);
     groups.set(key, group);
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const scope = (p: ProjectWithStats) => projectScope(p.name, clientTitle(p));
+    group.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id));
     for (const project of group) {
-      const label = scope(project);
-      const peers = group.filter(p => scope(p).toLowerCase() === label.toLowerCase())
-        .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id));
-      const order = peers.length > 1 ? `List ${peers.indexOf(project) + 1}` : '';
-      labels.set(project.id, [label, order].filter(Boolean).join(' · '));
+      const label = labels.get(project.id) ?? '';
+      const date = projectDateLabel(project);
+      const peers = group.filter(p => projectDateLabel(p) === date);
+      const order = peers.length > 1 ? `Project ${peers.indexOf(project) + 1}` : '';
+      labels.set(project.id, [label, !label.includes(date) && date, order].filter(Boolean).join(' · '));
     }
   }
   return labels;
@@ -152,7 +155,7 @@ export default function Dashboard() {
     const query = searchQuery.trim().toLowerCase();
     return (projects ?? []).filter((project) =>
       (statusFilter === "Active" ? project.status !== "Complete" : project.status === "Complete") &&
-      [project.name, project.clientName, project.displayClientName, project.commercialName, project.dtoolsProjectNumber, project.displaySiteAddress]
+      [project.name, project.clientName, project.displayClientName, project.commercialName, project.dtoolsProjectNumber, project.displaySiteAddress, labels.get(project.id)]
         .some(value => value?.toLowerCase().includes(query))
     ).sort((a, b) => {
       if (recent) {
@@ -161,7 +164,7 @@ export default function Dashboard() {
       }
       return compareNames(clientTitle(a), clientTitle(b)) || compareNames(a.name, b.name);
     });
-  }, [projects, searchQuery, statusFilter, recent]);
+  }, [projects, labels, searchQuery, statusFilter, recent]);
 
   return (
     <div className="min-h-full w-full">
@@ -292,8 +295,8 @@ export default function Dashboard() {
 function ProjectCard({ project, canEdit, label, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; canEdit: boolean; label?: string; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
   const title = clientTitle(project);
   const business = project.commercialName?.trim();
-  const site = project.displaySiteAddress?.trim() || "Site needs review";
-  const context = [business && compareNames(title, business) !== 0 && business, label].filter(Boolean).join(" · ");
+  const site = project.displaySiteAddress?.trim();
+  const context = [label, business && compareNames(title, business) !== 0 && business, site].filter(Boolean).join(" · ");
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   
@@ -431,10 +434,9 @@ function ProjectCard({ project, canEdit, label, index, href, exportsEnabled, til
               tiled ? "flex-col-reverse justify-end gap-2 pt-3 max-[360px]:px-2" : "flex-row items-start gap-2 pt-2 pr-11 sm:pr-12 md:items-center md:pb-2.5 md:pr-2 max-[360px]:grid max-[360px]:grid-cols-[minmax(0,1fr)_auto] max-[360px]:gap-y-0",
             )}>
               <div className={cn("min-w-0 flex-1", !tiled && "max-[360px]:contents")}>
-                <CardTitle className={cn("line-clamp-2 break-words", rowTitle, tiled && "leading-snug")} title={project.name}>
+                <CardTitle className={cn("line-clamp-2 break-words", rowTitle, tiled && "leading-snug")} title={title}>
                   {title}
                 </CardTitle>
-                <CardDescription className={cn("break-words text-xs", !tiled && "max-[360px]:col-span-2")} title={site}>{site}</CardDescription>
                 {context && <CardDescription className={cn("break-words text-xs", !tiled && "max-[360px]:col-span-2")}>{context}</CardDescription>}
               </div>
               <StatusBadge className={cn("self-start md:self-auto w-fit", !tiled && "max-[360px]:col-start-2 max-[360px]:row-start-1", tiled && "max-[360px]:px-1.5 max-[360px]:text-[11px]")} tone={statusTones[project.status ?? ""] ?? "neutral"}>

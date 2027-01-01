@@ -1,4 +1,4 @@
-import { mapProjectListRow } from '../../../server/projects/project-row-mapping';
+import { mapProjectListRow, mappedProjectName } from '../../../server/projects/project-row-mapping';
 import { test, describe, it, beforeAll as before, afterAll as after, beforeEach, afterEach } from "vitest";
 import assert from "node:assert/strict";
 import { projectRouteFixtures } from "../../../server/projects/test-utils/project-route-fixtures";
@@ -56,4 +56,17 @@ test('dashboard names keep commercial contacts separate from the business and le
   assert.equal(resolved.displaySiteAddress, '9 Current St');
   assert.equal(resolved.siteAddress, '1 Previous St');
   assert.equal(mapProjectListRow(stale).displaySiteAddress, null);
+});
+
+test('display scopes keep explicit work first and suggest only known trades for number-only names', () => {
+  const base = { name: 'Alex Morgan #P-89', client_name: 'Alex Morgan', scope_systems: ['Audio & Video', 'Lighting'] };
+  assert.equal(mappedProjectName(base), 'Audio, video, & lighting installation');
+  assert.equal(mappedProjectName({ ...base, name: 'Alex Morgan — Theater upgrade P-89' }), 'Theater upgrade');
+  assert.equal(mappedProjectName({ ...base, linked_client: { jobName: 'Alex Morgan (Prewire)' } }), 'Prewire');
+  const generic = { ...base, scope_systems: ['Sundries'] };
+  const project = mapProjectListRow({ ...generic, scope_items: ['Outdoor speakers', 'Private item description'] });
+  assert.equal(project.displayProjectName, 'Audio installation');
+  assert.equal(project.name, base.name);
+  assert.equal('scope_items' in project, false);
+  assert.equal(mappedProjectName({ ...generic, project_date: '2026-10-10' }), 'Project · Oct 10, 2026');
 });

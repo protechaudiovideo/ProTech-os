@@ -99,7 +99,7 @@ registerTool({
 
 registerTool({
   name: 'photos_list', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
-  description: 'Page through photos newest first by exact folderKey, CRM job or customer. Filter by selected IDs, caption/tag search or local dates. Follow nextOffset until null.',
+  description: 'Page through photos newest first by exact folderKey, CRM job or customer. customerId alone includes all client photos across jobs and unfiled client photos. jobId restricts to that job. Filter by selected IDs, caption/tag search or local dates. Follow nextOffset until null.',
   input: {
     ...page, folderKey: folderKey.optional(),
     jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional(),
@@ -151,7 +151,7 @@ registerTool({
 const crm = { jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() };
 registerTool({
   name: 'photos_count', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
-  description: 'Count active photos overall or for a CRM job and/or customer, including jobs with zero photos.',
+  description: 'Count active photos. Compare jobId alone (only this job) with customerId alone (all client photos including other jobs). Zero on a job does not mean the client has no photos.',
   input: crm,
   async handler(args, { db, principal }) {
     assertSee(principal);
@@ -161,12 +161,14 @@ registerTool({
 
 registerTool({
   name: 'photos_facets', module: 'photos', access: 'read', strictInput: true, permitted: canSeePhotos,
-  description: 'List photographers and tags with counts for photos_list filters, optionally in one exact folder.',
-  input: { folderKey: folderKey.optional() },
-  async handler({ folderKey }, { db, principal }) {
-    const scope = folderKey ? folderFilters(await resolveFolder(db, principal, folderKey)) : {};
-    const { tags, people } = await facets(db, principal, scope);
-    return { tags, people };
+  description: 'List photographers and tags. Supply customerId for all client photos and job counts, jobId for one job, or folderKey for one exact folder.',
+  input: { folderKey: folderKey.optional(), ...crm },
+  async handler({ folderKey, customerId, jobId }, { db, principal }) {
+    assertSee(principal);
+    if (folderKey && (customerId || jobId)) throw badRequest('Give a folderKey or CRM job/customer filters.');
+    const scope = folderKey ? folderFilters(await resolveFolder(db, principal, folderKey)) : { customerId, jobId };
+    const { tags, people, jobs } = await facets(db, principal, scope);
+    return { tags, people, ...(customerId || jobId ? { jobs } : {}) };
   },
 });
 

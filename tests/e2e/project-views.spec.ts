@@ -108,7 +108,7 @@ test('Projects sorts lists and tiles by name or latest update and remembers the 
   await expect(rail).toBeVisible();
 });
 
-test('Projects shows a client once and only a distinct commercial business underneath', async ({ page }) => {
+test('Projects shows a client once, project scope and any distinct commercial business', async ({ page }) => {
   await openProjects(page, [
     { id: 'a', name: 'Addition', clientName: 'Zoe Smith' },
     { id: 'b', name: 'Zoo', clientName: 'Bistro', displayClientName: 'Amy Lee', commercialName: 'Bistro' },
@@ -121,7 +121,7 @@ test('Projects shows a client once and only a distinct commercial business under
     await expect(rows).toContainText(['Amy Lee', 'Beacon', 'Workshop', 'Zoe Smith']);
     await expect(rows.first()).toContainText('Bistro');
     await expect(rows.nth(1)).not.toContainText('BEACON');
-    await expect(rows.last()).not.toContainText('Addition');
+    await expect(rows.last()).toContainText('Addition');
     const search = page.getByTestId('input-search-projects');
     await search.fill('bistro');
     await expect(rows).toHaveCount(1);
@@ -211,7 +211,7 @@ test('Projects shows the assigned site, keeps numbers searchable and never guess
   await openProjects(page, [
     { id: 'house', displaySiteAddress: '15 Spruce St', dtoolsProjectNumber: 'P-89' },
     { id: 'shop', displaySiteAddress: '42 Maple St', dtoolsProjectNumber: 'P-890' },
-    { id: 'unknown', displaySiteAddress: null, dtoolsProjectNumber: 'P-20' },
+    { id: 'unknown', displaySiteAddress: null, dtoolsProjectNumber: 'P-20', displayProjectName: 'Home theater installation' },
   ].map(row => ({ ...row, name: 'Alex Morgan #' + row.dtoolsProjectNumber, clientName: 'Alex Morgan', status: 'Active', totalItems: 4, percentComplete: 25 })));
   const results = page.getByTestId('project-results');
   const search = page.getByTestId('input-search-projects');
@@ -219,7 +219,11 @@ test('Projects shows the assigned site, keeps numbers searchable and never guess
     await page.getByTestId(`button-projects-${view}-view`).click();
     await expect(results).not.toContainText('P-');
     await expect(page.getByTestId('card-project-house')).toContainText('15 Spruce St');
-    await expect(page.getByTestId('card-project-unknown')).toContainText('Site needs review');
+    await expect(results).not.toContainText('Site needs review');
+    await expect(page.getByTestId('card-project-unknown')).toContainText('Home theater installation');
+    await search.fill('theater');
+    await expect(results.getByRole('link')).toHaveCount(1);
+    await expect(results).toContainText('Home theater installation');
     await search.fill('p-890');
     await expect(results.getByRole('link')).toHaveCount(1);
     await expect(results).toContainText('42 Maple St');

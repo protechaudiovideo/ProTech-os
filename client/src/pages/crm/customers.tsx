@@ -341,7 +341,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 {data.projects.map((p) => (
                   <Link key={p.id} href={`/projects/${p.id}`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`project-${p.id}`}>
                     <span className="min-w-0">
-                      <span className="block break-words text-[15px] font-medium leading-[22px]">{p.number ? `${p.number} · ` : ''}{p.name}</span>
+                      <span className="block break-words text-[15px] font-medium leading-[22px]">{p.displayProjectName || p.name}</span>
                       <span className="block text-small text-ink-muted">{[p.dtoolsStage, p.projectManager].filter(Boolean).join(' · ') || '—'}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-small tabular-nums">{p.priceCents != null && money(p.priceCents)} <ProjectStatus status={p.status} /><ChevronRight className="size-4 text-ink-muted/70" /></span>
