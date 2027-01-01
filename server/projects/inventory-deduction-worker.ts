@@ -105,7 +105,11 @@ export async function deliverInventoryDeduction(given: WorkerOptions = {}): Prom
         let json: unknown;
         try { json = JSON.parse(text); } catch { error = "Invalid JSON response"; }
         const value = json && typeof json === "object" && "result" in json ? (json as { result: unknown }).result : undefined;
-        if (typeof value === "string" && (RESULTS.has(value) ||
+        // A legacy return may have succeeded before its HTTP acknowledgement was lost.
+        // Both of these replies are final only for a return.
+        if (row.event_kind === "revert" && value === "restored_already") result = "restored";
+        else if (row.event_kind === "revert" && value === "ignored_no_deduction") result = "ignored";
+        else if (typeof value === "string" && (RESULTS.has(value) ||
           (row.event_kind === "revert" && REVERT_RESULTS.has(value)))) result = value;
         else if (json !== undefined) error = "Unrecognized deduction result";
       }

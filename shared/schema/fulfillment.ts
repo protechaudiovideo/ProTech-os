@@ -37,6 +37,7 @@ export const custody = purchasing.table('custody', {
     .notNull()
     .references(() => requirements.id),
   inventoryId: text('inventory_id'),
+  stockDeducted: boolean('stock_deducted').notNull().default(false),
   orderLineId: uuid('order_line_id'),
   replacesId: uuid('replaces_id'),
   quantity: integer('quantity').notNull(),

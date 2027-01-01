@@ -1,9 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, Link2 } from "lucide-react";
+import { Link2 } from "lucide-react";
 import type { InventoryCatalog } from "@shared/inventory-catalog";
 import { inventoryGroup } from "@shared/inventory-groups";
 import type { Item } from "@shared/schema/inventory";
-import { isSafeHttpsUrl } from "@shared/proposals/schemas";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,12 +23,11 @@ interface ItemCatalogProps {
   catalog: ProductMatch;
   stockLocation?: string;
   stockLabel: string;
-  manage: boolean;
   onClose: () => void;
 }
 
-/** The linked icon opens product details. Only explicit editor actions can change a link. */
-export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, manage, onClose }: ItemCatalogProps) {
+/** Only the editor menu opens this dialog. The book icon goes directly to the catalog. */
+export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, onClose }: ItemCatalogProps) {
   const { product } = catalog;
   const suggested = catalog.status === "suggested";
   const save = useMutation({
@@ -47,7 +45,7 @@ export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, ma
   const details = [
     ["Brand", product.brand],
     ["Model", product.model],
-    ["SKU", product.sku],
+    ["Part number", product.sku],
     ["Group", inventoryGroup({ ...item, catalog })],
     ["Location", stockLocation],
     ["Stock", stockLabel],
@@ -76,21 +74,12 @@ export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, ma
               </div>
             ))}
           </dl>
-          {product.productUrl && isSafeHttpsUrl(product.productUrl) && (
-            <LayoutRow>
-              <Button asChild size="inline" variant="link">
-                <a href={product.productUrl} target="_blank" rel="noopener noreferrer">
-                  Open product page <ExternalLink aria-hidden />
-                </a>
-              </Button>
-            </LayoutRow>
-          )}
           {suggested && (
             <p className="text-small text-ink-muted">
               Check the model before linking. You can still search by the original inventory name.
             </p>
           )}
-          {manage && !suggested && (
+          {!suggested && (
             <p className="text-small text-ink-muted">
               Unlinking restores the original inventory name and keeps the stock count.
             </p>
@@ -100,7 +89,7 @@ export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, ma
           )}
         </LayoutStack>
         <DialogFooter>
-          {manage && suggested ? (
+          {suggested ? (
             <>
               <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate(null)}
                 data-testid="button-keep-standalone">Keep standalone</Button>
@@ -110,10 +99,8 @@ export function ItemCatalogDialog({ item, catalog, stockLocation, stockLabel, ma
           ) : (
             <>
               <Button variant="outline" disabled={save.isPending} onClick={onClose}>Back to inventory</Button>
-              {manage && (
-                <Button variant="destructive" disabled={save.isPending} onClick={() => save.mutate(null)}
-                  data-testid="button-unlink-product">Unlink product</Button>
-              )}
+              <Button variant="destructive" disabled={save.isPending} onClick={() => save.mutate(null)}
+                data-testid="button-unlink-product">Unlink product</Button>
             </>
           )}
         </DialogFooter>

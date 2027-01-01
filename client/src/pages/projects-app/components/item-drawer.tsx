@@ -49,6 +49,7 @@ import { LocationCombobox } from "@/pages/projects-app/components/location-combo
 import { ComboboxWithAdd } from "@/pages/projects-app/components/combobox-with-add";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
+import { inventoryStatus, materialError, mustUnstage, stageSnapshot, unstageFirst } from "../lib/material-inventory";
 
 const itemFormSchema = z.object({
   location: z.string().optional(),
@@ -378,7 +379,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
 
   const updateMutation = useMutation({
     mutationFn: async (data: ItemFormValues) => {
-      return apiRequest("PATCH", `/api/items/${itemId}`, data);
+      if (!item) throw new Error("Item unavailable");
+      return apiRequest("PATCH", `/api/items/${itemId}`, { ...data, expectedStage: stageSnapshot(item) });
     },
     onSuccess: () => {
       orderedEdited.current = false;
@@ -391,10 +393,12 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
       if (phone) setSaved(true);
       else toast({ title: "Saved", description: "Item updated successfully" });
     },
-    onError: () => {
+    onError: (error) => {
+      // Preserve the form draft on conflict. The list behind it must still refresh.
+      void queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "items"] });
       toast({
-        title: "Error",
-        description: "Failed to save item",
+        title: "Could not save item",
+        description: materialError(error, "Reopen the item to check for changes before retrying."),
         variant: "destructive",
       });
     },
@@ -455,6 +459,17 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
     if (!osAdmin || !dirtyFields.costPerUnit) delete data.costPerUnit;
     if (!osAdmin || !dirtyFields.discount) delete data.discount;
     if (!isCreateMode) {
+      // Staging is changed in the materials list. A stale form must never replay it.
+      delete data.inBinReady;
+      if (!dirtyFields.qtyFromLocker) delete data.qtyFromLocker;
+      if (!dirtyFields.qtyRequired) delete data.qtyRequired;
+      if (!dirtyFields.modelPartSku) delete data.modelPartSku;
+      if (!dirtyFields.itemName) delete data.itemName;
+      if (!dirtyFields.lastUpdatedStatus1) delete data.lastUpdatedStatus1;
+      if (item && inventoryStatus(data.lastUpdatedStatus1) && mustUnstage(item)) {
+        form.setError("lastUpdatedStatus1", { message: unstageFirst });
+        return;
+      }
       if (!dirtyFields.prewireHoursPerUnit) delete data.prewireHoursPerUnit;
       if (!dirtyFields.installHoursPerUnit) delete data.installHoursPerUnit;
       if (!dirtyFields.programmingHoursPerUnit) delete data.programmingHoursPerUnit;
@@ -832,6 +847,11 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                                   options={getOptionsByType("status")}
                                   value={field.value || ""}
                                   onValueChange={(value) => {
+                                    if (item && mustUnstage(item) && inventoryStatus(value)) {
+                                      form.setError("lastUpdatedStatus1", { message: unstageFirst });
+                                      return;
+                                    }
+                                    form.clearErrors("lastUpdatedStatus1");
                                     if (value.toLowerCase() === "couriered" && field.value?.toLowerCase() !== "couriered") {
                                       form.setValue("pickupLocation1", "On-Site", { shouldDirty: true });
                                     }
@@ -842,11 +862,17 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                                   data-testid="select-status-1"
                                 />
                               </FormControl>
+                              <FormMessage />
                             </FormItem>
                           )}
                         />
                       </div>
 
+                      {!readOnly && features?.inventory_app && (
+                        <p className="text-small text-ink-muted">
+                          Only Inventory status reserves stock.{features.inventory_webhook && " Staging deducts it once."}
+                        </p>
+                      )}
                     </div>
 
                     </fieldset>

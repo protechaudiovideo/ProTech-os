@@ -4,9 +4,9 @@ import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import {
-  AudioLines, BookOpen, Boxes, Calculator, ChevronDown, ClipboardCheck, ClipboardList,
-  CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, PackageCheck, Plug,
-  ReceiptText, FolderCog, Settings, Target, TrendingDown, Users, Wallet, type LucideIcon,
+  AudioLines, BookOpen, Boxes, Calculator, ChevronDown, ClipboardCheck,
+  CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug,
+  ReceiptText, Settings, Target, TrendingDown, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
@@ -16,7 +16,7 @@ import './pilot.css';
 
 type Section = [name: string, path: string, icon: LucideIcon, divider?: boolean];
 const apps = {
-  staging: ['Inventory', 'Staging', 3],
+  staging: ['Inventory', 'Staging', 2],
   opportunities: ['Proposals', 'Opportunities', 4],
   invoices: ['Finance', 'Invoices', 4],
 } as const;
@@ -34,8 +34,7 @@ export function pilotPage(path: string, search: string): Kind | null {
 const sections: Record<Kind, Section[]> = {
   staging: [
     ['Inventory', '/inventory', Boxes], ['Low stock', '/inventory/low-stock', TrendingDown],
-    ['Staging', '/inventory/staging', PackageCheck], ['Project reservations', '/inventory/reservations', ClipboardList],
-    ['Organize', '/inventory/inventory', FolderCog], ['Logs', '/inventory/logs', FileText], ['Settings', '/inventory/settings', Settings, true],
+    ['Logs', '/inventory/logs', FileText], ['Settings', '/inventory/settings', Settings, true],
   ],
   opportunities: [
     ['Overview', '/proposals/overview', LayoutDashboard], ['Opportunities', '/proposals/opportunities', Target],
@@ -64,7 +63,7 @@ function useSections(kind: Kind) {
   });
 }
 
-function SectionMenu({ items, title }: { items: Section[]; title?: string }) {
+function SectionMenu({ items, title, current = title }: { items: Section[]; title?: string; current?: string }) {
   const anchor = useSectionAnchor();
   return (
     <DropdownMenu onOpenChange={title ? anchor.onOpenChange : undefined}>
@@ -76,8 +75,8 @@ function SectionMenu({ items, title }: { items: Section[]; title?: string }) {
           <Fragment key={path}>
             {divider && index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem asChild>
-              <Link href={'~' + path} aria-current={label === title ? 'page' : undefined}>
-                <Icon aria-hidden />{label}{label === title && <MenuSelectionMark />}
+              <Link href={'~' + path} aria-current={label === current ? 'page' : undefined}>
+                <Icon aria-hidden />{label}{label === current && <MenuSelectionMark />}
               </Link>
             </DropdownMenuItem>
           </Fragment>
@@ -89,12 +88,13 @@ function SectionMenu({ items, title }: { items: Section[]; title?: string }) {
 
 export function PilotSections({ kind }: { kind: Kind }) {
   const [app, title, count] = apps[kind];
+  const current = kind === 'staging' ? app : title;
   const items = useSections(kind);
   return <>
     <span className="pilot-app" data-testid="text-app-title">{app}</span>
     <nav className="pilot-sections" aria-label={app + ' sections'}>
       {items.slice(0, count).map(([label, path]) => (
-        <Link key={path} href={'~' + path} aria-current={label === title ? 'page' : undefined}>{label}</Link>
+        <Link key={path} href={'~' + path} aria-current={label === current ? 'page' : undefined}>{label}</Link>
       ))}
       {items.length > count && <SectionMenu items={items.slice(count)} />}
     </nav>
@@ -112,7 +112,7 @@ export function PilotHeader({ kind, search, action, filters, more }: {
   const row = (
     <div className="pilot-row" data-testid="pilot-header">
       <AppBackButton />
-      <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} items={items} /></h1>
+      <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} current={kind === 'staging' ? apps[kind][0] : title} items={items} /></h1>
       <SearchDock search={search} action={action} />
       {filters && <div className="pilot-filter">{filters}</div>}
       {more && <div className="pilot-more">{more}</div>}

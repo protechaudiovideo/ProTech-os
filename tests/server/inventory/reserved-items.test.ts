@@ -31,7 +31,7 @@ import { db } from '../../../server/inventory/db';
 import { internalProjectsKey } from '../../../server/inventory/projects-key';
 import { items, folders, locations, auditLogs, projectItemInventoryLinks as links, projectInventoryDeductions as ledger, projectDeductionFlags as flags } from '@shared/schema/inventory';
 import { loggedIn } from '../helpers';
-import { botUser, inventoryApi, pool, receiver, resetInventory, tool } from './support';
+import { botUser, inventoryApi, pool, receiver, resetInventory, snapshotInventory, tool } from './support';
 
 const savedProjectsKey = process.env.PROJECTS_API_KEY;
 const run = `zz-reserved-${randomUUID()}`;
@@ -90,7 +90,7 @@ beforeAll(async () => {
   const made = await botUser('admin', 'ZZ TEST Reserved Suite', { password: run });
   token = made.token;
   user = made.user;
-  // The app's seed has no Projects location; the Projects webhook creates it on first use. Make it here.
+  // Existing stock can still have a historical Projects folder.
   await db.insert(locations).values({ name: 'Projects', type: 'warehouse', slug: 'projects', sortOrder: 999 });
 });
 
@@ -243,7 +243,7 @@ describe('Reserved project stock (reserved-items)', () => {
     }
   });
 
-  it("another project's reservation blocks deduction and opens one conflict flag; the owner deducts once", async () => {
+  it("legacy deliveries retain foreign reservation alerts and never deduct, even for the owner", async () => {
     // Remove only this run's available fixture to leave foreign reserved stock as the only exact match.
     await db.delete(items).where(eq(items.id, warehouseItemId));
     const conflictId = `${run}-conflict`;
@@ -263,16 +263,16 @@ describe('Reserved project stock (reserved-items)', () => {
     'Concurrent conflict replays create no additional flag, ledger, audit or stock change').toBe(true);
     const own = await deduct(`${run}-own`, projectFolder.name);
     await deduct(`${run}-own`, projectFolder.name);
-    expect(own.result === 'applied' && own.ledger.inventoryItemId === reserved.id && (await qty(reserved.id)) === 1,
-      'Owning project deducts reserved copy exactly once').toBe(true);
+    expect(own.result === 'ignored' && own.ledger === null && (await qty(reserved.id)) === 2,
+      'Owning project status deliveries cannot deduct a reserved copy').toBe(true);
     const noProject = await deduct(`${run}-no-project`, '');
     expect(noProject.result === 'needs_review' && noProject.ledger.reason === 'reserved for another project' &&
-      (await qty(reserved.id)) === 1, 'No-project line cannot take reserved stock').toBe(true);
+      (await qty(reserved.id)) === 2, 'No-project line cannot take reserved stock').toBe(true);
     const linkedId = `${run}-linked-conflict`;
     await mcp('link_project_item', { data: { projectItemId: linkedId, inventoryItemId: reserved.id } });
     const linkedConflict = await deduct(linkedId, otherFolder.name);
     expect(linkedConflict.result === 'needs_review' && linkedConflict.ledger.reason === 'reserved for another project' &&
-      (await qty(reserved.id)) === 1, "Explicit link cannot take a different project's reservation").toBe(true);
+      (await qty(reserved.id)) === 2, "Explicit link cannot take a different project's reservation").toBe(true);
     const listed = await mcp('list_project_deduction_flags', { query: { projectItemId: conflictId } });
     expect(listed.flags.length === 1 && listed.flags[0].kind === 'reserved_conflict' &&
       listed.flags[0].title === 'Stock conflict' && listed.flags[0].details.title === 'Stock conflict' &&
@@ -329,8 +329,8 @@ describe('Reserved project stock (reserved-items)', () => {
     await mcp('resolve_project_deduction_flag', { flagId: openFlag!.id });
     const afterResolve = await mcp('link_project_item', { data: { projectItemId: lockedId, inventoryItemId: unlockedStock.id } });
     await deduct(lockedId, otherFolder.name, { itemName: lockedName });
-    expect(afterResolve.result === 'applied' && (await qty(unlockedStock.id)) === 6 && (await qty(lockedReserved.id)) === 3,
-      'Resolving the conflict permits one explicit-link deduction and replay never deducts twice').toBe(true);
+    expect(afterResolve.result === 'linked' && (await qty(unlockedStock.id)) === 7 && (await qty(lockedReserved.id)) === 3,
+      'Resolving the conflict permits a link without allowing any deduction').toBe(true);
     const noLedgerId = `${run}-flag-without-ledger`;
     await db.insert(flags).values({
       projectItemId: noLedgerId, kind: 'reserved_conflict', sourceEventId: `${noLedgerId}-flag`,
@@ -377,7 +377,7 @@ describe('Reserved project stock (reserved-items)', () => {
         const unknownOwn = await deduct(ownId, projectFolder.name, { itemName: name });
         const retried = await mcp('retry_project_deduction', { projectItemId: ownId });
         expect(unknownOwn.result === 'needs_review' && unknownOwn.ledger.reason === 'under_review_origin_unknown' &&
-          retried.result === 'needs_review' && (await qty(fixture.id)) === 3 && (await qty(spare.id)) === 9,
+          retried.result === 'ignored' && (await qty(fixture.id)) === 3 && (await qty(spare.id)) === 9,
         `${label}: owning project and retries cannot deduct unknown-origin stock or fall back to Warehouse`).toBe(true);
       }
       const finalItem = await api(`/api/items/${fixture.id}`);
@@ -404,7 +404,7 @@ describe('Reserved project stock (reserved-items)', () => {
     }
   });
 
-  it('forward moves (split, PATCH, legacy webhook) record the origin; the webhook audit names its service actor', async () => {
+  it('manual split and PATCH moves record the origin, delayed webhooks leave historical project stock unchanged', async () => {
     const splitSource = await addItem(stockFolder.id, `ZZ TEST Split ${run}`, 5);
     const split = await api('/api/items/move', { itemIds: [splitSource.id], targetFolderId: projectFolder.id, quantity: 2 });
     const splitItem = await api(`/api/items/${split.movedItems[0]}`);
@@ -413,15 +413,18 @@ describe('Reserved project stock (reserved-items)', () => {
     const patchItem = await addItem(stockFolder.id, `ZZ TEST UI Patch ${run}`);
     await api(`/api/items/${patchItem.id}`, { folderId: projectFolder.id }, 'PATCH');
     expect((await api(`/api/items/${patchItem.id}`)).originFolderId, 'UI drag/PATCH move records origin').toBe(stockFolder.id);
-    const webhookItem = await addItem(stockFolder.id, `ZZ TEST Webhook ${run}`);
-    const response = await webhook({ projectName: projectFolder.name, itemName: webhookItem.name, quantity: 3, status: 'Inventory', itemId: `${run}-webhook` });
-    expect(response.status, 'Legacy webhook still accepts inventory move').toBe(200);
-    expect((await api(`/api/items/${webhookItem.id}`)).originFolderId, 'Legacy webhook whole-row move records origin').toBe(stockFolder.id);
-    const webhookMoveAudit = (await db.select().from(auditLogs).where(eq(auditLogs.entityId, webhookItem.id))).find((row) => row.action === 'move');
-    expect((webhookMoveAudit?.afterValues as any)?.source === 'webhook' &&
-      (webhookMoveAudit?.afterValues as any)?.actorName === 'Projects webhook' &&
-      webhookMoveAudit?.userId === null && webhookMoveAudit.createdAt instanceof Date,
-    'Webhook move audit records its source, service actor and timestamp without inventing a user').toBe(true);
+    const historical = await addItem(projectFolder.id, `ZZ TEST Webhook ${run}`, 3, {
+      sourceItemId: `${run}-webhook`, originFolderId: stockFolder.id,
+    });
+    const before = await snapshotInventory();
+    for (const status of ['Inventory', 'Locker', 'Van', 'On-Site']) {
+      for (const itemId of [historical.sourceItemId, undefined]) {
+        const response = await webhook({ projectName: projectFolder.name, itemName: historical.name, quantity: 1, status, itemId });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ action: 'no_action', stockChanged: false });
+      }
+    }
+    expect(await snapshotInventory()).toEqual(before);
     // Sanity: the run's ledger rows exist (the original wrote them to its report).
     expect((await db.select().from(ledger).where(eq(ledger.projectId, run))).length).toBeGreaterThan(0);
     expect((await db.select().from(flags).where(sql`${flags.details}->>'projectId' = ${run}`)).length).toBeGreaterThan(0);

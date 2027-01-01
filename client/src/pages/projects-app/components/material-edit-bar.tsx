@@ -6,6 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { BottomSheet } from '@/components/ds/bottom-sheet';
 import { isStageTarget, equipmentStatusLabel } from '@shared/projects/equipment-status';
 import type { DropdownOption, Item } from '@shared/schema/projects';
+import { inventoryChoice, inventoryStatus, mustUnstage } from '../lib/material-inventory';
+import { useFeatureSettings } from '../hooks/use-feature-settings';
 
 type Panel = 'actions' | 'status' | 'pickup' | 'ready' | 'installed';
 const labels = { actions: 'More actions', status: 'Order status', pickup: 'Pickup location', ready: 'Staging', installed: 'Installation' };
@@ -26,6 +28,7 @@ interface Props {
 
 export function MaterialEditBar({ items, selected, statusOptions, locations, busy, staging, onStage, onApply, onSelect, onDelete, onDone }: Props) {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const { features } = useFeatureSettings();
   const count = selected.length;
   const targets = selected.filter(isStageTarget);
   const action = (key: Exclude<Panel, 'actions'>, Icon: typeof Package) => (
@@ -34,13 +37,14 @@ export function MaterialEditBar({ items, selected, statusOptions, locations, bus
       <Icon />{labels[key]}<ChevronRight className="ml-auto text-ink-muted" />
     </Button>
   );
-  const option = (key: string, label: string, updates: Partial<Item>) => (
-    <Button key={key} variant="ghost" size="row" className="w-full justify-start" disabled={busy}
+  const option = (key: string, label: string, updates: Partial<Item>, disabled = false) => (
+    <Button key={key} variant="ghost" size="row" className="w-full justify-start" disabled={busy || disabled}
       onClick={() => { setPanel(null); onApply(updates); }} data-testid={`menu-bulk-${panel}-${key}-mobile`}>
       {label}
     </Button>
   );
   const options = panel === 'status' ? statusOptions : locations;
+  const blocked = selected.some(mustUnstage);
   return createPortal(
     <>
       <div data-floating-bar="" className="project-toolbar fixed right-0 z-40 border-t border-line bg-surface">
@@ -92,9 +96,12 @@ export function MaterialEditBar({ items, selected, statusOptions, locations, bus
             {option('yes', 'Installed', { installed: 'Yes' })}
             {option('no', 'Not installed', { installed: 'No' })}
           </> : <>
-            {options.map(opt => panel === 'status'
-              ? option(opt.value, equipmentStatusLabel(opt.value), { lastUpdatedStatus1: opt.value })
-              : option(opt.value, opt.value, { pickupLocation1: opt.value }))}
+            {options.map(opt => {
+              if (panel !== 'status') return option(opt.value, opt.value, { pickupLocation1: opt.value });
+              const inventory = inventoryStatus(opt.value);
+              return option(opt.value, inventory ? inventoryChoice(!!features?.inventory_app, blocked) : equipmentStatusLabel(opt.value),
+                { lastUpdatedStatus1: opt.value }, inventory && blocked);
+            })}
             {option('clear', 'Clear', panel === 'status' ? { lastUpdatedStatus1: '' } : { pickupLocation1: '' })}
           </>}
         </>}

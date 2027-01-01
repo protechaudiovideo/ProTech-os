@@ -200,3 +200,94 @@ test('compact quantity controls retain their tap areas and save pending edits th
   await expect(count).toHaveText('3');
   await expect(page.getByTestId('text-qty-anchors')).toHaveText('2');
 });
+
+test('Warehouse opens first, with Van, Packout and Projects always in reach and All locations separate', async ({ page, isMobile }) => {
+  const locations = [
+    { id: 'truck', name: 'Van stock', type: 'van' },
+    { id: 'box', name: 'Packout', type: 'packout' },
+    { id: 'held', name: 'Projects', type: 'warehouse' },
+    { id: 'wh', name: 'Warehouse', type: 'warehouse' },
+  ];
+  const stock = locations.map(loc => ({
+    isReserved: loc.id === 'held',
+    id: 'cable-' + loc.id, name: 'HDMI 2.1 cable', category: 'equipment', tags: [], quantity: 2,
+    locationId: loc.id, locationName: loc.name, folderId: 'f', folderName: 'Cables', groupName: 'Cables',
+  }));
+  await page.route('**/api/inventory/locations', route => route.fulfill({ json: locations }));
+  await page.route('**/api/inventory/items/search**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const items = stock.filter(item => (!params.has('locationId') || item.locationId === params.get('locationId'))
+      && item.name.includes(params.get('q') ?? ''));
+    return route.fulfill({ json: items });
+  });
+  await page.goto('/inventory');
+  const tabs = page.getByRole('navigation', { name: 'Stock location' });
+  const all = page.getByTestId('stock-location-all');
+  const projects = page.getByTestId('stock-location-projects');
+  const rows = page.locator('[data-testid^="row-item-"]');
+  await expect(page.getByTestId('stock-location-wh')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('row-item-cable-wh')).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await expect(tabs.locator('button,a')).toHaveText(['Warehouse', 'Van', 'Packout', 'Projects']);
+  await expect(tabs.getByTestId('stock-location-all')).toHaveCount(0);
+  await expect(projects).toHaveAttribute('href', '/inventory/reservations');
+  await expect(page.getByTestId('nav-staging')).toHaveCount(0);
+  for (const width of isMobile ? [320, 393] : [820, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(projects).toBeInViewport({ ratio: 1 });
+    await expect(all).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => tabs.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  for (const [id, key] of [['truck', 'van'], ['box', 'packout']]) {
+    await press(page.getByTestId('stock-location-' + id));
+    await expect(page).toHaveURL('/inventory?location=' + key);
+    await expect(page.getByTestId('row-item-cable-' + id)).toBeVisible();
+    await expect(rows).toHaveCount(1);
+  }
+  await press(all);
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('row-item-cable-held')).toHaveCount(0);
+  await press(page.getByTestId('button-filters'));
+  await expect(page.getByTestId('button-show-results')).toHaveText('Show 3 results');
+  await press(page.getByTestId('button-show-results'));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await press(projects);
+  await expect(page).toHaveURL('/inventory/reservations');
+  await expect(projects).toHaveAttribute('aria-current', 'page');
+  await press(tabs.getByText('Van', { exact: true }));
+  await expect(page).toHaveURL('/inventory?location=van');
+  await expect(rows).toHaveCount(1);
+  await page.goto('/inventory?location=all&q=HDMI%202.1');
+  const field = page.getByRole('searchbox', { name: 'Search inventory' });
+  await expect(field).toHaveValue('HDMI 2.1');
+  await expect(rows).toHaveCount(3);
+  await press(page.getByTestId('stock-location-wh'));
+  await expect(field).toHaveValue('HDMI 2.1');
+  await expect(rows).toHaveCount(1);
+});
+
+test('a product round trip restores a filtered list and the same scroll position', async ({ page }) => {
+  const product = { id: 'p', name: 'HDMI cable 80', brand: 'Test', model: '80', category: 'Cables', isActive: true };
+  const stock = Array.from({ length: 90 }, (_, index) => ({
+    id: 'hdmi-' + index, name: 'HDMI cable ' + index, category: 'equipment', tags: [], quantity: 2,
+    locationId: 'wh', locationName: 'Warehouse', folderId: 'f', folderName: 'Cables', groupName: 'Cables',
+    catalog: index === 80 ? { status: 'linked', source: 'exact', product } : null,
+  }));
+  await page.route('**/api/inventory/items/search**', route => route.fulfill({ json: stock }));
+  await page.route('**/api/inventory/items/hdmi-80', route => route.fulfill({ json: stock[80] }));
+  await page.goto('/inventory?location=warehouse&q=HDMI');
+  const link = page.getByTestId('button-product-hdmi-80');
+  await expect(link).toBeVisible();
+  const top = await link.evaluate(el => {
+    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return window.scrollY;
+  });
+  expect(top).toBeGreaterThan(200);
+  await press(link);
+  await expect(page.getByTestId('page-item-catalog')).toBeVisible();
+  await press(page.getByRole('button', { name: 'Return to inventory' }));
+  await expect(page).toHaveURL('/inventory?location=warehouse&q=HDMI');
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.evaluate(expected => Math.abs(window.scrollY - expected), top)).toBeLessThanOrEqual(1);
+});

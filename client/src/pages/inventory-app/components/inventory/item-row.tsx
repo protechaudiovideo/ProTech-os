@@ -1,5 +1,6 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useRef, useEffect, memo } from "react";
+import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +34,7 @@ import {
   Truck,
   RefreshCw,
   FolderInput,
-  ExternalLink,
+  BookOpen,
   Link2,
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
@@ -79,7 +80,6 @@ interface ItemRowProps {
   selected?: boolean;
   onSelectChange?: (selected: boolean) => void;
   onEdit?: (item: Item) => void;
-  onLocate?: () => void;
   onDuplicate?: (item: Item) => Promise<void>;
   onMove?: (item: Item) => void;
   draggable?: boolean;
@@ -102,7 +102,6 @@ export const ItemRow = memo(function ItemRow({
   selected,
   onSelectChange,
   onEdit,
-  onLocate,
   onDuplicate,
   onMove,
   draggable,
@@ -130,7 +129,11 @@ export const ItemRow = memo(function ItemRow({
   const linked = catalog?.status === "linked";
   const displayName = linked ? catalog.product.name : item.name;
   const controlName = [displayName, item.variantLabel, stockLocation].filter(Boolean).join(" · ");
-  const [catalogMode, setCatalogMode] = useState<"details" | "manage" | null>(null);
+  const [, navigate] = useLocation();
+  const viewProduct = () => {
+    if (linked) navigate(`/catalog/${encodeURIComponent(catalog.product.id)}/${encodeURIComponent(item.id)}`);
+  };
+  const [manageCatalog, setManageCatalog] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingQty, setEditingQty] = useState(false);
   const [tempQty, setTempQty] = useState(String(item.quantity || 0));
@@ -175,6 +178,7 @@ export const ItemRow = memo(function ItemRow({
       return response.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/items/${item.id}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/items/search"], exact: false });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
@@ -242,7 +246,7 @@ export const ItemRow = memo(function ItemRow({
           displayName,
           // Check the saved revision atomically with the restore on the server.
           () => updateMutation.mutate({ quantity: previous, expectedQuantity: 0, expectedUpdatedAt: saved.updatedAt }),
-          () => setCatalogMode("details"),
+          viewProduct,
         );
       },
     });
@@ -432,9 +436,8 @@ export const ItemRow = memo(function ItemRow({
                     {displayName}{item.variantLabel && ` · ${item.variantLabel}`}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {onLocate && <DropdownMenuItem onSelect={onLocate}><FolderInput className="mr-2 size-4" /> Show in folder</DropdownMenuItem>}
                   {catalog && (
-                    <DropdownMenuItem onSelect={() => setCatalogMode("manage")} data-testid={`menu-catalog-${item.id}`}>
+                    <DropdownMenuItem onSelect={() => setManageCatalog(true)} data-testid={`menu-catalog-${item.id}`}>
                       <Link2 aria-hidden className="mr-2 size-icon" />
                       {linked ? "Manage catalog link" : match?.status === "standalone" ? "Link to catalog" : "Review catalog match"}
                     </DropdownMenuItem>
@@ -472,16 +475,15 @@ export const ItemRow = memo(function ItemRow({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button surface="item" size="lg" type="button" aria-expanded={onLocate ? undefined : nameExpanded}
-                aria-label={onLocate ? 'Show ' + controlName + ' in folder' : undefined}
-                onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</Button>
+              <Button surface="item" size="lg" type="button" aria-expanded={nameExpanded}
+                onClick={() => setNameExpanded(v => !v)}>{name}</Button>
             )}
             {showProduct && (
               <Button variant="ghost" size="sm" iconOnly="always" tone="brand" type="button"
                 aria-label={`View product for ${controlName}`}
                 data-testid={`button-product-${item.id}`}
-                onClick={() => setCatalogMode("details")}>
-                <ExternalLink aria-hidden className="scale-85" />
+                onClick={viewProduct}>
+                <BookOpen aria-hidden className="scale-85" />
               </Button>
             )}
           </div>
@@ -646,14 +648,14 @@ export const ItemRow = memo(function ItemRow({
         {committed && (
           <p className="min-w-0 basis-full pb-1 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]" data-testid={`commitment-${item.id}`}>
             {item.availableQuantity != null && `${item.availableQuantity} available · `}
-            {item.promisedQuantity} committed
-            {promises.length > 0 && ` to ${promises[0].projectName}`}
+            {item.promisedQuantity} reserved
+            {promises.length > 0 && ` for ${promises[0].projectName}`}
             {promises.length > 1 && ` + ${promises.length - 1} more`}
           </p>
         )}
       </div>
 
-      {catalogMode && catalog && (
+      {canEdit && manageCatalog && catalog && (
         <ItemCatalogDialog
           item={item}
           catalog={catalog}
@@ -661,8 +663,7 @@ export const ItemRow = memo(function ItemRow({
           stockLabel={stock
             ? stock[0].toUpperCase() + stock.slice(1)
             : item.category === "wire" ? `${Math.round(Number(item.wireLengthFt) || 0)} ft` : `${quantity} on hand`}
-          manage={canEdit && catalogMode === "manage"}
-          onClose={() => setCatalogMode(null)}
+          onClose={() => setManageCatalog(false)}
         />
       )}
 

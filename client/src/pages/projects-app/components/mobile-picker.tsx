@@ -11,6 +11,7 @@ import { Check } from "lucide-react";
 interface PickerOption {
   label: string;
   value: string;
+  disabled?: boolean;
   icon?: React.ReactNode;
   className?: string;
 }
@@ -62,7 +63,7 @@ export function MobilePicker({
                 key={opt.value}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={closing}
+                disabled={closing || opt.disabled}
                 ref={isSelected ? centerOption : undefined}
                 onClick={() => {
                   setClosing(true);

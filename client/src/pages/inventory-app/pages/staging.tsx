@@ -9,7 +9,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageTools } from '@/shell/PageTools';
-import { Boxes, Plus, Truck } from 'lucide-react';
+import { Boxes, ChevronLeft, Plus, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
@@ -183,6 +183,11 @@ export default function StagingPage() {
             : undefined
         }
       />
+      <LayoutRow>
+        <Button asChild variant="link" size="inline">
+          <Link href="/staging" data-testid="nav-staging"><ChevronLeft /> Warehouse tasks</Link>
+        </Button>
+      </LayoutRow>
       {!data.connected ? (
         <p className="rounded-xl bg-card p-4">
           The Projects inventory connection is off. An administrator can review it in Projects.
@@ -271,10 +276,12 @@ export default function StagingPage() {
                         className={item.stockCheck.status === 'available' ? 'text-muted-foreground' : 'text-warn'}
                       >
                         <span className="font-medium">{item.inventoryOnly ? 'Stock only. ' : 'Warehouse stock. '}</span>
-                        {stockGuidance(item.stockCheck)}
+                        {item.inventorySource || item.stockCheck.status !== 'available'
+                          ? stockGuidance(item.stockCheck)
+                          : 'Mark this item as Inventory in Projects before reserving stock.'}
                       </p>
                     ) : (
-                      !!item.stock.length && (
+                      !!item.inventorySource && !!item.stock.length && (
                         <p className="flex items-center gap-1.5 text-muted-foreground">
                           <Boxes className="size-4 shrink-0" />
                           {item.stock.reduce((n, s) => n + s.available, 0)} available in stock
@@ -397,7 +404,7 @@ function Room({
       )}
       {room.remaining > 0 && board.canEdit && (
         <div className={cn(peerRow('fit'), 'max-w-full gap-2')}>
-          {!held && item.stock.some((s) => s.available > 0) && (
+          {!held && item.inventorySource && item.stock.some((s) => s.available > 0) && (
             <Button size="sm" inset="compact" variant="outline" className={cn(peerLabel, 'min-w-0')} onClick={() => choose('reserve')}>
               Reserve stock
             </Button>
@@ -564,6 +571,10 @@ function EditDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="grid min-w-0 gap-2 text-sm">
+          {action === 'pull' && !lot?.stockDeducted && <p className="text-small text-ink-muted">Stock stays reserved until you stage it.</p>}
+          {action === 'stage' && lot?.inventoryId && !lot.stockDeducted && item.inventorySource && (
+            <p className="text-small text-ink-muted">Staging takes the reserved units off the shelf.</p>
+          )}
           {action === 'plan' && (
             <>
               {!!visits.length && (

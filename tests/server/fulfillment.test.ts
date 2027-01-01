@@ -16,7 +16,7 @@ import {
 } from '@shared/schema';
 import { items, projects, featureSettings } from '@shared/schema/projects';
 import { custody, custodyEvents } from '@shared/schema/fulfillment';
-import { folders, locations, items as inventory } from '@shared/schema/inventory';
+import { folders, locations, auditLogs, items as inventory } from '@shared/schema/inventory';
 import { DEFAULT_BUSINESS_RULES as rules } from '@shared/business-rules';
 import { type WarehouseBoard } from '@shared/fulfillment';
 import { fulfillmentEvidence, warehouseToday } from '../../server/purchasing/fulfillment';
@@ -35,6 +35,7 @@ import { computeShortages, syncShortageRequests } from '../../server/purchasing/
 import { loadJob } from '../../server/purchasing/context';
 import { createPurchaseRequest } from '../../server/purchasing/requests';
 import { promisedStock } from '../../server/inventory/availability';
+import { updateItemWithDeduction } from '../../server/projects/inventory-deduction';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedIn>>;
@@ -68,6 +69,9 @@ async function job(name = 'Studio', quantity = 1, cleared = true) {
     .values({ projectId: list!.id, coreProjectId: core!.id, depositClearedAt: cleared ? new Date() : null });
   const context = (await loadJob(db, list!.id))!;
   return { projectId: list!.id, jobId: core!.id, itemId: line!.id, context };
+}
+async function fromInventory(itemId: string) {
+  await db.update(items).set({ lastUpdatedStatus1: 'Inventory' }).where(eq(items.id, itemId));
 }
 async function stock(quantity = 1) {
   const [loc] = await db.insert(locations).values({ name: 'Warehouse' }).returning();
@@ -127,6 +131,8 @@ describe('Room allocations and custody', () => {
     const a = await job(),
       b = await job('Loft');
     const inventoryId = await stock();
+    await fromInventory(a.itemId);
+    await fromInventory(b.itemId);
     await record(plan(a.itemId));
     await record(plan(b.itemId));
     const requests = await Promise.all(
@@ -142,18 +148,105 @@ describe('Room allocations and custody', () => {
     expect((await owner.post(path).send(requests[i]).expect(200)).body.replayed).toBe(true);
     expect(await db.select().from(custody)).toHaveLength(1);
     expect((await promisedStock(db as never)).get(inventoryId)?.promisedQuantity).toBe(1);
-    expect(await computeShortages(db, winner.context, rules)).toEqual([]);
-    expect(await computeShortages(db, loser.context, rules)).toMatchObject([{ toOrder: 1 }]);
+    expect((await board(loser.projectId)).items[0]!.stock[0]!.available).toBe(0);
     await expect(db.update(inventory).set({ quantity: 0 }).where(eq(inventory.id, inventoryId))).rejects.toThrow();
     const unit = (await room(winner.projectId)).lots[0]!;
     await record({ action: 'release', ...lot(unit), proof: 'Reallocated for the next visit' });
-    expect((await promisedStock(db as never)).get(inventoryId)).toBeUndefined();
+    // Releasing a room allocation leaves the explicit Projects promise in place.
+    expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(1);
     expect((await db.select().from(custodyEvents)).filter((e) => e.action === 'reserve')).toHaveLength(1);
     expect((await db.select().from(auditLog)).some((a) => a.action === 'custody.reserve')).toBe(true);
+  });
+  it('requires an explicit Inventory source at reservation, pull and stage even for an exact match', async () => {
+    const p = await job();
+    const inventoryId = await stock();
+    await record(plan(p.itemId));
+    const reserve = { action: 'reserve', ...target(await room(p.projectId)), quantity: 1, inventoryId };
+    for (const lastUpdatedStatus1 of [null, 'Not Ordered', 'Ordered', 'Van', 'Locker', 'Client Supplied']) {
+      await db.update(items).set({ lastUpdatedStatus1 }).where(eq(items.id, p.itemId));
+      await owner.post(path).send(event(reserve)).expect(409);
+    }
+    expect(await db.select().from(custody)).toHaveLength(0);
+    await fromInventory(p.itemId);
+    await record(reserve);
+    const current = async () => lot((await room(p.projectId)).lots[0]!);
+    const pull = { action: 'pull', ...(await current()), holder: 'Cart', proof: 'Count verified' };
+    // Simulate a stale legacy allocation inherited from the old workflow.
+    await db.update(items).set({ lastUpdatedStatus1: 'Ordered' }).where(eq(items.id, p.itemId));
+    await owner.post(path).send(event(pull)).expect(409);
+    await fromInventory(p.itemId);
+    await record(pull);
+    await record({ action: 'inspect', ...(await current()), proof: 'Passed inspection', keepBox: true });
+    await db.update(items).set({ lastUpdatedStatus1: 'Van' }).where(eq(items.id, p.itemId));
+    await owner.post(path).send(event({ action: 'stage', ...(await current()), holder: 'Crew', bin: 'A' })).expect(409);
+    await record({ action: 'restock', ...(await current()), inventoryId, proof: 'Returned to shelf' });
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(1);
+    expect(await db.select().from(auditLogs)).toHaveLength(0);
+  });
+  it('serializes Projects and room staging for the same item without a second deduction', async () => {
+    const p = await job();
+    const inventoryId = await stock(3);
+    await db.insert(featureSettings).values({ id: 'inventory_webhook', enabled: true });
+    await fromInventory(p.itemId);
+    await record(plan(p.itemId));
+    await record({ action: 'reserve', ...target(await room(p.projectId)), inventoryId, quantity: 1 });
+    const current = async () => lot((await room(p.projectId)).lots[0]!);
+    await record({ action: 'pull', ...(await current()), holder: 'Cart', proof: 'Counted' });
+    await record({ action: 'inspect', ...(await current()), proof: 'Passed inspection', keepBox: true });
+    const stage = { action: 'stage', ...(await current()), holder: 'Crew', bin: 'A' };
+    const projectStage = () => updateItemWithDeduction(db, p.itemId, {
+      inBinReady: 'Yes', qtyStaged: 1, updatedByUserId: ownerId,
+    });
+    await Promise.all([
+      record(stage),
+      expect(projectStage()).rejects.toMatchObject({ status: 409, code: 'stage_stock_review' }),
+    ]);
+    await expect(projectStage()).rejects.toMatchObject({ status: 409, code: 'stage_stock_review' });
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(2);
+    expect((await db.select().from(auditLogs)).map(r => r.action)).toEqual(['room_stage']);
+    expect((await db.select().from(custody))[0]).toMatchObject({ state: 'staged', stockDeducted: true });
+  });
+  it('rejects a legacy pull and rolls back its count while leaving supplier events unchanged', async () => {
+    const p = await job();
+    const inventoryId = await stock(3);
+    await fromInventory(p.itemId);
+    await record(plan(p.itemId));
+    const requirementId = (await room(p.projectId)).id;
+    const legacy = {
+      id: randomUUID(), itemId: p.itemId, requirementId, action: 'pull', actorId: ownerId,
+      actorName: 'Warehouse', source: 'session', inputHash: 'legacy', snapshot: { unit: { inventoryId } },
+    };
+    await expect(db.transaction(async tx => {
+      await tx.update(inventory).set({ quantity: 2 }).where(eq(inventory.id, inventoryId));
+      await tx.insert(custodyEvents).values(legacy);
+    })).rejects.toMatchObject({ cause: { constraint: 'custody_stock_event_marker' } });
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(3);
+    await db.insert(custodyEvents).values({ ...legacy, action: 'receive', snapshot: { unit: { inventoryId: null } } });
+  });
+  it('keeps legacy pulled stock charged when split, staged, and then returned once', async () => {
+    const p = await job('Legacy', 2);
+    const inventoryId = await stock(0);
+    await fromInventory(p.itemId);
+    await record(plan(p.itemId, 2));
+    const requirementId = (await room(p.projectId)).id;
+    const [legacy] = await db.insert(custody).values({
+      requirementId, inventoryId, quantity: 2, state: 'usable', stockDeducted: true,
+    }).returning();
+    const { splitId } = await record({ action: 'split', ...lot(legacy!), quantity: 1 });
+    const current = async () => (await room(p.projectId)).lots.find(l => l.id === splitId)!;
+    expect(await current()).toMatchObject({ stockDeducted: true, quantity: 1 });
+    await record({ action: 'stage', ...lot(await current()), holder: 'Crew', bin: 'A' });
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(0);
+    const back = { action: 'restock', ...lot(await current()), inventoryId, proof: 'Returned to shelf' };
+    await record(back);
+    await owner.post(path).send(event(back)).expect(409);
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(1);
+    expect((await db.select().from(auditLogs)).map(r => r.action)).toEqual(['room_restock']);
   });
   it('blocks a second pull for an installed line without releasing its reservation or deducting again', async () => {
     const p = await job();
     const inventoryId = await stock();
+    await fromInventory(p.itemId);
     await record(plan(p.itemId));
     await record({ action: 'reserve', ...target(await room(p.projectId)), quantity: 1, inventoryId });
     await db.update(items).set({ installed: 'Yes' }).where(eq(items.id, p.itemId));
@@ -167,6 +260,7 @@ describe('Room allocations and custody', () => {
   it('uses physical counts, separate inspection and bench proof, labeled bins, checkout, and exactly one inventory decrement', async () => {
     const p = await job('Audio', 12),
       inventoryId = await stock(12);
+    await fromInventory(p.itemId);
     await record(plan(p.itemId, 4, 'Kitchen', true));
     await record(plan(p.itemId, 8, 'Hall'));
     await owner
@@ -180,7 +274,9 @@ describe('Room allocations and custody', () => {
     const step = async (action: string, extras = {}) => record({ action, ...(await current()), ...extras });
     expect(await read()).toMatchObject({ reserved: 4, usable: 0, staged: 0, received: 0 });
     await step('pull', { holder: 'AV cart', proof: 'Counted four units' });
-    expect((await db.select().from(inventory))[0]!.quantity).toBe(8);
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(12);
+    expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(12);
+    await expect(db.update(inventory).set({ quantity: 3 }).where(eq(inventory.id, inventoryId))).rejects.toThrow();
     await step('inspect', { proof: 'No damage', keepBox: true });
     expect(await read()).toMatchObject({ received: 4, usable: 0, pendingTest: 4 });
     const stage = { holder: 'Inventory lead', bin: 'Kitchen A' };
@@ -193,7 +289,18 @@ describe('Room allocations and custody', () => {
     await step('bench', { proof: 'Four channels passed with source A', passed: true });
     const tested = (await read())!.rooms.find((r) => r.room === 'Kitchen')!.unitVersion;
     expect(tested).toBeTruthy();
-    await step('stage', stage);
+    const request = event({ action: 'stage', ...stage, ...(await current()) });
+    const updates = await Promise.all([request, request, { ...request, eventId: randomUUID() }]
+      .map((body) => owner.post(path).send(body)));
+    // Either event may win the race. Only the winning event can be replayed.
+    expect(updates.filter(r => r.status === 200 && !r.body.replayed)).toHaveLength(1);
+    expect(updates.some(r => r.status === 409)).toBe(true);
+    const win = updates.findIndex(r => r.status === 200);
+    const winner = { ...request, eventId: updates[win]!.body.eventId };
+    expect((await owner.post(path).send(winner).expect(200)).body.replayed).toBe(true);
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(8);
+    expect((await db.select().from(auditLogs)).map(r => r.action)).toEqual(['room_stage']);
+    expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(8);
     expect(await read()).toMatchObject({ usable: 4, staged: 4, loaded: 0, benchPassed: 4 });
     await step('load', { van: 'Van 2', holder: 'Field crew' });
     expect(await read()).toMatchObject({ loaded: 4, installed: 0 });
@@ -273,6 +380,13 @@ describe('Room allocations and custody', () => {
     const list = await run('staging', read, { projectId: p.projectId }).expect(200);
     expect(list.text).not.toMatch(/unitCost|Cents|profit|depositCleared/);
     const r = list.body.result.items[0].rooms[0];
+    const inventoryId = await stock();
+    const reserve = event({ action: 'reserve', ...target(r), inventoryId, quantity: 1 });
+    expect(list.body.result.items[0].inventorySource).toBe(false);
+    await run('allocate_room', write, reserve).expect(409);
+    const stage = event({ action: 'stage', custodyId: randomUUID(), revision: randomUUID(), holder: 'Crew', bin: 'B' });
+    await run('allocate_room', write, stage).expect(400);
+    await request(app).post(path).set('Authorization', write).send(stage).expect(403);
     const receive = event({
       action: 'receive',
       ...target(r),
@@ -466,7 +580,7 @@ describe('Reconciliation and permissions', () => {
     await db.update(items).set({ lastUpdatedStatus1: 'Inventory' }).where(eq(items.id, p.itemId));
     await record(plan(p.itemId, 3));
     expect((await board(p.projectId)).items[0]!.stock[0]!.available).toBe(3);
-    expect((await board(second.projectId)).items[0]!.stock[0]!.available).toBe(0);
+    expect((await board(second.projectId)).items[0]).toMatchObject({ inventorySource: false, stock: [] });
     await record({ action: 'reserve', ...target(await room(p.projectId)), inventoryId, quantity: 1 });
     expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(3);
     expect((await board(p.projectId)).items[0]!.stock[0]!.available).toBe(2);
@@ -482,8 +596,8 @@ describe('Reconciliation and permissions', () => {
       proof: 'Warehouse count',
       holder: 'Cart',
     });
-    expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(2);
-    expect((await board(second.projectId)).items[0]!.stock[0]!.available).toBe(0);
+    expect((await promisedStock(db)).get(inventoryId)?.promisedQuantity).toBe(3);
+    expect((await board(second.projectId)).items[0]).toMatchObject({ inventorySource: false, stock: [] });
   });
   it('shows supplier receipts as assignments and ties commissioning evidence to the exact installed lot', async () => {
     const p = await job();
@@ -511,7 +625,10 @@ describe('Reconciliation and permissions', () => {
       record({ action, ...lot((await room(p.projectId)).lots[0]!), ...extras });
     await step('inspect', { proof: 'Intact', keepBox: true });
     const inspected = (await read()).rooms[0]!.unitVersion;
+    await stock(2);
     await step('stage', { holder: 'Inventory lead', bin: 'Kitchen 01' });
+    expect((await db.select().from(inventory))[0]!.quantity).toBe(2);
+    expect(await db.select().from(auditLogs)).toHaveLength(0);
     await step('load', { holder: 'Crew', van: 'Van 2' });
     await step('install', { proof: 'Mounted in Kitchen' });
     const version = (await read()).rooms[0]!.installVersion;

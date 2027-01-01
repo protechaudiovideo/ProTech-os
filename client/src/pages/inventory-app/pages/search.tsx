@@ -3,11 +3,10 @@ import { createPortal } from "react-dom";
 import { FolderSearchSlot } from "../components/layout/main-layout";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { LoadError } from '@/components/load-error';
-import { useContext, useState, useEffect, useMemo, useCallback, memo } from "react";
+import { useContext, useState, useEffect, useLayoutEffect, useMemo, useCallback, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { ItemRow } from "@/pages/inventory-app/components/inventory/item-row";
-import { ReservedItemRow } from "@/pages/inventory-app/components/inventory/reserved-item-row";
 import { EditItemModal } from "@/pages/inventory-app/components/inventory/edit-item-modal";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,14 +31,14 @@ import {
   SortDesc,
 } from "lucide-react";
 import type { Item, ItemCategory, Location } from "@shared/schema/inventory";
-import { Link, useLocation } from "wouter";
-import { ChevronDown, Folder, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import { isProjectsLocation } from "@shared/inventory/reserved-items";
 
 import { useGroupDisclosure } from '../components/inventory/group-disclosure';
-import { StockIndex, StockToolbar, GroupIcon, groupSlug } from '../components/inventory/stock-navigation';
+import { StockIndex, StockToolbar, GroupIcon, groupSlug, stockLocation } from '../components/inventory/stock-navigation';
 import { getQueryFn } from '../lib/queryClient';
 import { stockView, stockLabel, type StockItem, type SortBy, type SortOrder } from '../lib/stock-view';
 import type { QueryFunction } from '@tanstack/react-query';
@@ -68,7 +67,6 @@ const SearchItemRow = memo(function SearchItemRow({
   selectMode,
   isItemSelected,
   onToggleSelection,
-  onNavigate,
 }: {
   item: StockItem;
   stockLocation?: string;
@@ -76,7 +74,6 @@ const SearchItemRow = memo(function SearchItemRow({
   selectMode: boolean;
   isItemSelected: boolean;
   onToggleSelection: (id: string) => void;
-  onNavigate: (path: string) => void;
 }) {
   const handleSelectChange = useCallback(() => {
     onToggleSelection(item.id);
@@ -87,7 +84,6 @@ const SearchItemRow = memo(function SearchItemRow({
       item={item}
       stockLocation={stockLocation}
       onEdit={onEdit}
-      onLocate={() => onNavigate(`/location/${encodeURIComponent(item.locationSlug || item.locationId)}/${encodeURIComponent(item.folderSlug || item.folderId)}?highlight=${encodeURIComponent(item.id)}`)}
       selectable={selectMode}
       selected={isItemSelected}
       onSelectChange={handleSelectChange}
@@ -95,21 +91,45 @@ const SearchItemRow = memo(function SearchItemRow({
   );
 });
 
+// The shell resets scroll on a route change. Keep one return position for
+// the stock list that opened a catalog product, once the rows are mounted.
+let catalogReturn: { search: string; top: number } | undefined;
+
 export default function SearchPage() {
   const phone = useIsPhone();
   const searchSlot = useContext(FolderSearchSlot);
   const { selectMode, toggleSelection, isSelected } = useSelection();
   const { registerAddAction, unregisterAddAction } = useAddAction();
   const [, navigate] = useLocation();
-  const [query, setQuery] = useState(() => sessionStorage.getItem("search:query") || "");
-  const [debouncedQuery, setDebouncedQuery] = useState(() => sessionStorage.getItem("search:query") || "");
+  const search = useSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const query = params.get('q') ?? '';
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
+  // A link from Projects can start a different search. Don't hide matching rows
+  // behind category or group filters from the previous list.
+  const [restore] = useState(() => search === sessionStorage.getItem('search:scope'));
   const [category, setCategory] = useState<ItemCategory | "all">(
-    () => (sessionStorage.getItem("search:category") as ItemCategory | "all") || "all"
+    () => (restore && sessionStorage.getItem("search:category") as ItemCategory) || "all"
   );
-  const [location, setPlace] = useState<string>(() => {
-    const savedLocation = sessionStorage.getItem("search:location");
-    return savedLocation || "all";
-  });
+  const places = useQuery<Location[]>({ queryKey: ["/api/locations"] });
+  const locations = useMemo(() => places.data?.filter(place => !isProjectsLocation(place.name)) ?? [], [places.data]);
+  const requested = params.get('location') || 'warehouse';
+  const place = requested === 'all' ? undefined
+    : stockLocation(locations, requested) ?? stockLocation(locations, 'warehouse') ?? locations[0];
+  const location = place?.id ?? 'all';
+  const extraLocation = place && stockLocation(locations, place.type)?.id !== place.id;
+
+  function showStock(id: string, text: string) {
+    const next = new URLSearchParams(params);
+    const selected = locations.find(item => item.id === id);
+    const key = selected && stockLocation(locations, selected.type)?.id === id ? selected.type : id;
+    next.set('location', key);
+    if (text) next.set('q', text);
+    else next.delete('q');
+    navigate('?' + next, { replace: true });
+    setGroup('all');
+  }
+
   const [sortBy, setSortBy] = useState<SortBy>(() => (sessionStorage.getItem("search:sortBy") as SortBy) || "name");
   const [sortOrder, setSortOrder] = useState<SortOrder>(
     () => (sessionStorage.getItem("search:sortOrder") as SortOrder) || "asc"
@@ -117,20 +137,16 @@ export default function SearchPage() {
 
   // Persist search state so returning to this page restores the last results
   useEffect(() => {
-    sessionStorage.setItem("search:query", query);
+    sessionStorage.setItem("search:scope", search);
     sessionStorage.setItem("search:category", category);
     sessionStorage.setItem("search:location", location);
     sessionStorage.setItem("search:sortBy", sortBy);
     sessionStorage.setItem("search:sortOrder", sortOrder);
-  }, [query, category, location, sortBy, sortOrder]);
+  }, [search, category, location, sortBy, sortOrder]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
   const { openAddItem } = useAddItem();
-
-  const { data: locations = [] } = useQuery<Location[]>({
-    queryKey: ["/api/locations"],
-  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -140,13 +156,15 @@ export default function SearchPage() {
   }, [query]);
 
 
-  // Register add action handler for the floating + button
+  // Let Add Item preselect the Warehouse inventory bin. Preselecting only
+  // the warehouse ID would suppress the dialog's default bin and group.
+  const addLocation = place?.name.toLowerCase() === 'warehouse' ? undefined : place?.id;
   useEffect(() => {
     registerAddAction({
-      onAdd: () => openAddItem(location === "all" ? undefined : { locationId: location }),
+      onAdd: () => openAddItem(addLocation ? { locationId: addLocation } : undefined),
     });
     return () => unregisterAddAction();
-  }, [registerAddAction, unregisterAddAction, openAddItem, location]);
+  }, [registerAddAction, unregisterAddAction, openAddItem, addLocation]);
 
   const searchFilters = {
     q: debouncedQuery.trim() || undefined,
@@ -158,15 +176,28 @@ export default function SearchPage() {
   const { data: results, isLoading, error, refetch } = useQuery<StockItem[]>({
     queryKey: ["/api/items/search", searchFilters],
     queryFn: fetchStock,
+    enabled: places.isSuccess,
   });
-  const [group, setGroup] = useState(() => sessionStorage.getItem('search:group') || 'all');
+  const [group, setGroup] = useState(() => (restore && sessionStorage.getItem('search:group')) || 'all');
   const [shelves, setShelves] = useState(() => sessionStorage.getItem('search:shelves') === 'true');
   const vans = useMemo(() => new Set(locations.filter(l => l.type === 'van').map(l => l.id)), [locations]);
   const van = vans.has(location);
   const searching = Boolean(searchFilters.q || searchFilters.category);
   const view = useMemo(() => stockView(results ?? [], group, van && shelves, sortBy, sortOrder, searching),
     [results, group, van, shelves, sortBy, sortOrder, searching]);
-  const { sections, current, entries, projectFolders, reservedCount } = view;
+  const { sections, current, entries } = view;
+  const resultCount = sections.reduce((count, section) => count + section.items.length, 0);
+  useLayoutEffect(() => () => {
+    if (window.location.pathname.startsWith('/inventory/catalog/')) {
+      catalogReturn = { search, top: window.scrollY };
+    }
+  }, [search]);
+  useEffect(() => {
+    if (!results || !catalogReturn) return;
+    const saved = catalogReturn;
+    catalogReturn = undefined;
+    if (saved.search === search) window.scrollTo({ top: saved.top, behavior: 'instant' });
+  }, [results, search]);
   const groups = useGroupDisclosure(true, searching || location !== 'all' || current.key !== 'all'
     ? JSON.stringify([debouncedQuery, category, location, current.key, shelves]) : undefined);
   const keys = sections.map(section => section.key);
@@ -183,23 +214,23 @@ export default function SearchPage() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function setLocation(id: string) {
-    setPlace(id);
-    choose('all');
+    showStock(id, query);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
   const clearFilters = () => {
     setCategory("all");
-    setLocation("all");
+    if (extraLocation) setLocation("all");
     setSortBy("name");
     setSortOrder("asc");
   };
-  const hasFilters = category !== "all" || location !== "all" || sortBy !== 'name' || sortOrder !== 'asc';
+  const hasFilters = category !== "all" || extraLocation || sortBy !== 'name' || sortOrder !== 'asc';
   const picker = { current, entries, choose };
 
   return (
     <>
       <div className="@container/stock flex-1 px-4 pb-4 sm:px-6 md:pb-20 lg:pb-6">
         {searchSlot && createPortal(<div className="relative flex items-center">
-          <SearchField inToolbar className="flex-1" value={query} onChange={(e) => { setQuery(e.target.value); setGroup("all"); }}
+          <SearchField inToolbar className="flex-1" value={query} onChange={e => showStock(places.isSuccess ? location : requested, e.target.value)}
            label="Search inventory" placeholder="Search inventory" trailingIconInset
             data-testid={phone ? "input-mobile-search" : "input-search"} />
           <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -240,13 +271,11 @@ export default function SearchPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All locations</SelectItem>
-                      {locations
-                        .filter((item) => !isProjectsLocation(item.name))
-                        .map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name}
-                          </SelectItem>
-                        ))}
+                      {locations.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -288,7 +317,7 @@ export default function SearchPage() {
                 </div>
 
                 <Button className="w-full" onClick={() => setFiltersOpen(false)} data-testid="button-show-results">
-                  {isLoading || error ? "Done" : `Show ${results?.length ?? 0} ${results?.length === 1 ? "result" : "results"}`}
+                  {!places.isSuccess || isLoading || error ? "Done" : `Show ${resultCount} ${resultCount === 1 ? "result" : "results"}`}
                 </Button>
                 {hasFilters && (
                   <Button variant="ghost" className="w-full" onClick={clearFilters} data-testid="button-clear-filters">
@@ -300,28 +329,33 @@ export default function SearchPage() {
           </Sheet>
         </div>, searchSlot)}
 
-        <StockToolbar {...picker} locations={locations} location={location} onLocation={setLocation}
+        <StockToolbar {...picker} locations={locations} location={places.isSuccess ? location : requested} onLocation={setLocation}
           van={van} shelves={shelves} onShelves={value => { setShelves(value); choose(current.key); }}>
           {keys.length > 0 && (
             <Button surface="tool" data-testid="button-toggle-all-groups" aria-label={open ? 'Collapse all' : 'Expand all'}
               className="shrink-0" onClick={() => groups.setOpen(keys, !open)}>
               <Expand aria-hidden />
-              <span className={van ? 'hidden @lg/stock:inline' : ''}>{open ? 'Collapse all' : 'Expand all'}</span>
+              <span className="hidden @lg/stock:inline">{open ? 'Collapse all' : 'Expand all'}</span>
             </Button>
           )}
         </StockToolbar>
+        {extraLocation && (
+          <Button surface="tool" className="mt-2" aria-label={'Remove location filter ' + place.name}
+            onClick={() => setLocation('all')}>{place.name} ×</Button>
+        )}
         {category !== 'all' && (
           <Button surface="tool" className="mt-2 capitalize" aria-label={'Remove category filter ' + category}
             onClick={() => setCategory('all')}>{category === 'consumable' ? 'Sundries' : category} ×</Button>
         )}
-        {error ? <LoadError label="inventory" error={error} retry={refetch} /> : isLoading ? (
+        {places.isError ? <LoadError label="locations" error={places.error} retry={places.refetch} />
+          : error ? <LoadError label="inventory" error={error} retry={refetch} /> : places.isLoading || isLoading ? (
           <div className="space-y-2 py-2">{[1, 2, 3].map(key => <Skeleton key={key} className="h-10" />)}</div>
-        ) : !results?.length ? (
+        ) : !sections.length ? (
           <div className="py-6 text-center text-sm">
             <Package className="size-icon mx-auto mb-2 text-ink-muted" aria-hidden />
             <h2 className="font-medium">{searchFilters.q ? `No results for “${searchFilters.q}”` : 'No items found'}</h2>
-            {(hasFilters || searchFilters.q) && <Button variant="ghost" size="sm" tone="brand"
-              onClick={() => { clearFilters(); setQuery(''); }}>Show all stock</Button>}
+            {(hasFilters || searchFilters.q || location !== 'all') && <Button variant="ghost" size="sm" tone="brand"
+              onClick={() => { clearFilters(); showStock('all', ''); }}>Show all stock</Button>}
           </div>
         ) : (
           <div className="mt-2 grid grid-cols-1 items-start gap-4 @5xl/stock:grid-cols-[12rem_minmax(0,1fr)]">
@@ -343,7 +377,7 @@ export default function SearchPage() {
                     </h2>
                     <div hidden={!expanded} className="inventory-rows inventory-stock-list border-y border-border/60 bg-card">
                       {items.map(item => (
-                        <SearchItemRow key={item.id} item={item} onEdit={setEditingItem} onNavigate={navigate}
+                        <SearchItemRow key={item.id} item={item} onEdit={setEditingItem}
                           selectMode={selectMode} isItemSelected={isSelected(item.id)} onToggleSelection={toggleSelection}
                           stockLocation={stockLabel(item, location === 'all', vans.has(item.locationId), van && shelves)} />
                       ))}

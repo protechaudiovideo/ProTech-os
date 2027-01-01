@@ -1,25 +1,12 @@
-// Ported from the Inventory app's server/integrations/project-deductions.test.ts (a tsx script with a check()
-// counter): the Projects → Inventory deduction receiver, its lifetime dedup, matching rules, revert flags and
-// the one-open-flag lifecycle, over real HTTP and PostgreSQL. Every original check is kept with the same
-// meaning, except these, which no longer apply in ProTech OS:
-//  - NODE_ENV/production and current_database() === "heliumdb" guards, and "PROJECTS_API_KEY must be set":
-//    the ProTech OS test database replaces the guards, and the receiver is reached the way the Projects
-//    module reaches it (Inventory's private server with the in-process key, server/inventory/projects-key.ts).
-//  - "legacy Projects webhook is byte-for-byte unchanged" (a `git show HEAD:server/routes.ts` comparison):
-//    the port is a different repository, so there is no HEAD copy of the app to compare against.
-//  - "pre-existing public.<table> rows remain byte-for-byte unchanged": the test database is reset, so the
-//    same check now runs over the `inventory` schema tables (rows present after the reset and seeding).
-//  - "MCP transport returned 200" for the app's own /mcp server and issueMcpToken() users: the app's MCP
-//    server, tokens and OAuth are gone; the same tools are called as inventory_<name> on ProTech OS's tool
-//    endpoint with ProTech OS bot tokens (each call still asserts HTTP 200 and success).
-//  - The generated-artifacts JSON/HTML report files (not checks).
+// The old Projects receiver stays compatible with historical ledgers and
+// review flags. Only an explicit staging transaction may consume stock.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../../server/inventory/db';
-import { storage } from '../../../server/inventory/storage';
 import { locations, folders, items, auditLogs, projectInventoryDeductions as deductions, projectDeductionFlags as flags } from '@shared/schema/inventory';
+import { projects, items as projectItems, inventoryDeductionOutbox } from '@shared/schema/projects';
 import { projectDeductionSchema } from '@shared/inventory/project-deductions';
 import { app } from '../helpers';
 import { botUser, Exclusions, fingerprint, inventoryTables, receiver, resetInventory, tool, toolNames } from './support';
@@ -29,7 +16,6 @@ const short = run.slice(-8);
 const ex = new Exclusions();
 let tableNames: string[] = [];
 let baseline: Record<string, { count: number; digest: string }> = {};
-const scenarios: Array<Record<string, unknown>> = [];
 
 async function req(path: string, body?: unknown, key = true) {
   return receiver(path, body, key ? {} : { key: null });
@@ -49,9 +35,7 @@ function event(label: string, override: Record<string, unknown> = {}) {
 async function deduct(body: object) {
   const r = await req('/api/integrations/projects/deduct', body);
   expect(r.status, 'receiver returned 200').toBe(200);
-  const result = await r.json();
-  expect(result.ledger?.id, 'response includes ledger row').toBeTruthy();
-  return result;
+  return r.json();
 }
 async function qty(id: string) {
   return (await db.select({ quantity: items.quantity }).from(items).where(eq(items.id, id)))[0]!.quantity;
@@ -61,19 +45,20 @@ async function addItem(folderId: string, name: string, quantity: number | null, 
   ex.track('items', item!.id);
   return item!;
 }
-function scenario(number: number, title: string, before: number, result: any, after: number) {
-  scenarios.push({ number, title, before, after, result: result.result, ledgerId: result.ledger.id, attempts: result.ledger.attempts });
+async function historical(body: Record<string, any>, item: typeof items.$inferSelect, result: 'applied' | 'needs_match' | 'needs_review' | 'ignored') {
+  const [ledger] = await db.insert(deductions).values({
+    projectItemId: body.projectItemId, projectId: body.projectId, projectName: body.projectName,
+    itemName: body.itemName, inventoryItemId: item.id, requestedQty: body.quantity, sourceEventId: body.eventId,
+    fromStatus: body.fromStatus, toStatus: body.toStatus, result, attempts: 1,
+    qtyBefore: result === 'applied' ? item.quantity! + body.quantity : item.quantity, qtyAfter: item.quantity,
+  }).returning();
+  return ledger!;
 }
 
-// Shared fixtures, built up in order like the original script.
 let admin = '', technician = '', viewer = '';
 let folder: typeof folders.$inferSelect;
 let widget: typeof items.$inferSelect;
-let reserved: typeof items.$inferSelect;
-let first: Record<string, any>, unknown: Record<string, any>, insufficient: Record<string, any>;
-let installed: typeof items.$inferSelect, installedEvent: Record<string, any>, installedReplay: any;
-let vanFolder: typeof folders.$inferSelect, vanOnly: typeof items.$inferSelect, vanEvent: Record<string, any>;
-let orphan: Record<string, any>;
+let first: Record<string, any>, pending: Record<string, any>, orphan: Record<string, any>;
 
 beforeAll(async () => {
   await resetInventory();
@@ -85,73 +70,78 @@ beforeAll(async () => {
 });
 
 describe('Projects deduction receiver (project-deductions)', () => {
-  it('scenarios 1-10: lifetime dedup, concurrency, matching and reserved-copy priority', async () => {
+  it('does not deduct on any legacy delivery, even with exact stock and concurrent retries', async () => {
     const [location] = await db.insert(locations).values({ name: 'ZZ TEST Auto Deduct', type: 'warehouse', slug: `${run}-warehouse` }).returning();
     ex.track('locations', location!.id);
     [folder] = (await db.insert(folders).values({ name: 'ZZ TEST Auto Deduct', locationId: location!.id, slug: `${run}-folder` }).returning()) as [typeof folder];
     ex.track('folders', folder.id);
-    const nameExists = (await db.select({ id: items.id }).from(items).where(eq(items.name, 'TEST Auto Deduct Widget'))).length;
-    widget = await addItem(folder.id, nameExists ? `TEST Auto Deduct Widget ${short}` : 'TEST Auto Deduct Widget', 10);
-    first = event('first', { itemName: widget.name, quantity: 2 });
-
-    let r = await deduct(first);
-    expect(r.result === 'applied' && (await qty(widget.id)) === 8, 'scenario 1: 10 -> 8').toBe(true);
-    scenario(1, 'Inventory to Van, qty 2', 10, r, 8);
-    r = await deduct(first);
-    expect(r.result === 'already_processed' && (await qty(widget.id)) === 8, 'scenario 2: replay does not deduct').toBe(true);
-    r = await deduct({ ...first, eventId: `${run}-new-event`, fromStatus: 'Van', toStatus: 'Onsite' });
-    expect(r.result === 'already_processed' && (await qty(widget.id)) === 8, 'scenario 3: lifetime dedup survives new event/status').toBe(true);
-
-    const concurrent = event('concurrent', { itemName: widget.name });
-    const five = await Promise.all(Array.from({ length: 5 }, () => deduct(concurrent)));
-    expect(five.filter((x) => x.result === 'applied').length, 'scenario 4: five concurrent deliveries deduct once').toBe(1);
-    expect(five.filter((x) => x.result === 'already_processed').length).toBe(4);
-    expect(await qty(widget.id)).toBe(7);
-
-    unknown = event('unknown', { itemName: `TEST Auto Deduct Unknown ${short}` });
-    r = await deduct(unknown);
-    expect(r.result === 'needs_match' && r.ledger.reason.includes('[]') && (await qty(widget.id)) === 7, 'scenario 5: no candidates, no change').toBe(true);
-
-    const duplicateName = `TEST Auto Deduct Duplicate ${short}`;
-    const duplicate1 = await addItem(folder.id, duplicateName, 4);
-    const duplicate2 = await addItem(folder.id, duplicateName, 4);
-    r = await deduct(event('ambiguous', { itemName: duplicateName }));
-    expect(r.result === 'needs_match' && r.ledger.reason.includes(duplicate1.id) && r.ledger.reason.includes(duplicate2.id) &&
-      (await qty(duplicate1.id)) === 4 && (await qty(duplicate2.id)) === 4 && (await qty(widget.id)) === 7,
-    'scenario 6: ambiguity reports both ids, no change').toBe(true);
-
-    insufficient = event('insufficient', { itemName: widget.name, quantity: 50 });
-    r = await deduct(insufficient);
-    expect(r.result === 'needs_review' && r.ledger.reason.includes('insufficient') && (await qty(widget.id)) === 7, 'scenario 7: insufficient, never negative').toBe(true);
-
-    r = await tool(technician, 'link_project_item', { data: { projectItemId: unknown.projectItemId, inventoryItemId: widget.id } });
-    expect(r.result === 'applied' && r.ledger.attempts === 2 && (await qty(widget.id)) === 6, 'scenario 8: explicit link retries original pending row once').toBe(true);
-    const linkedReplay = await tool(admin, 'retry_project_deduction', { projectItemId: unknown.projectItemId });
-    expect(linkedReplay.result === 'already_processed' && (await qty(widget.id)) === 6, 'linked row cannot apply twice').toBe(true);
-
-    r = await deduct(event('ignored', { itemName: widget.name, toStatus: 'Locker' }));
-    expect(r.result === 'ignored' && (await qty(widget.id)) === 6, 'scenario 9: Locker ignored').toBe(true);
-
-    let [projectLocation] = await db.select().from(locations).where(eq(locations.name, 'Projects')).limit(1);
-    if (!projectLocation) {
-      [projectLocation] = await db.insert(locations).values({ name: 'Projects', type: 'warehouse', slug: `${run}-projects` }).returning();
-      ex.track('locations', projectLocation!.id);
+    widget = await addItem(folder.id, `TEST Widget ${short}`, 10, { barcode: `${run}-sku` });
+    for (const toStatus of ['Van', 'Onsite', 'On-Site', 'Installed', 'Locker', 'Staged']) {
+      const body = event(toStatus, { itemName: widget.name, modelPartSku: widget.barcode, quantity: 2, toStatus });
+      const results = await Promise.all(Array.from({ length: 5 }, () => deduct(body)));
+      for (const r of results) expect(r).toMatchObject({ result: 'ignored', stockChanged: false, ledger: null });
     }
-    const [projectFolder] = await db.insert(folders).values({ name: first.projectName, locationId: projectLocation!.id, slug: `${run}-reserved` }).returning();
-    ex.track('folders', projectFolder!.id);
-    reserved = await addItem(folder.id, widget.name, 4);
-    await storage.updateItem(reserved.id, { folderId: projectFolder!.id });
-    r = await deduct(event('reserved', { itemName: widget.name, quantity: 2 }));
-    expect(r.result === 'applied' && r.ledger.inventoryItemId === reserved.id && (await qty(reserved.id)) === 2 &&
-      (await qty(widget.id)) === 6, 'scenario 10: reserved copy takes priority over warehouse stock').toBe(true);
+    expect(await qty(widget.id)).toBe(10);
+    expect(await db.select().from(deductions)).toEqual([]);
+    expect(await db.select().from(auditLogs).where(eq(auditLogs.entityId, widget.id))).toEqual([]);
+  });
+
+  it('reads historical results without applying pending matches when retried or linked', async () => {
+    first = event('first', { itemName: widget.name, quantity: 2 });
+    const prior = await historical(first, widget, 'applied');
+    pending = event('pending', { itemName: widget.name, quantity: 2 });
+    const unresolved = await historical(pending, widget, 'needs_match');
+    const replay = await deduct({ ...first, quantity: 8 });
+    expect(replay).toMatchObject({ result: 'already_processed', ledger: { id: prior.id, requestedQty: 2 } });
+    const results = await Promise.all([
+      deduct(pending),
+      tool(admin, 'retry_project_deduction', { projectItemId: pending.projectItemId }),
+      tool(technician, 'link_project_item', { data: { projectItemId: pending.projectItemId, inventoryItemId: widget.id } }),
+    ]);
+    expect(results.map(r => r.result)).toEqual(['ignored', 'ignored', 'linked']);
+    for (const r of results) expect(r).toMatchObject({ stockChanged: false, ledger: { id: unresolved.id } });
+    expect(await db.select().from(deductions).where(eq(deductions.projectItemId, pending.projectItemId))).toEqual([unresolved]);
+    expect(await qty(widget.id)).toBe(10);
+  });
+
+  it('ignores legacy status deliveries for a project line, including old retries and deleted lines', async () => {
+    const stock = await addItem(folder.id, `Staging test ${short}`, 10);
+    const body = event('current-project', { itemName: stock.name, quantity: 2 });
+    await db.insert(projects).values({ id: run, name: body.projectName });
+    await db.insert(projectItems).values({
+      id: body.projectItemId, projectId: run, itemName: stock.name,
+      lastUpdatedStatus1: 'Inventory', inBinReady: 'No', qtyRequired: 2,
+    });
+    const legacy = async (overrides = {}) => {
+      const response = await req('/api/integrations/projects/deduct', { ...body, ...overrides });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ result: 'ignored' });
+    };
+    await Promise.all(['Van', 'Onsite', 'On-Site', 'Installed', 'Staged'].map(toStatus => legacy({ toStatus })));
+    const ledgerForLine = () => db.select().from(deductions).where(eq(deductions.projectItemId, body.projectItemId));
+    expect(await ledgerForLine()).toEqual([]);
+    const [pending] = await db.insert(deductions).values({
+      projectItemId: body.projectItemId, projectId: run, itemName: stock.name,
+      fromStatus: 'Inventory', toStatus: 'Van', requestedQty: 2, attempts: 1, result: 'needs_review',
+    }).returning();
+    await Promise.all([
+      tool(technician, 'link_project_item', { data: { projectItemId: body.projectItemId, inventoryItemId: stock.id } }),
+      tool(admin, 'retry_project_deduction', { projectItemId: body.projectItemId }),
+      legacy(),
+    ]);
+    await db.insert(inventoryDeductionOutbox).values({
+      projectItemId: body.projectItemId, projectId: run, fromStatus: 'Inventory', toStatus: 'Van', payload: body,
+    });
+    await db.delete(projects).where(eq(projects.id, run));
+    await legacy();
+    expect(await ledgerForLine()).toEqual([pending]);
+    expect(await qty(stock.id)).toBe(10);
+    expect(await db.select().from(auditLogs).where(eq(auditLogs.entityId, stock.id))).toEqual([]);
   });
 
   it('MCP tools: retries, filtered reads and role restrictions; HTTP key and body validation', async () => {
-    const retried = await tool(admin, 'retry_project_deduction', { projectItemId: insufficient.projectItemId });
-    expect(retried.result === 'needs_review' && retried.ledger.attempts === 2 && (await qty(widget.id)) === 6,
-      'pending insufficient row increments attempts, without stock change').toBe(true);
     const filtered = await tool(viewer, 'list_project_deductions', { query: { result: 'needs_match', projectId: run } });
-    expect(filtered.deductions.length === 1 && filtered.deductions[0].projectItemId.endsWith('ambiguous'), 'MCP read filters by project/result').toBe(true);
+    expect(filtered.deductions.map((row: any) => row.projectItemId)).toEqual([pending.projectItemId]);
     for (const [token, writeAllowed] of [[viewer, false], [technician, true], [admin, true]] as const) {
       const available = await toolNames(token);
       expect(available, 'all roles can list deductions').toContain('inventory_list_project_deductions');
@@ -161,7 +151,7 @@ describe('Projects deduction receiver (project-deductions)', () => {
         available.includes('inventory_list_project_deduction_flags'), 'MCP mutation role restrictions').toBe(true);
     }
     const viaHttp = await request(app).post('/api/inventory/integrations/projects/links').set('Authorization', `Bearer ${viewer}`)
-      .send({ projectItemId: unknown.projectItemId, inventoryItemId: widget.id });
+      .send({ projectItemId: pending.projectItemId, inventoryItemId: widget.id });
     expect(viaHttp.status, 'viewer cannot bypass MCP scopes through HTTP').toBe(403);
     expect((await req('/api/integrations/projects/deduct', first, false)).status, 'API key required').toBe(401);
     expect((await req('/api/integrations/projects/deduct', { ...first, projectItemId: undefined })).status, 'projectItemId required').toBe(400);
@@ -187,8 +177,8 @@ describe('Projects deduction receiver (project-deductions)', () => {
       ...event('nullable-outbox', { itemName: nullableWidget.name, quantity: 2, modelPartSku: null, occurredAt: outboxPayload.occurredAt }),
     };
     const nullableResponse = await deduct(nullableEvent);
-    expect(nullableResponse.result === 'applied' && (await qty(nullableWidget.id)) === 8 &&
-      nullableResponse.ledger.modelPartSku === '', 'outbox payload shape deducts successfully through HTTP').toBe(true);
+    expect(nullableResponse).toMatchObject({ result: 'ignored', ledger: null });
+    expect(await qty(nullableWidget.id)).toBe(10);
 
     const optionalFields = ['modelPartSku', 'projectId', 'projectName', 'itemName', 'actorName', 'occurredAt'] as const;
     const stockBeforeNullableReplays = await qty(widget.id);
@@ -229,59 +219,26 @@ describe('Projects deduction receiver (project-deductions)', () => {
     expect(await qty(widget.id), 'nullable replays leave existing stock unchanged').toBe(stockBeforeNullableReplays);
   });
 
-  it('untracked quantities, oversell serialization and coordinator rules (scenarios 11-15)', async () => {
-    for (const [label, extra, expected] of [
-      ['sundry', { category: 'consumable', sundryTrackingMode: 'status', consumableStatus: 'good' }, 'status_tracked_sundry'],
-      ['wire', { category: 'wire', wireLengthFt: '100' }, 'non_each_unit'],
-      ['null', {}, 'invalid_on_hand_quantity'],
+  it('never treats a link, barcode, name or stock unit as proof of staging', async () => {
+    for (const [label, extra] of [
+      ['sundry', { category: 'consumable', sundryTrackingMode: 'status', consumableStatus: 'good' }],
+      ['wire', { category: 'wire', wireLengthFt: '100' }],
+      ['null', {}], ['quantity', {}],
     ] as const) {
       const item = await addItem(folder.id, `TEST Auto Deduct ${label} ${short}`, label === 'null' ? null : 10, extra);
-      const result = await deduct(event(label, { itemName: item.name }));
-      expect(result.result === (label === 'wire' ? 'needs_match' : 'needs_review') && result.ledger.reason.includes(expected) &&
-        (await qty(item.id)) === (label === 'null' ? null : 10), `untracked quantities cannot be deducted (${label})`).toBe(true);
+      const delivery = event(label, { itemName: item.name });
+      const linked = await tool(technician, 'link_project_item', { data: { projectItemId: delivery.projectItemId, inventoryItemId: item.id } });
+      expect(linked).toMatchObject({ result: 'linked', stockChanged: false, ledger: null });
+      expect(await deduct(delivery)).toMatchObject({ result: 'ignored', stockChanged: false, ledger: null });
+      expect(await qty(item.id)).toBe(item.quantity);
     }
-    const scarce = await addItem(folder.id, `TEST Auto Deduct Scarce ${short}`, 1, { barcode: `${run}-sku` });
-    const differentIds = await Promise.all(Array.from({ length: 5 }, (_, i) =>
-      deduct(event(`competing-${i}`, { itemName: '', modelPartSku: `${run}-sku`, fromStatus: 'inventory', toStatus: i % 2 ? 'ON-SITE' : 'onsite' }))));
-    expect(differentIds.filter((x) => x.result === 'applied').length === 1 && differentIds.filter((x) => x.result === 'needs_review').length === 4 &&
-      (await qty(scarce.id)) === 0, 'different project items serialize on stock row and never oversell').toBe(true);
-
-    installed = await addItem(folder.id, `TEST Auto Deduct Installed ${short}`, 10);
-    installedEvent = event('installed', { itemName: installed.name, quantity: 3, toStatus: 'iNsTaLlEd' });
-    let r = await deduct(installedEvent);
-    expect(r.result === 'applied' && (await qty(installed.id)) === 7, 'Installed uses the sent quantity, without conversion').toBe(true);
-    installedReplay = await deduct({ ...installedEvent, eventId: `${run}-installed-again`, toStatus: 'Van', quantity: 2 });
-    expect(installedReplay.result === 'already_processed' && (await qty(installed.id)) === 7, "Installed still deducts once for the item's whole life").toBe(true);
-    r = await deduct(event('ordered', { itemName: installed.name, fromStatus: 'ORDERED' }));
-    expect(r.result === 'ignored' && (await qty(installed.id)) === 7, 'Ordered to Van cannot deduct').toBe(true);
-    for (const fromStatus of ['In Transit', 'Staples', 'Locker', 'Van']) {
-      const ignored = await deduct(event(`ignored-${fromStatus}`, { itemName: installed.name, fromStatus, toStatus: 'Installed' }));
-      expect(ignored.result === 'ignored' && (await qty(installed.id)) === 7, `only Inventory is a deducting source status (${fromStatus})`).toBe(true);
-    }
-    const feet = await addItem(folder.id, `TEST Auto Deduct Feet ${short}`, 100, { category: 'wire', wireLengthFt: '100' });
-    r = await deduct(event('feet', { itemName: feet.name, quantity: 2 }));
-    expect(r.result === 'needs_match' && r.ledger.reason === 'non_each_unit' && (await qty(feet.id)) === 100, 'feet-unit wire is never quantity converted or deducted').toBe(true);
-    for (const [label, unit] of [['length-only', { wireLengthFt: '50' }], ['low-stock-feet', { lowStockLengthFt: '0' }]] as const) {
-      const unitItem = await addItem(folder.id, `TEST Auto Deduct ${label} ${short}`, 10, unit);
-      const blocked = await deduct(event(label, { itemName: unitItem.name }));
-      expect(blocked.result === 'needs_match' && blocked.ledger.reason === 'non_each_unit' && (await qty(unitItem.id)) === 10,
-        'any recorded feet field, including zero low-stock feet, blocks even equipment-category items').toBe(true);
-    }
-    vanFolder = await mobileFolder('van');
-    vanOnly = await addItem(vanFolder.id, `TEST Auto Deduct Van Only ${short}`, 10);
-    vanEvent = event('van-only', { itemName: vanOnly.name });
-    r = await deduct(vanEvent);
-    expect(r.result === 'needs_review' && r.ledger.reason === 'van_stock' && (await qty(vanOnly.id)) === 10, 'van-only stock cannot be deducted').toBe(true);
-    const mixedName = `TEST Auto Deduct Mixed ${short}`;
-    const mixedVan = await addItem(vanFolder.id, mixedName, 10);
-    const mixedWarehouse = await addItem(folder.id, mixedName, 10);
-    r = await deduct(event('mixed', { itemName: mixedName }));
-    expect(r.result === 'needs_review' && r.ledger.reason === 'van_vs_warehouse' &&
-      (await qty(mixedVan.id)) === 10 && (await qty(mixedWarehouse.id)) === 10,
-    'van and warehouse candidates are not guessed or filtered into an automatic warehouse match').toBe(true);
   });
 
-  it('revert flags, packout rules, explicit links and orphan reverts (scenarios 16-20)', async () => {
+  it('retains historical revert flags, permissions and orphan handling', async () => {
+    const installed = await addItem(folder.id, `TEST Auto Deduct Installed ${short}`, 7);
+    const installedEvent = event('installed', { itemName: installed.name, quantity: 3, toStatus: 'iNsTaLlEd' });
+    await historical(installedEvent, installed, 'applied');
+    const installedReplay = await deduct(installedEvent);
     const revert = { ...installedEvent, eventKind: 'revert', eventId: `${run}-revert-installed`, fromStatus: 'INSTALLED', toStatus: 'Inventory', quantity: undefined };
     const firstFlagResponse = await req('/api/integrations/projects/deduct', revert);
     expect(firstFlagResponse.status, 'revert without quantity is accepted').toBe(200);
@@ -319,27 +276,6 @@ describe('Projects deduction receiver (project-deductions)', () => {
     const conflictBody = event('event-conflict', { projectItemId: first.projectItemId, eventKind: 'revert', eventId: revert.eventId, fromStatus: 'Van', toStatus: 'Inventory' });
     expect((await req('/api/integrations/projects/deduct', conflictBody)).status, 'event id cannot be reused for another project item').toBe(409);
 
-    const packoutFolder = await mobileFolder('packout');
-    const packoutItem = await addItem(packoutFolder.id, `TEST Auto Deduct Packout ${short}`, 10);
-    let r = await deduct(event('packout', { itemName: packoutItem.name }));
-    expect(r.result === 'needs_review' && r.ledger.reason === 'packout_stock' && (await qty(packoutItem.id)) === 10, 'packout-only match never deducts').toBe(true);
-    const warehouseFallback = await addItem(folder.id, vanOnly.name, 10);
-    const explicitlyVan = await tool(technician, 'link_project_item', { data: { projectItemId: vanEvent.projectItemId, inventoryItemId: vanOnly.id } });
-    expect(explicitlyVan.result === 'needs_review' && explicitlyVan.ledger.reason === 'van_stock' &&
-      (await qty(vanOnly.id)) === 10 && (await qty(warehouseFallback.id)) === 10, 'explicit van mapping cannot fall back to warehouse').toBe(true);
-    const vanReservedCompetitor = await addItem(vanFolder.id, widget.name, 10);
-    const reservedPriority = event('reserved-before-link', { itemName: widget.name });
-    const priority = await tool(admin, 'link_project_item', { data: { projectItemId: reservedPriority.projectItemId, inventoryItemId: widget.id } });
-    expect(priority.result, 'pre-linking does not create or execute a deduction').toBe('linked');
-    const priorityResult = await deduct(reservedPriority);
-    expect(priorityResult.ledger.inventoryItemId === reserved.id && (await qty(reserved.id)) === 1 && (await qty(widget.id)) === 6,
-      'reserved copy takes priority even when an outside explicit link exists').toBe(true);
-    expect(await qty(vanReservedCompetitor.id), 'reserved copy also wins over mixed van/warehouse candidates').toBe(10);
-    const packoutMixedWarehouse = await addItem(folder.id, packoutItem.name, 10);
-    r = await deduct(event('packout-mixed', { itemName: packoutItem.name }));
-    expect(r.result === 'needs_review' && r.ledger.reason === 'van_vs_warehouse' &&
-      (await qty(packoutItem.id)) === 10 && (await qty(packoutMixedWarehouse.id)) === 10, 'packout is mobile stock for mixed-location review').toBe(true);
-
     orphan = event('orphan-revert', { eventKind: 'revert', fromStatus: 'vAn', toStatus: 'INVENTORY', quantity: undefined });
     const orphanReplays = await Promise.all(Array.from({ length: 5 }, async () => {
       const response = await req('/api/integrations/projects/deduct', orphan);
@@ -356,7 +292,7 @@ describe('Projects deduction receiver (project-deductions)', () => {
       fromStatus: 'On-Site', toStatus: 'Inventory', actorName: 'ZZ TEST Projects Integration',
     })).json();
     expect(minimalRevert.result === 'flagged_for_review' && minimalRevert.flag.details.projectId === run &&
-      minimalRevert.flag.ledgerId === scenarios[0]!.ledgerId && (await qty(widget.id)) === 6,
+      minimalRevert.flag.ledgerId === minimalRevert.ledger.id && (await qty(widget.id)) === 10,
     'minimal On-Site revert recovers original project context without restoring stock').toBe(true);
     const invalidRevert = event('invalid-revert', { eventKind: 'revert', fromStatus: 'Ordered', toStatus: 'Inventory' });
     const invalidResponse = await (await req('/api/integrations/projects/deduct', invalidRevert)).json();
@@ -366,8 +302,9 @@ describe('Projects deduction receiver (project-deductions)', () => {
   });
 
   it('one-open-flag lifecycle: stock stays 8 through every revert, resolve, duplicate and race', async () => {
-    const cycleItem = await addItem(folder.id, `TEST Auto Deduct Flag Cycle ${short}`, 10);
+    const cycleItem = await addItem(folder.id, `TEST Auto Deduct Flag Cycle ${short}`, 8);
     const cycleEvent = event('flag-cycle', { itemName: cycleItem.name, quantity: 2 });
+    await historical(cycleEvent, cycleItem, 'applied');
     const cycleDeduction = await deduct(cycleEvent);
     const cycleAfterDeduction = (await db.select().from(items).where(eq(items.id, cycleItem.id)))[0];
     const stockUnchanged = async () => expect(await qty(cycleItem.id), 'stock never changes during flag lifecycle').toBe(8);
@@ -441,26 +378,25 @@ describe('Projects deduction receiver (project-deductions)', () => {
     const noDeduction = await (await req('/api/integrations/projects/deduct', { ...orphan, eventId: `${run}-no-deduction-again` })).json();
     expect(noDeduction.result === 'ignored_no_deduction' && noDeduction.flag === null, 'no applied deduction returns ignored_no_deduction').toBe(true);
     await stockUnchanged();
-    for (const pendingId of [vanEvent.projectItemId, `${run}-ordered`]) {
+    const ordered = event('ordered', { fromStatus: 'Ordered' });
+    await historical(ordered, widget, 'ignored');
+    for (const pendingId of [pending.projectItemId, ordered.projectItemId]) {
       const ignoredPending = await (await req('/api/integrations/projects/deduct', {
         ...orphan, projectItemId: pendingId, eventId: `${run}-pending-revert-${pendingId}`,
       })).json();
-      expect(ignoredPending.result === 'ignored_no_deduction' && ignoredPending.flag === null, 'needs_review and ignored ledgers are not applied deductions').toBe(true);
+      expect(ignoredPending.result === 'ignored_no_deduction' && ignoredPending.flag === null, 'needs_match and ignored ledgers are not applied deductions').toBe(true);
     }
     const finalCycleLedger = (await db.select().from(deductions).where(eq(deductions.id, cycleDeduction.ledger.id)))[0];
     expect(JSON.parse(JSON.stringify(finalCycleLedger)), 'flag operations never rewrite the lifetime deduction ledger').toEqual(cycleDeduction.ledger);
     expect((await db.select().from(items).where(eq(items.id, cycleItem.id)))[0], 'flag operations never write inventory, including its timestamps').toEqual(cycleAfterDeduction);
   });
 
-  it('one audit per applied ledger, flag and resolution; pre-existing inventory rows unchanged', async () => {
-    const ledger = await db.select().from(deductions).where(eq(deductions.projectId, run));
+  it('no new deductions, one audit per flag and resolution, and pre-existing inventory unchanged', async () => {
     const runFlags = await db.select().from(flags).where(sql`${flags.details}->>'projectId' = ${run}`);
-    const audits = await db.select().from(auditLogs).where(sql`${auditLogs.afterValues}->>'projectId' = ${run}`);
+    const audits = await db.select().from(auditLogs).where(sql`${auditLogs.afterValues}->>'projectId' = ${run} or ${auditLogs.afterValues}->>'projectItemId' like ${run + '-%'}`);
     for (const audit of audits) ex.track('audit_logs', audit.id);
-    for (const row of ledger) {
-      const associated = audits.filter((a: any) => a.action === 'project_deduction' && a.afterValues.projectItemId === row.projectItemId);
-      expect(associated.length, 'one and only one audit per applied ledger, zero for unapplied').toBe(row.result === 'applied' ? 1 : 0);
-    }
+    expect(audits.filter(a => a.action === 'project_deduction')).toHaveLength(0);
+    expect(audits.filter(a => a.action === 'project_item_link').length).toBeGreaterThan(0);
     expect(audits.filter((a) => a.action === 'project_deduction_revert_flag').length, 'one revert audit per flag').toBe(runFlags.length);
     expect(audits.filter((a) => a.action === 'project_deduction_flag_resolved').length, 'one resolution audit per resolved flag despite repeats')
       .toBe(runFlags.filter((f) => f.resolvedAt !== null).length);
@@ -469,13 +405,3 @@ describe('Projects deduction receiver (project-deductions)', () => {
     }
   });
 });
-
-async function mobileFolder(type: 'van' | 'packout') {
-  const [mobileLocation] = await db.insert(locations).values({
-    name: `ZZ TEST Auto Deduct ${type === 'van' ? 'Van Stock' : 'Packout'} ${short}`, type, slug: `${run}-${type}`,
-  }).returning();
-  ex.track('locations', mobileLocation!.id);
-  const [mobile] = await db.insert(folders).values({ name: 'ZZ TEST Auto Deduct', locationId: mobileLocation!.id, slug: `${run}-${type}-folder` }).returning();
-  ex.track('folders', mobile!.id);
-  return mobile!;
-}

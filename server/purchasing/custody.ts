@@ -21,6 +21,7 @@ import {
   connected,
   getContext,
   fullyInstalled,
+  inventorySource,
   isOriginalStock,
   loadMaterials,
   lockItem,
@@ -98,8 +99,6 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
       await lockItem(tx, itemId);
       const [m] = await loadMaterials(tx, { itemIds: [itemId] }, true);
       if (!m) throw notFound('The source item is no longer available.');
-      if ((change.action === 'reserve' || change.action === 'pull') && fullyInstalled(m))
-        throw conflict('This line is marked installed. Review the installation and existing stock before pulling again.');
       const job = await loadJob(tx, m.projectId);
       const corrections = ['return', 'damage', 'credit', 'restock', 'release', 'archive', 'cleanup'];
       if (
@@ -186,6 +185,17 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
           if (m.quantity < rooms.reduce((n, r) => n + r.quantity, 0))
             throw conflict('The materials quantity changed. Reconcile allocations first.');
         }
+        const stagingStock = change.action === 'stage' && current?.inventoryId && !current.stockDeducted;
+        if (change.action === 'reserve' || change.action === 'pull' || stagingStock) {
+          // The caller must select Inventory in Projects. A matching model,
+          // vendor route or existing legacy reservation never selects it.
+          if (!inventorySource(m)) throw conflict('Mark this line as Inventory in Projects before using stock.');
+          if (fullyInstalled(m)) throw conflict('Review the existing installation before using stock.');
+          const prior = await tx.execute(sql`select 1 from inventory.project_inventory_deductions where project_item_id=${itemId}
+            and result='applied' and restored_at is null union all select 1 from inventory.items where source_item_id=${itemId} limit 1`);
+          if (prior.rows.length || m.locker > 0 || (m.stagedUnits ?? 0) > 0)
+            throw conflict('Reconcile existing project stock, staging or locker counts before using room stock.');
+        }
         const inventoryRow = async (id: string) => {
           const stock = await matchedStock(tx, [m.item, m.model ?? ''], true);
           const source = stock.find((s) => s.id === id);
@@ -196,7 +206,9 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
         };
         const moveStock = async (id: string, delta: number) => {
           const source = await inventoryRow(id);
-          if (delta < 0 && source.available < -delta) throw unavailable();
+          // A room reservation already has priority over unallocated project
+          // promises. The database also guards every other undeducted room lot.
+          if (source.quantity + delta < 0) throw unavailable();
           const after = source.quantity + delta;
           await tx.update(inventory).set({ quantity: after, updatedAt: new Date() }).where(eq(inventory.id, id));
           await tx
@@ -218,15 +230,8 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
         } else if (change.action === 'reserve') {
           const stock = await inventoryRow(change.inventoryId);
           if (stock.available < change.quantity) throw unavailable();
-          if (isClientSupplied(m.status, m.supplier))
-            throw conflict('Do not reserve company stock for client-supplied gear.');
-          const prior = (
-            await tx.execute(sql`select 1 from inventory.project_inventory_deductions where project_item_id=${itemId}
-          and result='applied' and restored_at is null union all select 1 from inventory.items where source_item_id=${itemId} limit 1`)
-          ).rows;
-          if (prior.length || m.locker > 0)
-            throw conflict('Reconcile the existing project folder or locker pull before reserving again.');
-          if (change.quantity > room.remaining || accountedFor(m, rooms) + change.quantity > m.quantity)
+          const covered = Math.max(accountedFor(m, rooms), m.installedUnits ?? 0);
+          if (change.quantity > room.remaining || covered + change.quantity > m.quantity)
             throw conflict('Reserve only the remaining room shortage.');
           const activeOrder =
             await tx.execute(sql`select 1 from purchasing.order_lines l join purchasing.orders o on o.id=l.order_id
@@ -303,13 +308,17 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
               expect('reserved');
               patch.state = 'released';
               break;
-            case 'pull':
+            case 'pull': {
               expect('reserved');
-              if (!current.inventoryId) throw stale();
+              if (!current.inventoryId || current.stockDeducted) throw stale();
+              // Revalidate the exact shelf, retaining its hold through inspection.
+              const source = await inventoryRow(current.inventoryId);
+              if (source.quantity < current.quantity) throw unavailable();
               patch.state = 'received';
               patch.holder = change.holder;
               patch.serial = change.serial;
               break;
+            }
             case 'checkin':
               expect('picked_up');
               patch.state = 'received';
@@ -331,6 +340,7 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
               expect('usable');
               if (current.benchPassed === false || (room.benchRequired && !current.benchPassed))
                 throw conflict('Pass the required bench test first.');
+              if (stagingStock) patch.stockDeducted = true;
               patch.state = 'staged';
               patch.bin = change.bin;
               patch.holder = change.holder;
@@ -373,9 +383,13 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
               break;
             case 'restock':
               expect('usable', 'staged', 'loaded');
-              if (current.benchPassed === false || /client/i.test(m.supplier ?? '') || m.status === 'client supplied')
+              if (current.benchPassed === false || isClientSupplied(m.status, m.supplier))
                 throw conflict('Quarantine failed units and keep client equipment separate from company stock.');
-              await moveStock(change.inventoryId, current.quantity);
+              if (current.inventoryId && change.inventoryId !== current.inventoryId)
+                throw conflict('Return room stock to its original inventory item.');
+              // Supplier receipts add new stock. A pre-stage shelf return only
+              // releases the hold, since it never reduced the physical count.
+              if (!current.inventoryId || current.stockDeducted) await moveStock(change.inventoryId, current.quantity);
               patch.state = 'restocked';
               break;
           }
@@ -387,8 +401,9 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
             .where(and(eq(custody.id, current.id), eq(custody.revision, current.revision)))
             .returning();
           if (!unit) throw stale();
-          // The hold has just been removed. Deduct once in this same transaction.
-          if (change.action === 'pull') await moveStock(current.inventoryId!, -current.quantity);
+          // A split copies the marker. Replays, concurrent stale revisions and
+          // pre-migration lots charged at pull cannot charge a second time.
+          if (stagingStock) await moveStock(current.inventoryId!, -current.quantity);
         }
         [saved] = await tx
           .update(requirements)

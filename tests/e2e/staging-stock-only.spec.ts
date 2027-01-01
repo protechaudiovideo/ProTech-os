@@ -34,12 +34,13 @@ test('warehouse can find an unassigned stock-only line and distinguish a similar
       "insert into projects.feature_settings(id,enabled) values('inventory_app',true) on conflict(id) do update set enabled=true",
     );
     const {
-      rows: [missing, ready],
+      rows: [missing, ready, supplier],
     } = await db.query(
       `
-      insert into projects.items(project_id,item_name,brand,model_part_sku,location,qty_required) values
-      ($1,'Custom 1U panel','Elite Core','RP1U-BLANK-CE','Rack',1),
-      ($1,'Vented 2U panel','Elite Core','VENT-2U','Rack',2) returning id`,
+      insert into projects.items(project_id,item_name,brand,model_part_sku,location,qty_required,last_updated_status_1) values
+      ($1,'Custom 1U panel','Elite Core','RP1U-BLANK-CE','Rack',1,'Inventory'),
+      ($1,'Vented 2U panel','Elite Core','VENT-2U','Rack',2,'Inventory'),
+      ($1,'Vented 2U panel','Elite Core','VENT-2U','Office',1,'Ordered') returning id`,
       [project.id],
     );
     const {
@@ -69,6 +70,7 @@ test('warehouse can find an unassigned stock-only line and distinguish a similar
     const search = page.getByRole('searchbox', { name: 'Search staging' });
     await expect(search).toBeVisible();
     await expect(page.locator('a[href="' + detail(ready.id) + '"]')).toBeVisible();
+    await expect(page.locator('a[href="' + detail(supplier.id) + '"]')).toHaveCount(0);
     await capture('tasks');
     await search.fill('Vented');
     await expect(page.locator('a[href="' + detail(missing.id) + '"]')).toHaveCount(0);
@@ -82,14 +84,16 @@ test('warehouse can find an unassigned stock-only line and distinguish a similar
     await page.getByRole('menuitem', { name: 'Materials list' }).click();
     await expect(page.getByRole('combobox', { name: 'Materials list' })).toBeVisible();
     await page.keyboard.press('Escape');
+    await page.goto(detail(supplier.id));
+    await expect(page.getByRole('heading', { name: /Vented 2U panel/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reserve stock' })).toHaveCount(0);
     await page.goto(detail(missing.id));
     await expect(page.getByRole('heading', { name: /Custom 1U panel/ })).toBeVisible();
     await capture('verify');
     await page.goto(detail(ready.id));
     await expect(page.getByRole('heading', { name: /Vented 2U panel/ })).toBeVisible();
     await capture('reserve');
-    if (phone) await page.getByTestId('section-picker').click();
-    await page.getByTestId('nav-staging').filter({ visible: true }).click();
+    await page.getByTestId('nav-staging').click();
     const check = page.locator('a[href="' + detail(missing.id) + '"]');
     await expect(check).toContainText(/check/i);
     await expect(page.locator('a[href="' + detail(ready.id) + '"]')).toContainText(/reserve/i);

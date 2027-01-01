@@ -96,7 +96,7 @@ it('blocks ambiguous reservations and pulls, but permits release and a return to
   const staff = await loggedIn(admin.email);
   const record = async (change: object, expected = 200) => (await staff.post('/api/inventory/staging')
     .send({ eventId: randomUUID(), change }).expect(expected)).body;
-  const itemId = await projectLine('Not Ordered');
+  const itemId = await projectLine('Inventory');
   const original = await stock('SP-11', label, 2);
   await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true });
   await record({ action: 'plan', itemId, room: 'Study', phase: 'install', quantity: 2, benchRequired: false,

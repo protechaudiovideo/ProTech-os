@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import type { Item } from '@shared/schema/projects';
 import { canStageItem, needsLockerConfirmation } from '@shared/projects/equipment-status';
 import { apiRequest, queryClient } from '../lib/queryClient';
+import { materialError, stageSnapshot, type StageItem } from '../lib/material-inventory';
 import { ToastAction } from '@/components/ui/toast';
 import { toast } from '@/hooks/use-toast';
 import {
@@ -10,21 +11,21 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
-type Change = { before: Item; saved: Item };
-type Operation = { stage: Item[] } | { undo: Change[] };
+export type { StageItem } from '../lib/material-inventory';
+type Previous = Pick<StageItem, 'inBinReady' | 'pickupLocation1'>;
+type Change = { before: Previous; saved: Item };
+type Operation = { stage: StageItem[] } | { undo: { before: Previous; saved: StageItem }[] };
 
-async function saveStage(current: Item, restore?: Item): Promise<Change> {
+async function saveStage(current: StageItem, restore?: Previous): Promise<Change> {
   const response = await apiRequest('PATCH', '/api/items/' + current.id, {
     inBinReady: restore ? restore.inBinReady : 'Yes',
     pickupLocation1: restore ? restore.pickupLocation1 : 'Locker',
-    expectedStage: {
-      updatedAt: current.updatedAt,
-      inBinReady: current.inBinReady ?? null,
-      pickupLocation1: current.pickupLocation1 ?? null,
-    },
+    expectedStage: stageSnapshot(current),
   });
   const saved: Item = await response.json();
-  if (saved.id !== current.id) throw new Error('Could not verify the saved item.');
+  if (saved.id !== current.id || saved.inBinReady !== (restore ? restore.inBinReady : 'Yes')) {
+    throw new Error('Could not verify the saved item.');
+  }
   return { before: current, saved };
 }
 
@@ -40,19 +41,18 @@ async function perform(operation: Operation) {
     const batch = await Promise.allSettled(jobs.slice(i, i + 4).map(run => run()));
     for (const entry of batch) {
       if (entry.status === 'fulfilled') saved.push(entry.value);
-      else {
-        let message = 'Refresh the list and check the item before retrying.';
-        try { message = JSON.parse(entry.reason.message.replace(/^\d+: /, '')).message || message; }
-        catch { /* Network errors may not have a response body. */ }
-        errors.push(message);
-      }
+      else errors.push(materialError(entry.reason));
     }
   }
   return { saved, errors };
 }
 
-export function useProjectStaging(projectId: string, deselect: (ids: string[], selected: boolean) => void) {
-  const [confirmation, setConfirmation] = useState<Item[]>([]);
+export function useProjectStaging(
+  projectId: string,
+  deselect: (ids: string[], selected: boolean) => void,
+  refresh?: () => Promise<void>,
+) {
+  const [confirmation, setConfirmation] = useState<StageItem[]>([]);
   const locked = useRef(false);
   const mutation = useMutation({
     mutationFn: perform,
@@ -63,17 +63,22 @@ export function useProjectStaging(projectId: string, deselect: (ids: string[], s
       if (!undoing) deselect(Array.from(byId.keys()), false);
       const key = ['/api/projects', projectId, 'items'];
       queryClient.setQueryData<Item[]>(key, data => data?.map(row => byId.get(row.id) ?? row));
-      for (const id of byId.keys()) void queryClient.invalidateQueries({ queryKey: ['/api/items', id] });
-      await Promise.all([
+      // A conflict or a lost response can also mean the row changed on the server.
+      const attempted = 'stage' in operation ? operation.stage : operation.undo.map(change => change.saved);
+      const refreshed = await Promise.allSettled([
+        ...attempted.map(({ id }) => queryClient.invalidateQueries({ queryKey: ['/api/items', id] })),
         queryClient.invalidateQueries({ queryKey: key }),
         queryClient.invalidateQueries({ queryKey: ['/api/projects', projectId], exact: true }),
         queryClient.invalidateQueries({ queryKey: ['/api/projects'], exact: true }),
+        refresh?.(),
       ]);
+      const refreshError = refreshed.some(result => result.status === 'rejected');
       const amount = saved.length + (saved.length === 1 ? ' item' : ' items');
       toast({
         title: !saved.length ? (undoing ? 'Could not undo staging' : 'Could not stage equipment')
           : undoing ? amount + ' restored' : amount + ' staged · Locker',
-        description: errors.length ? errors.length + ' unconfirmed. ' + errors[0] : undefined,
+        description: errors.length ? errors.length + ' unconfirmed. ' + errors[0]
+          : refreshError ? 'Refresh the list to see the latest counts.' : undefined,
         variant: errors.length && !saved.length ? 'destructive' : 'default',
         duration: 8000,
         action: !undoing && saved.length ? (
@@ -82,13 +87,13 @@ export function useProjectStaging(projectId: string, deselect: (ids: string[], s
       });
     },
     onSettled: () => { locked.current = false; },
-  });
+  }, queryClient);
   function run(operation: Operation) {
     if (locked.current) return;
     locked.current = true;
     mutation.mutate(operation);
   }
-  function stageItems(items: Item[]) {
+  function stageItems(items: StageItem[]) {
     const stage = items.filter(item => canStageItem(item) && item.inBinReady !== 'Yes');
     if (!stage.length || locked.current) return;
     if (stage.some(needsLockerConfirmation)) setConfirmation(stage);
@@ -98,6 +103,7 @@ export function useProjectStaging(projectId: string, deselect: (ids: string[], s
   const first = conflicts[0];
   return {
     stageItems,
+    undoItem: (current: StageItem, previous: Previous) => run({ undo: [{ saved: current, before: previous }] }),
     pending: mutation.isPending,
     dialog: (
       <AlertDialog open={!!first} onOpenChange={open => { if (!open) setConfirmation([]); }}>

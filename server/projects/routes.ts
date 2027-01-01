@@ -52,6 +52,7 @@ import {
   type InsertProject,
 } from "@shared/schema/projects";
 import { z } from "zod";
+import { inventorySource, unreservedCopy } from "./stock-stage";
 import { EQUIPMENT_STATUSES, HUMAN_REQUIRED_CODE, marksStagedOrInstalled, normalizeEquipmentStatus } from "@shared/projects/equipment-status";
 import { isDToolsConfigured, fetchDToolsProductLibrary, type DToolsProductEntry } from "./dtools";
 import { ensureDToolsImportSchema, getDToolsImportStatus } from "./dtools-import";
@@ -90,7 +91,12 @@ import {
 // quantities and notes, but never marks a line staged or installed, and never sets partial staged/installed counts.
 function humanRequired(req: any, change: Record<string, unknown>, before?: Record<string, unknown> | null) {
   const via = req?.principal?.via;
-  if (via === "session" || !marksStagedOrInstalled(change, before)) return null;
+  if (via === "session") return null;
+  const fromStock = inventorySource(String(before?.lastUpdatedStatus1 ?? ""));
+  if ((!fromStock && inventorySource(String(change.lastUpdatedStatus1 ?? ""))) ||
+      (fromStock && change.inBinReady !== undefined && change.inBinReady !== before?.inBinReady))
+    return { message: "Choose Inventory and change stock staging in Projects as a person.", code: HUMAN_REQUIRED_CODE };
+  if (!marksStagedOrInstalled(change, before)) return null;
   return { message: "Only a person can mark equipment staged or installed. Ask Mike or a technician to confirm it in the app.", code: HUMAN_REQUIRED_CODE };
 }
 
@@ -1130,6 +1136,8 @@ export async function registerRoutes(
 
       let pickupOptions: string[] | undefined;
       const loadPickupOptions = async () => (pickupOptions ??= await activePickupLocationOptions());
+      if (inventorySource(itemData.lastUpdatedStatus1) && itemData.inBinReady?.trim().toLowerCase() === "yes")
+        return res.status(409).json({ code: "stage_stock_review", message: "Save the Inventory item first, then mark it staged." });
       const stagedNow = await stageAtLocker(itemData, undefined, loadPickupOptions);
       if (PICKUP_FIELDS.some(field => itemData[field] !== undefined)) {
         const pickupError = applyPickupRules(itemData, await loadPickupOptions(), null, stagedNow);
@@ -1351,7 +1359,7 @@ export async function registerRoutes(
       const user = (req as any).user;
       const { id, createdAt, updatedAt, ...rest } = original as any;
       const newItem = await storage.createItem({
-        ...rest,
+        ...unreservedCopy(rest),
         updatedByUserId: user?.claims?.sub || null,
       });
       res.status(201).json(visibleItem(req, newItem));

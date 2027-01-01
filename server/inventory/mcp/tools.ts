@@ -48,7 +48,16 @@ const logsQuery = z.object({
     startDate: z.string().optional(), endDate: z.string().optional(),
   }).default({}),
 });
-const itemUpdates = insertItemSchema.partial().extend(inventoryQuantityGuards);
+const itemFields = insertItemSchema.omit({ sourceItemId: true });
+const itemUpdates = itemFields.partial().extend(inventoryQuantityGuards);
+// Reject forged transfer IDs before Zod can strip unrecognized input keys.
+const stockInput = (schema: z.ZodTypeAny) => z.preprocess((data, ctx) => {
+  if (data && typeof data === "object" && "sourceItemId" in data) {
+    ctx.addIssue({ code: "custom", message: "The Projects source item is read-only." });
+    return z.NEVER;
+  }
+  return data;
+}, schema);
 const userUpdates = z.object({
   role: z.enum(["admin", "technician", "viewer"]).optional(),
   isDisabled: z.boolean().optional(),
@@ -101,7 +110,7 @@ export const inventoryTools: InventoryTool[] = [
     }).default({}) })),
   read("check_availability", "Check counts by product name, including project folders, room reservations, exact shelf links and earlier job promises. Available excludes held units. A name may cover multiple models. Use inventory_staging to verify exact stock before reserving it for a room.", "/api/availability",
     z.object({ query: z.object({ q: z.string().min(2).max(100) }) })),
-  read("get_item", "Read one inventory item's original name, area, productGroup, catalog match, derived rackArtwork and power evidence. Use catalog.product.name only for linked items. Verify model, variant and length before accepting a suggestion. A standalone item may retain a dismissedCandidate.", "/api/items/:id", idArgs),
+  read("get_item", "On counted stock, quantity is on hand, promisedQuantity is reserved and availableQuantity excludes holds. Read one inventory item's original name, area, productGroup, catalog match, derived rackArtwork and power evidence. Use catalog.product.name only for linked items. Verify model, variant and length before accepting a suggestion. A standalone item may retain a dismissedCandidate.", "/api/items/:id", idArgs),
   write("set_catalog_link", "Link one inventory item to an active product. Set data.productId to a verified catalog.product.id from inventory_get_item or product ID from crm_search_catalog. Pass null to unlink or dismiss a suggestion and keep the item standalone. Preserves stock, original name and catalog records. Read back with inventory_get_item.", "PATCH", "/api/items/:id/catalog", editArgs(inventoryCatalogInput)),
   read("read_item_image", "Read an item's saved product photo as an MCP image for visual inspection.", "/api/items/:id", idArgs),
   read("find_item_by_barcode", "Find an inventory item by barcode.", "/api/items/barcode/:barcode", z.object({ barcode: id })),
@@ -109,8 +118,8 @@ export const inventoryTools: InventoryTool[] = [
   read("filter_items_by_tags", "Filter a folder's items by comma-separated tags.", "/api/items/filter-by-tags",
     z.object({ query: z.object({ folderId: id, tags: z.string() }) })),
   read("list_low_stock", "Read items requiring replenishment.", "/api/items/low-stock"),
-  write("create_item", "Create an item with quantity, condition, group, barcode, tags, wire length, costs and low-stock settings. Returns power evidence and rackArtwork separately from the stock photo.", "POST", "/api/items", dataArgs(insertItemSchema)),
-  write("update_item", "Update item details, quantity, consumable/project status, tracking mode, tags, prices or low-stock dismissal. For quantity-only changes or undo, include data.expectedQuantity and data.expectedUpdatedAt from the last read or successful write. On conflict, reread the item before adjusting it. Audit logs and alerts are always enabled. Returns updated rackArtwork and power evidence.", "PATCH", "/api/items/:id", editArgs(itemUpdates)),
+  write("create_item", "Create an item with quantity, condition, group, barcode, tags, wire length, costs and low-stock settings. Returns power evidence and rackArtwork separately from the stock photo.", "POST", "/api/items", dataArgs(stockInput(itemFields))),
+  write("update_item", "Update item details, quantity, consumable/project status, tracking mode, tags, prices or low-stock dismissal. For quantity-only changes or undo, include data.expectedQuantity and data.expectedUpdatedAt from the last read or successful write. On conflict, reread the item before adjusting it. Audit logs and alerts are always enabled. Returns updated rackArtwork and power evidence.", "PATCH", "/api/items/:id", editArgs(stockInput(itemUpdates))),
   { ...write("duplicate_item", "Copy an item to a specified folder, preserving its details but not its source-project identity.", "POST", "/api/items",
     z.object({ id, targetFolderId: id, name: z.string().min(1).optional() })), duplicate: true },
   write("delete_item", "Permanently delete an item; obtain user approval first.", "DELETE", "/api/items/:id", idArgs, false, true),
@@ -135,13 +144,13 @@ export const inventoryTools: InventoryTool[] = [
   write("delete_user", "Delete a user; obtain user approval first. Existing self-deletion restrictions apply.", "DELETE", "/api/users/:id", idArgs, true, true),
   read("list_audit_logs", "Read audit history, optionally filtered by user, entity and dates.", "/api/audit-logs", logsQuery),
   read("export_audit_logs_csv", "Export the full audit history as CSV text.", "/api/audit-logs/export"),
-  write("sync_project_item", "Apply a Projects webhook event using the server's integration credential. May move/create/delete inventory according to project status; obtain approval first.", "POST", "/api/integrations/projects/webhook",
-    dataArgs(projectWebhookSchema), true, true),
-  read("list_project_deductions", "Read the Projects deduction ledger and current revertMode (flag or restore), filtered by result, project ID or project name. Includes cycle and restore records.", "/api/integrations/projects/deductions",
+  write("sync_project_item", "Check a legacy Projects status delivery for conflicts. Returns no_action or needs_review without changing stock. To reserve stock, mark the line Inventory in Projects. Staging deducts it once.", "POST", "/api/integrations/projects/webhook",
+    dataArgs(projectWebhookSchema), true),
+  read("list_project_deductions", "Read the Projects deduction ledger and current revertMode (flag or restore), filtered by result, project ID or project name. Includes staging, cycle and restore records. Only an explicit human stage of an Inventory line deducts it. Legacy revertMode applies to historical departures.", "/api/integrations/projects/deductions",
     z.object({ query: deductionListSchema.default({} as never) })),
-  write("link_project_item", "Explicitly map a Projects item to an inventory item, then retry a pending deduction exactly once. This can deduct stock.", "POST", "/api/integrations/projects/links",
+  write("link_project_item", "Link a Projects item to a stock row for matching only. A person must choose Inventory in Projects to reserve it and mark it Staged to deduct stock once.", "POST", "/api/integrations/projects/links",
     dataArgs(deductionLinkSchema), false, true),
-  write("retry_project_deduction", "Retry the latest needs_match or needs_review Projects deduction using its original quantity. Applied and ignored cycles never deduct again.", "POST",
+  write("retry_project_deduction", "Check the latest legacy deduction or unresolved conflict. This compatibility action cannot deduct stock. Use inventory_reservation_overview to review staging.", "POST",
     "/api/integrations/projects/deductions/:projectItemId/retry", z.object({ projectItemId: z.string().min(1).max(500) }), false, true),
   read("list_project_deduction_flags", "List revert review flags by project or Projects item; defaults to unresolved flags. Includes missing restore-target reviews; listing never changes inventory.", "/api/integrations/projects/deduction-flags",
     z.object({ query: deductionFlagListSchema.default({} as never) })),

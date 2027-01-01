@@ -63,7 +63,8 @@ async function fixture() {
   const staging = '/api/inventory/staging';
   const record = (change: object) => buyer.post(staging).send({ eventId: randomUUID(), change }).expect(200);
   const plan = async () => {
-    await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true });
+    await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true })
+      .onConflictDoUpdate({ target: featureSettings.id, set: { enabled: true } });
     await record({
       action: 'plan',
       itemId,
@@ -203,8 +204,10 @@ it('keeps legacy coverage while planning rooms, updates open quantities, and cou
   await f.set({ lastUpdatedStatus1: 'Client-Supplied' });
   await f.buyer.post('/api/inventory/staging').send({ eventId: randomUUID(), change: reserve }).expect(409);
   await f.set({ lastUpdatedStatus1: 'Not Ordered' });
-  await f.record(reserve);
-  await f.patch({ lastUpdatedStatus1: 'Onsite', qtyStaged: null });
+  await f.buyer.post('/api/inventory/staging').send({ eventId: randomUUID(), change: reserve }).expect(409);
+  await f.patch({ lastUpdatedStatus1: 'Inventory', qtyStaged: null });
+  const held = await f.record(reserve);
+  await f.buyer.patch('/api/projects/items/' + f.itemId).send({ lastUpdatedStatus1: 'Onsite' }).expect(409);
   expect(await f.demand()).toEqual([]);
   await f.record({
     action: 'receive',
@@ -223,6 +226,14 @@ it('keeps legacy coverage while planning rooms, updates open quantities, and cou
     proof: 'Second delivery',
     keepBox: true,
   });
+  const step = async (action: string, extra: object) => {
+    const board: WarehouseBoard = (await f.buyer.get('/api/inventory/staging').query({ projectId: f.projectId }).expect(200)).body;
+    const lot = board.items[0]!.rooms[0]!.lots.find(l => l.id === held.body.custodyId)!;
+    await f.record({ action, custodyId: lot.id, revision: lot.revision, ...extra });
+  };
+  await step('pull', { proof: 'Stock count', holder: 'Cart' });
+  await step('inspect', { proof: 'Checked', keepBox: true });
+  await step('stage', { holder: 'Crew', bin: 'A' });
   await f.patch({ lastUpdatedStatus1: 'Onsite', qtyFromLocker: 1 });
   expect(await f.demand()).toMatchObject([{ needed: 1, toOrder: 1 }]);
   const remainder = await f.prepare();

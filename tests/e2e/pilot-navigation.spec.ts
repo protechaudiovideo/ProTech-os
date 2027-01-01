@@ -58,7 +58,10 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
       if (name === 'Opportunities') {
         await expect(page.getByRole('menuitem', { name: 'Engineering' })).toBeVisible();
       }
-      await expect(page.getByRole('menuitem', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+      if (name === 'Staging') {
+        await expect(page.getByRole('menuitem', { name: /Staging|Project reservations|Organize/ })).toHaveCount(0);
+      }
+      await expect(page.getByRole('menuitem', { name: name === 'Staging' ? 'Inventory' : name, exact: true })).toHaveAttribute('aria-current', 'page');
       await page.getByRole('menuitem', { name: next, exact: true }).click();
     } else {
       await sections.getByRole('link', { name: next, exact: true }).click();

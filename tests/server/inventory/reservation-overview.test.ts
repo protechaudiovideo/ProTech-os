@@ -69,7 +69,8 @@ describe("Inventory reservation overview", () => {
       { ...row, id: "empty", line_count: "0", unit_count: "0" },
     ] }).mockResolvedValueOnce({ rows: [
       { id: "x", project_id: "a", project_name: "Oak", item_name: "Switch", qty: 2, inventory_item_id: "stock" },
-    ] }).mockResolvedValueOnce({ rows: [{projectId:"a",projectName:"Oak",reserved:1,pulled:2}] });
+    ] }).mockResolvedValueOnce({ rows: [{projectId:"a",projectName:"Oak",reserved:1,pulled:2}] })
+      .mockResolvedValue({ rows: [] });
     const { body } = await client().get(path).expect(200);
     expect(body.roomStock).toEqual([{projectId:"a",projectName:"Oak",reserved:1,pulled:2}]);
     expect(body.folders).toMatchObject([
