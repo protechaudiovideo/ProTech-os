@@ -121,7 +121,7 @@ test('the catalog is edited here: managers add and change products; technicians 
 test('rack metadata leaves supplier actions and keyboard-focused product fields clear', async ({ page, isMobile }) => {
   await login(page, 'admin@e2e.test');
   const product = {
-    id: 'rack-item', name: 'Receiver', brand: 'Denon', model: 'AVR-X6800H', partNumber: 'AVR-X6800H',
+    id: 'rack-item', name: 'Source receiver', displayName: 'Receiver', brand: 'Denon', model: 'AVR-X6800H', partNumber: 'AVR-X6800H',
     category: 'Audio', rackUnits: 4, depthIn: 18, watts: 690, weightLb: 38, isActive: true,
     imageUrl: '/rack-art/avr-s970h.webp', unitPriceCents: 639900, supplier: 'ADI',
   };
@@ -130,6 +130,8 @@ test('rack metadata leaves supplier actions and keyboard-focused product fields 
   }));
   await page.goto('/products');
   const row = page.getByTestId('row-product-rack-item');
+  await expect(row.getByText('Receiver', { exact: true })).toBeVisible();
+  await expect(row.getByText('AVR-X6800H', { exact: true })).toBeVisible();
   const supplier = row.getByRole('combobox', { name: 'Supplier for Receiver' });
   for (const width of isMobile ? [320, 393] : [820, 1440]) {
     await page.setViewportSize({ width, height: isMobile ? 568 : 720 });

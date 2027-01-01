@@ -65,7 +65,11 @@ describe("Inventory catalog links", () => {
     await db.execute(sql`insert into proposals.products(id,tenant_id,core_product_id,name,sku,sku_norm,pricing_status,search_text,created_at,updated_at)
       values ('curated','protech',${product.id},'Sonos Amplifier','Sonos-Amp','sonos-amp','verified','','now','now')`);
     const read = async () => (await client.get(url).expect(200)).body;
+    const manager = await createUser({ email: "catalog@example.test", role: "admin" });
+    const directory = await loggedIn(manager.email);
+    const list = async (q: string) => (await directory.get("/api/crm/products").query({ q }).expect(200)).body.items;
     const row = await read();
+    expect(await list("Amplifier")).toMatchObject([{ displayName: row.catalog.product.name, name: product.name }]);
     expect(row).toMatchObject({ name: "Sonos Amp", quantity: 0, area: "stock", catalog: {
       status: "linked", source: "exact", product: { id: product.id, name: "Sonos Amplifier", productUrl: null },
     } });
@@ -84,7 +88,13 @@ describe("Inventory catalog links", () => {
     await db.execute(sql`update proposals.products set unit='pair' where id='curated'`);
     expect((await read()).catalog).toBeNull();
     await db.execute(sql`update proposals.products set is_active=false where id='curated'`);
-    expect((await read()).catalog.product.name).toBe(product.name);
+    expect((await read()).catalog.product.name).toBe("Sonos AMP");
+    expect(await list("Sonos-Amp")).toMatchObject([{ displayName: "Sonos AMP", partNumber: product.partNumber }]);
+    await db.execute(sql`update proposals.products set is_active=true, unit='ea' where id='curated'`);
+    await db.update(products).set({ name: "Sonos Amp", nameOverride: true }).where(eq(products.id, product.id));
+    expect((await read()).catalog.product.name).toBe("Sonos Amp");
+    expect(await list("Sonos-Amp")).toMatchObject([{ displayName: "Sonos Amp" }]);
+    expect(await search("q=sonos-amp&limit=1")).toHaveLength(1);
     expect(await db.select().from(inventoryCatalogLinks)).toEqual([]);
     expect(await db.select().from(items).where(eq(items.id, item.id))).toEqual([item]);
   });

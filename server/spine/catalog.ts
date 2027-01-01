@@ -17,7 +17,7 @@ import { atLeast } from '@shared/modules';
 import { products, type Product } from '@shared/schema';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
-import { conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
@@ -149,7 +149,7 @@ export function versionedProduct(row: Product) {
   const { rackArtwork, power, manufacturerSpecs, ...product } = catalogProduct(row);
   // Derived evidence never masks a concurrent change to the saved power field.
   const saved = { ...product, rack: { ...product.rack, watts: row.watts } };
-  return { ...product, rackArtwork, power, manufacturerSpecs, version: sha256(JSON.stringify([saved, row.updatedAt, row.editedAt])) };
+  return { ...product, rackArtwork, power, manufacturerSpecs, nameOverride: row.nameOverride, version: sha256(JSON.stringify([saved, row.updatedAt, row.editedAt])) };
 }
 
 export async function createProduct(db: Db, req: Request, body: Partial<z.infer<typeof productInput>> & { name: string }, requestId?: string) {
@@ -174,16 +174,20 @@ export async function createProduct(db: Db, req: Request, body: Partial<z.infer<
 }
 
 type ProductEdit = { kind: 'rack'; body: z.infer<typeof rackFieldsInput> }
-  | { kind: 'metadata'; body: Partial<z.infer<typeof productInput>> };
+  | { kind: 'metadata'; body: Partial<z.infer<typeof productInput>>; preserveSourceUpdates?: boolean };
 
 export async function editProduct(db: Db, req: Request, id: string, edit: ProductEdit, expectedVersion?: string) {
   const p = currentPrincipal(req);
   if (!(edit.kind === 'rack' ? canEditRackFields(p) : canEditCatalog(p))) throw forbidden();
+  const nameOnly = edit.kind === 'metadata' && edit.preserveSourceUpdates === true;
+  if (nameOnly && (!expectedVersion || !edit.body.name || Object.keys(edit.body).length !== 1)) {
+    throw badRequest('preserveSourceUpdates requires an expectedVersion and only a name change.');
+  }
   return db.transaction(async tx => {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound();
     if (expectedVersion && versionedProduct(before).version !== expectedVersion) throw conflict('Product changed. Read it again before editing.');
-    // Local sourcing choices must not freeze other D-Tools fields.
+    // Sourcing and opt-in title edits preserve existing ownership, including an earlier D-43 edit.
     const sourcingOnly = Object.keys(edit.body).every(key => key === 'supplier' || key === 'productUrl');
     // The rack size form sends every field. Don't turn an unchanged model
     // default into a permanent wattage override when another field changes.
@@ -194,7 +198,8 @@ export async function editProduct(db: Db, req: Request, id: string, edit: Produc
       : {
           ...edit.body,
           ...(edit.body.supplier !== undefined ? { supplierOverride: true } : {}),
-          ...(sourcingOnly ? {} : { editedAt: new Date(), editedById: p.userId }),
+          ...(nameOnly ? { nameOverride: true } : {}),
+          ...(sourcingOnly || nameOnly ? {} : { editedAt: new Date(), editedById: p.userId }),
           updatedAt: new Date(),
         };
     const [row] = await tx.update(products).set(values).where(eq(products.id, id)).returning();
@@ -202,8 +207,9 @@ export async function editProduct(db: Db, req: Request, id: string, edit: Produc
     if (edit.kind === 'rack') {
       await audit(tx, req, { module: 'crm', action: 'product.rack_fields', entity: 'product', entityId: id, before: catalogProduct(before).rack, after: catalogProduct(row).rack });
     } else {
+      const after = nameOnly ? { name: row.name, nameOverride: row.nameOverride } : edit.body;
       await audit(tx, req, { module: 'crm', action: 'product.updated', entity: 'product', entityId: id,
-        before: Object.fromEntries(Object.keys(edit.body).map(k => [k, before[k as keyof Product]])), after: edit.body });
+        before: Object.fromEntries(Object.keys(after).map(k => [k, before[k as keyof Product]])), after });
     }
     return row;
   });

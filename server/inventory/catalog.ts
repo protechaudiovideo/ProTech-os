@@ -7,6 +7,7 @@ import { auditLogs, folders, inventoryCatalogLinks, items, locations, type Item 
 import type { Db } from "../db";
 import { badRequest, notFound } from "../lib/http";
 import { PROTECH_TENANT } from "../proposals/services/tenants";
+import { catalogTitle } from "../spine/catalog-title";
 import { moveAuditSource } from "./audit-source";
 import { db } from "./db";
 
@@ -29,7 +30,7 @@ async function productsFor(reader: Reader, ids: string[], stock: Item[]): Promis
   const brands = [...new Set(stock.map(item => key(item.name).split(" ")[0]))];
   const numbers = [...new Set(stock.flatMap(item => [key(item.name), key(item.barcode)]).filter(Boolean))];
   const result = await reader.execute<Candidate>(sql`
-    SELECT c.id, coalesce(nullif(trim(p.name), ''), c.name) AS name, c.brand, c.model,
+    SELECT c.id, ${catalogTitle(sql`c`, sql`p.name`)} AS name, c.brand, c.model,
            c.part_number AS sku, c.category, c.upc,
            CASE WHEN p.unit IS NULL OR lower(trim(p.unit)) IN ('ea', '') THEN c.sell_unit
                 ELSE p.unit END AS unit,

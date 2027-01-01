@@ -1,3 +1,4 @@
+import { productTitle } from '../spine/catalog-title';
 import { callDetail } from './call-media';
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
 // token's user needs Customers view or edit like anyone else.
@@ -290,13 +291,13 @@ registerTool({
 
 registerTool({
   name: 'crm_products', module: 'crm', access: 'read', strictInput: true,
-  description: 'Search catalog by model, brand, name, part number, supplier, category or exact ID. Includes supplier and productUrl. Active by default. No cost or price fields.',
+  description: 'Search catalog by model, brand, name, part number, supplier, category or exact ID. Use displayName for the shared Products and linked Inventory title. Includes saved name, supplier and productUrl. Active by default. No cost or price fields.',
   input: { ...lookup, includeInactive: z.boolean().optional() },
   async handler({ id, query, includeInactive, offset, limit }, { db }) {
-    const rows = await db.select({ id: products.id, name: products.name, brand: products.brand, model: products.model,
+    const rows = await db.select({ id: products.id, name: products.name, displayName: productTitle, brand: products.brand, model: products.model,
       partNumber: products.partNumber, category: products.category, supplier: products.supplier, productUrl: products.productUrl, active: products.isActive })
       .from(products).where(and(id ? eq(products.id, id) : undefined, includeInactive ? undefined : eq(products.isActive, true),
-        query ? or(...[products.brand, products.model, products.name, products.partNumber, products.category, products.supplier].map(c => ilike(c, like(query)))) : undefined))
+        query ? or(ilike(productTitle, like(query)), ...[products.brand, products.model, products.name, products.partNumber, products.category, products.supplier].map(c => ilike(c, like(query)))) : undefined))
       .orderBy(products.brand, products.model, products.id).limit(limit + 1).offset(offset);
     return resultsPage(rows, limit, offset);
   },
