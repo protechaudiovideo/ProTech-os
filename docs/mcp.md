@@ -18,6 +18,12 @@ For an owner question, check the exact page in **Open Questions for Ben** and th
 
 Use `crm_projects` with an exact project number when available. Search matches literal text regardless of case. Exact project numbers rank first, followed by exact job names, exact customer names and partial matches. Ranking happens before pagination. Supply `status` and `customerId` when known. Multiple jobs can match even an exact name. Confirm the project ID and property before attaching work. The lookup never links records or returns prices.
 
+### [ProTech Connect](features/protech-connect.md)
+
+An administrator on both the Connect staff and host lists can call `connect_status` with `{}` using a token with CRM read access. It reports whether Connect, private routing and outbound delivery are enabled and whether encryption and a retention period are configured. Verify provider access and playback separately. Keep private routing protections in place when disabling new calls.
+
+Agents cannot inspect or join working sessions, read recaps, open review copies, send invitations, record consent or grant control. Participants use their own signed-in job page for private reviews and Zoom for attended control. A transcript cannot authorize a follow-up or accept a handoff. Only the signed-in owner can select an action for the private Inbox. Inbox tools cannot post, list, read or answer those reminders.
+
 ### Customer profile history
 
 Admin users with CRM read scope can check `crm_profile_history` by customer and `crm_profile_revision` by exact source and revision. These tools identify the source, time, revision and integrity result. Only a signed-in administrator can open the saved private text at the returned path. The parent record controls availability after removal. No tool imports, restores over a newer record or bypasses current access.

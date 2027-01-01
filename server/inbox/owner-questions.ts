@@ -1,8 +1,9 @@
 // Restricted, on-demand projection of individual Open Questions for Ben.
 // A producer may prepare a question. Only the owner can answer it in a signed-in
 // Inbox. Recording an observed result does not execute the requested work.
-import { and, eq, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { REVIEW_SOURCE, reviewPath } from '../connect/review';
 import { apiTokens, inboxItems, type InboxItem } from '@shared/schema';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
@@ -17,14 +18,15 @@ export const OWNER_SOURCE = 'owner-register';
 const prefix = OWNER_SOURCE + ':';
 const ownerKey = (page: string) => prefix + page;
 export const reservedOwnerKey = (key: string) => key.toLowerCase().startsWith(prefix);
-export const otherThanOwner = () => ne(inboxItems.source, OWNER_SOURCE);
+export const otherThanOwner = () => and(ne(inboxItems.source, OWNER_SOURCE), ne(inboxItems.source, REVIEW_SOURCE))!;
 const missing = () => notFound('That inbox item does not exist.');
 const empty = () => forbidden('This workflow requires the active company owner.');
 export async function ownerSession(db: Db, p?: Principal) {
   return p?.via === 'session' && (await isOperationsOwner(db, p)) ? p.userId : undefined;
 }
 export function visibleTo(ownerId?: string) {
-  return ownerId ? or(otherThanOwner(), eq(inboxItems.createdById, ownerId)) : otherThanOwner();
+  return ownerId ? or(otherThanOwner(), and(eq(inboxItems.source, OWNER_SOURCE), eq(inboxItems.createdById, ownerId)),
+    isNotNull(reviewPath(ownerId))) : otherThanOwner();
 }
 
 // SQL errors can include record text. They must not reach a tool error or a

@@ -1,3 +1,4 @@
+import JobConnect from '@/connect/JobConnect';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
@@ -129,6 +130,7 @@ export function JobHubPage({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        actions={user && <JobConnect jobId={id} userId={user.id} kickoff={tab === 'kickoff'} />}
         className="mb-3"
         title={p.customerId && p.customerName
           ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-client">{p.customerName}</Link>

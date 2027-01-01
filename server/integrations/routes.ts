@@ -244,6 +244,10 @@ export function integrationWebhookRoutes(db: Db) {
     const secret = env().FIREFLIES_WEBHOOK_SECRET;
     if (!secret) throw notFound();
     if (!secretMatches(String(req.params.secret), secret)) throw forbidden();
+    // Historical V1 URL delivery cannot stand in for a signed V2 event.
+    const event = req.body?.event ?? req.body?.eventType ?? req.body?.event_type;
+    if (event !== 'Transcription completed' &&
+        !firefliesSignatureOk((req as RawReq).rawBody, req.get('x-hub-signature'), secret)) throw forbidden();
     await fireflies(req, res);
   });
   r.post('/fireflies', async (req, res) => {

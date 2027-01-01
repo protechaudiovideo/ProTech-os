@@ -37,3 +37,6 @@ export * from './inquiries';
 export * from './job-handover';
 export * from './project-notes';
 export * from './conduit';
+export * from './connect';
+export * from './connect-recaps';
+export * from './connect-views';

@@ -2,6 +2,8 @@
 
 Open the project’s **Kickoff** tab or use **Open kickoff package** in **Readiness**. A direct link uses `/projects/<job ID>?tab=kickoff`. The project keeps the familiar four checklist rows. For a native accepted proposal those rows reflect recorded evidence and cannot be ticked by hand. Jobs without a native handoff retain the manual workflow.
 
+An invited team can use [ProTech Connect](protech-connect.md) for a private discussion and shared drawings. The assigned manager still records the discussion and accepts the current package here.
+
 ## Taking over a sold job
 
 1. Assign the responsible project manager. The assignment uses an active account ID. A name alone cannot prove who reviewed the work. A transfer starts a new review and meeting for the incoming manager.

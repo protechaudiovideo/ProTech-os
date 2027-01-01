@@ -1016,6 +1016,13 @@
       "when": 1797541500144,
       "tag": "0144_custody_stock_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797541500145,
+      "tag": "0145_connect",
+      "breakpoints": true
     }
   ]
 }
