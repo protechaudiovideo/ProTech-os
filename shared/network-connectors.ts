@@ -32,6 +32,8 @@ export interface NetworkProfile {
   ports: NetworkConnector[];
   modem?: boolean;
   positionUnknown?: boolean;
+  /** Only the Amp has a reviewed downstream role here. No fixed in/out jack. */
+  sonos?: 'amp' | 'player';
 }
 
 const c4 = 'https://docs.control4.com/docs/product/';
@@ -98,25 +100,37 @@ function register(resolve: typeof controlProfiles, names: string[]) {
 }
 register(avrProfiles, ['AVR-X2800H','AVR-S970H','AVR-S980H','AVR-X3900H','AVR-X6800H',
   'CINEMA 50','STEREO 70s','AV 20','AV 30','EA-MINI-5.1D-200']);
-register(controlProfiles, ['CORE 1','CORE 5','EA-COM-DSP-8-4','MP-M80','SPA-QF 60X4',
+register(controlProfiles, ['CORE Lite','CORE 1','CORE 5','CP4','Core 110f v2','EA-COM-DSP-8-4','MP-M80','SPA-QF 60X4',
   'CORE 8 FLEX','Core 110f','Core Nano','QIO-GP8X8','QIO-ML2X2']);
 register(proProfiles, ['CS168','DSP 2-750 MKIII','ESP-880A','HEOS AMP HS2','KA02 I','KA04','KA18',
   'KA68','Kommander-KA28','Kommander-KA34','LEA-CONNECT-354','LEA-CONNECT-168D','MA4',
   'EA-300-LYNK','X32 RACK','XR18']);
-register(soundProfiles, ['EA-AMP-HYB-2D-1000','EA-RSP-2D-200','EA-RSP-8D-100','EA-RSP-12D-100','EA-RSP-16D-100',
+register(soundProfiles, ['Port','Connect:Amp','EA-AMP-HYB-2D-1000','EA-RSP-2D-200','EA-RSP-8D-100','EA-RSP-12D-100','EA-RSP-16D-100',
   'PROA125.1','PROA125.2','PROA125.4','PROA250.1','PROA250.2','PROA250.4','PROA1000.1','PROA1000.1D',
   'PROA1000.2','PROA1000.4','PROA1200.1','PROA1200.2','TS-AMS16','TS-AMS8-V2','TS-SA1-200']);
-register(sourceProfiles, ['LUM-221-NVR-8CH-0T','LUM-221-NVR-8CH-4T','NVR-EG08POE-1U4K1','NVR-MX08POE-1U16MP1-10TB',
+register(sourceProfiles, ['UNVR-G2','LUM-221-NVR-8CH-0T','LUM-221-NVR-8CH-4T','NVR-EG08POE-1U4K1','NVR-MX08POE-1U16MP1-10TB',
   'AU-M3','AU-MMS-1E','B100S','Fios TV One','Fios TV One Mini','G5S','HEOS Link HS2','NUC13ANHi5',
   'SLXD14D-H55','SLXD24/B58-H55','SLXD24D+/B58-G57','SLXD24D/SM58']);
-register(videoProfiles, ['AC-MX-42','AC-MV-41','B-660-MTRX-4x4','B-660-MTRX-8X8','ClickShare C-10',
+register(videoProfiles, ['A1842','A2169','TV 4K 128 GB (Wi-Fi and Ethernet)','AC-MX-42','AC-MV-41','B-660-MTRX-4x4','B-660-MTRX-8X8','ClickShare C-10',
   'DP-UB820-K','UBPX700U','UHD44-EXB400R-K','UHD48-EX230-K']);
+
+// Signal-only drawings may exist before there is a rack elevation. Keep
+// those exceptions narrow. Do not allow a family name or a different SKU
+// (notably Apple TV A2737 without Ethernet) to borrow the drawing.
+const signalOnly = [
+  { manufacturer:'Apple', model:'A2169', category:'source', ru:null, productUrl:'https://support.apple.com/en-us/111922' },
+  { manufacturer:'Q-SYS', model:'Core 110f v2', category:'processing', ru:null,
+    productUrl:'https://help.qsys.com/Content/Hardware/Processing/Core_110f.htm' },
+];
+export function networkModel(model: string) {
+  return rackModels.find(d => d.model === model) ?? signalOnly.find(d => d.model === model);
+}
 
 const signalCache = new Map<string, SignalProfile>();
 export function networkTerminalProfile(model: string): SignalProfile | undefined {
   const resolve = models.get(model);
   if (!resolve || signalCache.has(model)) return signalCache.get(model);
-  const device = rackModels.find(d => d.model === model);
+  const device = networkModel(model);
   if (!device) return;
   const profiles = resolve({ brand: device.manufacturer, model, name: model, category: device.category, sku: '' });
   // Multi-unit OREI kits have an IP jack on the matrix only.
@@ -128,7 +142,12 @@ export function networkTerminalProfile(model: string): SignalProfile | undefined
 // Do not infer a jack from a category, an AC outlet count or the presence of
 // an RJ45 outline. Alias and accessory exclusions match the elevation exactly.
 export function networkConnectors(item: ArtworkInput): NetworkProfile | undefined {
-  const device = rackArtModel(item);
+  const exact = signalOnly.find(d => d.model.toLowerCase() === item.model?.trim().toLowerCase() &&
+    d.manufacturer.toLowerCase() === (item.manufacturer || item.brand)?.trim().toLowerCase());
+  if (exact && ((item.sku && item.sku.trim().toLowerCase() !== exact.model.toLowerCase()) ||
+    /\b(?:accessor(?:y|ies)|adapter|software|driver|mount|bracket|remote|case|cover|stand|replacement|cable)\b/i.test(
+      [item.name,item.category].join(' ')))) return;
+  const device = exact ?? rackArtModel(item);
   if (!device) return;
   const { model, productUrl } = device;
   const source = productUrl ?? '';
@@ -207,6 +226,7 @@ export function networkConnectors(item: ArtworkInput): NetworkProfile | undefine
     case 'UCK-G2-SSD': return rear(model, source, ethernet(1000, 'Ethernet · PoE in'));
     case 'OVRC-300-PRO':
     case 'CP4':
+    case 'A2169':
     case 'A1842':
     case 'TV 4K 128 GB (Wi-Fi and Ethernet)':
       return rear(model, source, ethernet(1000));
@@ -223,16 +243,25 @@ export function networkConnectors(item: ArtworkInput): NetworkProfile | undefine
       // The current product page lists 10BASE-T while the PDF lists 10/100.
       // Display the documented front panel without assuming negotiated speed.
       return { model, face:'front', source:'https://www.globalcache.com/products/itach/itach-ip/', ports:[ethernet()] };
+    case 'Core 110f v2':
+      // https://www.qsys.com/resource-files/productresources/dn/dsp_cores/core_110f/q_dn_core_110f_spec_sheet_v2.pdf#page=2
+      return rear(model, source, ethernet(1000, 'LAN A'), { ...ethernet(1000, 'LAN B', 2),
+        note: 'Redundant network. Verify Q-SYS Designer configuration before patching.' });
     case 'CORE 8 FLEX':
     case 'Core 110f':
     case 'Core Nano':
       return rear(model, source, ethernet(1000, 'LAN A'), ethernet(1000, 'LAN B', 2));
+    // https://www.sonos.com/en-us/guides/sonosampmulti — USB-C is audio only.
     case 'Amp Multi':
-      return rear(model, source, ethernet(100));
+      return { ...rear(model, source, ethernet(100)), sonos: 'player' };
     case 'Connect:Amp':
     case 'Amp':
-    case 'Port':
-      return rear(model, source, ethernet(100, 'Ethernet 1'), ethernet(100, 'Ethernet 2', 2));
+    case 'Port': {
+      const ports = [ethernet(100, 'Ethernet 1'), ethernet(100, 'Ethernet 2', 2)];
+      if (model === 'Amp') for (const port of ports)
+        port.note = 'Use either jack for the network. The spare can feed another wired Sonos player. No PoE.';
+      return { ...rear(model, source, ...ports), sonos: model === 'Amp' ? 'amp' : 'player' };
+    }
   }
   const profile = networkTerminalProfile(model);
   if (!profile?.source) return;

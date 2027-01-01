@@ -6,6 +6,9 @@ import type { WiringPlan } from '@shared/rack-wiring';
 import { networkChoices, networkNote, networkPartner, networkPeer,
   type NetworkDevice, type NetworkEdit, type NetworkEnd } from '@shared/network-ports';
 import { DestinationSearch } from './DestinationSearch';
+import type { SignalUnit } from '@shared/signal-types';
+import { TerminalFace } from './TerminalFace';
+import { portDrawing, targetKey } from './port-drawing';
 import { NetworkConnectors } from './NetworkConnectors';
 
 interface Props {
@@ -76,7 +79,9 @@ function Assignment({ plan, end, peer, summary, compact, onChange, busy }: Assig
   </div>;
 }
 
-export function NetworkEditor({ plan, device, initialPort, busy, onChange }: Props & {device: NetworkDevice; initialPort?: string}) {
+export function NetworkEditor({ plan, device, initialPort, busy, onChange, signals, onSignal }: Props & {
+  device: NetworkDevice; initialPort?: string; signals?:SignalUnit; onSignal:(id:string)=>void;
+}) {
   const [selected, select] = useState(initialPort);
   const details = useRef<HTMLDivElement>(null);
   const { profile } = device;
@@ -91,6 +96,7 @@ export function NetworkEditor({ plan, device, initialPort, busy, onChange }: Pro
   const reference = port.reference && end.port===port.id;
   const partner = networkPartner(plan, end);
   const unit = plan.signals?.units.find(u => device.deviceId ? u.placementId === device.deviceId : u.sourceKey === device.key);
+  const drawing = signals && portDrawing(signals,profile);
   const face = profile.positionUnknown ? undefined : port.face ?? profile.face;
   const media = port.format?.toUpperCase() ?? { copper: 'RJ45', serial: 'RJ45 · dedicated link', coax: 'Coax', fiber: 'Fiber' }[port.media];
   const speed = port.speed && (port.speed >= 1000 ? port.speed / 1000 + ' Gbps' : port.speed + ' Mbps');
@@ -100,7 +106,10 @@ export function NetworkEditor({ plan, device, initialPort, busy, onChange }: Pro
       <h3 className="font-semibold">{profile.ports.some(p => p.media === 'serial') ? 'Device connections' : 'Network connections'}</h3>
       {profile.source && <a className="text-small text-brand" aria-label={'Manufacturer documentation for ' + profile.model} href={profile.source} target="_blank" rel="noreferrer">Source ↗</a>}
     </div>
-    {profile.source && <NetworkConnectors unit={unit} profile={profile} selected={port.id} disabled={busy} onSelect={select}/>}
+    {signals && drawing?.targets.some(t=>t.kind==='network' && t.id===port.id) ?
+      <TerminalFace unit={signals} drawing={drawing} disabled={busy} selected={'network:'+port.id}
+        onSelect={t=>t.kind==='network'?select(t.id):onSignal(targetKey(t))}/> :
+      profile.source && <NetworkConnectors unit={unit} profile={profile} selected={port.id} disabled={busy} onSelect={select}/>}
     <div ref={details} className="space-y-2 border-y py-2">
       <NetworkAssignment plan={plan} end={end} busy={busy} onChange={reference ? undefined : onChange}
         summary={<div className="min-w-0">

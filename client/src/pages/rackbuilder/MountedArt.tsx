@@ -144,7 +144,7 @@ function CoreRear() {
       <path d="M46 70Q38 66 47 61L51 55H57L63 61Q71 66 62 70Z" stroke={trim} strokeWidth="2" fill="none" />
       <circle cx="46" cy="66" r="2.4" /><circle cx="62" cy="66" r="2.4" /><circle cx="54" cy="59" r="2.4" />
     </g>
-    <text x="95" y="39">RELAY</text>
+    <text x="95" y="39" fontSize="5">RELAY / IN</text>
     <rect x="81" y="43" width="27" height="36" fill="#659669" rx="1" />
     {[88, 101].map(x => <path key={x} d={`M${x} 46v32`} stroke={ink} strokeWidth="7" strokeDasharray="7 5" />)}
     <text x="140" y="28">IR OUT / SERIAL</text>

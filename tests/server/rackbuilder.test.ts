@@ -438,10 +438,21 @@ describe('Rack Builder API', () => {
       const call = (name:string,body:object)=>request(app).post('/api/agent/tools/'+name).set('Authorization','Bearer '+token).send(body);
       const lookup = await call('rackbuilder_signal_ports',{brand:'Control4',model:'CORE 3'}).expect(200);
       expect(lookup.body.result.profiles[0].ports).toContainEqual(expect.objectContaining({id:'ir-1'}));
+      const ampPorts = (await call('rackbuilder_signal_ports',{brand:'Sonos',model:'Amp'}).expect(200)).body.result;
+      expect(ampPorts.drawings[0]).toMatchObject({width:448,height:132,drawing:'Rear panel'});
+      expect(ampPorts.drawings[0].targets).toEqual(expect.arrayContaining([
+        ...['left','right','line-in','arc','sub'].map(id=>expect.objectContaining({kind:'signal',id})),
+        ...['network-1','network-2'].map(id=>expect.objectContaining({kind:'network',id})),
+        expect.objectContaining({kind:'power',id:'power-in'}),
+      ]));
       const change = {terminal:{unit:get('tx').id,port:'cat-out-1'},connect:{unit:get('rx').id,port:'cat-in-1'},label:'TV run'};
       const args = {rackId:r.id,expectedVersion:saved.version,expectedWiringRevision:saved.wiringRevision,change};
       const edited = (await call('rackbuilder_rack_edit_wiring',args).expect(200)).body.result;
       expect(edited.wiring.signals.links).toHaveLength(2);
+      expect(edited.runs.flat()).toEqual(expect.arrayContaining([
+        expect.objectContaining({cableType:'Speaker cable',label:'Kitchen left'}),
+        expect.objectContaining({cableType:'Category cable · HDBaseT',label:'TV run'}),
+      ]));
       const printed = await tech.get(url+'/print.pdf').buffer(true).parse((res,cb)=>{
         const parts:Buffer[]=[];res.on('data',(c:Buffer)=>parts.push(c));res.on('end',()=>cb(null,Buffer.concat(parts)));
       }).expect(200);
@@ -449,6 +460,8 @@ describe('Rack Builder API', () => {
       expect(text).toContain('Signal wiring');
       expect(text).toContain('Kitchen left');
       expect(text).toContain('TV run');
+      expect(text).toContain('Speaker cable');
+      expect(text).toContain('Category cable');
       await pm.post(url+'/lock').send({expectedVersion:edited.version}).expect(200);
       const locked = (await tech.get(url).expect(200)).body;
       expect(locked.wiring.signals.links).toEqual(edited.wiring.signals.links);
@@ -489,7 +502,7 @@ describe('Rack Builder API', () => {
       view = (await pm.get(url).expect(200)).body;
       const m = (await call('rackbuilder_rack_get',{rackId:r.id,includeWiring:true}).expect(200)).body.result;
       expect(m.wiring.signals.links[0].inspection).toMatchObject({...inspection,by:adminTool.id});
-      expect(m.runs).toMatchObject([[{from:terminal,to:speakers[0],stream:false,label:'Breakfast nook'}]]);
+      expect(m.runs).toMatchObject([[{from:terminal,to:speakers[0],stream:false,cableType:'Speaker cable',label:'Breakfast nook'}]]);
       expect(m.wiringReview.suggestions).toHaveLength(1);
       expect(m.circuits[0].summary).toContain('4 Ω');
       await send({terminal:speakers[0],connect:terminal,label:'Breakfast left'});
@@ -537,6 +550,8 @@ describe('Rack Builder API', () => {
       expect(read.illustratedPdf).toMatch(/copy=illustrated/);
       expect(read.wiringRevision).toBe(saved.wiringRevision);
       expect(read.wiring.network.links).toContainEqual({a:network,b:target,manual:true});
+      expect(read.networkCables).toContainEqual({a:network,b:target,cableType:'Ethernet cable'});
+      expect(read.paths).toContainEqual(expect.objectContaining({deviceId:'sw',number:12,cableType:'Ethernet cable'}));
       const args = {rackId:rack.id,expectedVersion:read.version,expectedWiringRevision:read.wiringRevision,change:{network,target:null}};
       const disconnected = (await call('rack_edit_wiring',args).expect(200)).body.result;
       expect(disconnected.wiring.network.links).not.toContainEqual(expect.objectContaining({a:network}));

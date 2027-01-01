@@ -1,6 +1,8 @@
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { NetworkAssignment, NetworkEditor } from './NetworkEditor';
 import { switchEnd, type NetworkEdit, type NetworkDevice } from '@shared/network-ports';
+import { panelInlet } from './panel-inlet';
+import { PowerConnection, type OpenPanel } from './PowerConnection';
 import { araknisPanel } from './panel-diagram';
 import { socketFloorLink, type FloorLinks } from '@shared/signal-floor-links';
 import { WiringPathEditor } from './WiringPathEditor';
@@ -8,7 +10,7 @@ import { FloorLocation } from './FieldCheck';
 import { SignalPanel, Schematic } from './SignalPanel';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Cable, Pencil } from 'lucide-react';
+import { ArrowLeftRight, Cable, EthernetPort, Pencil } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { darkControlClass } from '@/components/ui/kit-styles';
 import { FieldStack } from '@/components/ui/field-stack';
@@ -24,6 +26,7 @@ interface Props {
   plan: WiringPlan;
   floorLinks?: FloorLinks;
   initialSocket?: number;
+  initialView?: 'list'|'diagram';
   initialDeviceId?: string;
   busy: boolean;
   onUpdate?: (edit: { networkEdit: NetworkEdit } | { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => Promise<unknown>;
@@ -46,7 +49,8 @@ function Jack({ panel, socket }: { panel: WiringPanel; socket: WiringSocket }) {
 
 type Diagram = 'wb12' | 'wb6' | 'wb8' | AraknisLayout;
 
-function DeviceMap({ panel, diagram, selected, choose, disabled, network, open }: {
+function DeviceMap({ panel, diagram, selected, choose, disabled, network, open, onPower }: {
+  onPower:()=>void;
   network?: NetworkDevice; open:(id:string)=>void;
   panel: WiringPanel; diagram: Diagram; selected: number; choose: (n: number) => void; disabled: boolean;
 }) {
@@ -64,17 +68,30 @@ function DeviceMap({ panel, diagram, selected, choose, disabled, network, open }
   };
   const grid = typeof diagram === 'string' ? { ...wattBoxTargets(diagram, compact), layout: diagram }
     : araknisGrid(panel.sockets.length, diagram, compact);
+  const inlet = panelInlet(diagram,compact,panel.sockets.length);
   return <div ref={board} className="relative w-full" data-testid={'cells' in grid ? 'araknis-map' : 'wattbox-map'}
     style={{ aspectRatio: '1000 / ' + grid.height }}>
     {'cells' in grid ? <AraknisDiagram grid={grid} {...state} />
       : <WattBoxDiagram layout={grid.layout} compact={compact} {...state} />}
+    {inlet && <div className="absolute" style={{
+      left:(inlet.x-inlet.w/2)/10+'%',top:(inlet.y-inlet.h/2)/grid.height*100+'%',
+      width:inlet.w/10+'%',height:inlet.h/grid.height*100+'%',
+    }}>
+      <Button surface="cell" data-tap="inline" aria-label={diagram==='wb8'?'AC power cord':'AC power input'}
+        className="absolute inset-0 group" data-testid="panel-power" aria-pressed={selected===0}
+        disabled={disabled} onClick={onPower}>
+        <span className="absolute inset-0 rounded-md ring-inset group-hover:ring-1 group-aria-pressed:ring-2 ring-brand"/>
+      </Button>
+    </div>}
     {network && (diagram === 'wb6' || diagram === 'wb12') && network.profile.ports.map((p,i)=>{
       // Centers of the three physical controls in WattBoxControls, including
       // the reversed 6-outlet strip and the condensed phone view.
       const [x,y] = diagram==='wb12' ? (compact?[753,194]:[610,143]) : (compact?[135,95]:[321,57]);
       return <div key={p.id} className="absolute" style={{left:(x+45*i-22)/10+'%',top:(y-25)/grid.height*100+'%',width:'4.4%',height:50/grid.height*100+'%'}}>
         <Button type="button" surface="cell" data-tap="inline" className="absolute inset-0" title={p.label} aria-label={p.label}
-          data-testid={'control-'+p.id} disabled={disabled} onClick={()=>open(p.id)}/>
+          data-testid={'control-'+p.id} disabled={disabled} onClick={()=>open(p.id)}>
+          <span className="absolute inset-0 rounded-sm ring-1 ring-inset ring-brand/60"/>
+        </Button>
       </div>;
     })}
     {grid.targets.map(t => {
@@ -89,7 +106,8 @@ function DeviceMap({ panel, diagram, selected, choose, disabled, network, open }
   </div>;
 }
 
-function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing, setEditing, open }: Props & {
+function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing, setEditing, open, onPanel }: Props & {
+  onPanel:OpenPanel;
   open:(id:string,port?:string)=>void;
   panel: WiringPanel; editing: boolean; setEditing: (value: boolean) => void;
 }) {
@@ -110,10 +128,11 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   const layout = panel.layout;
   const araknis = araknisPanel(panel);
   const diagram = layout === 'wb12' || layout === 'wb6' || layout === 'wb8' ? layout : araknis;
-  const optic = araknis && !sockets.some(s=>s.number===number);
+  const inlet = number===0;
+  const optic = !inlet && araknis && !sockets.some(s=>s.number===number);
   const view = araknis ? (araknis.front ? 'Front view' : 'Rear view')
     : layout === 'schematic' ? 'Number guide · verify layout' : (panel.face ?? '') + ' view';
-  const canMove = !optic && !socket.medium && !!onUpdate && !!socket.sourceKey && !socket.reserved;
+  const canMove = !inlet && !optic && !socket.medium && !!onUpdate && !!socket.sourceKey && !socket.reserved;
   const selecting = canMove && moving;
   const choose = (n: number) => {
     setError('');
@@ -154,18 +173,18 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   );
   return (
     <div data-testid="wiring-panel" className="min-w-0">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground sm:mb-2">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground sm:mb-2">
         <span>{view} · {spares} spare</span>
-        {network && <Button variant="link" size="inline" data-tap="inline" aria-label={power?'Network & control':'Network uplink'}
+        {network && <Button variant="secondary" size="inline" inset="tight" tone="brand" data-tap="inline" aria-label={power?'Network & control':'Network uplink'}
           disabled={editing || busy} onClick={()=>open('net:'+network.key)}>
-          <span className="hidden sm:inline">{power ? 'Network & control' : 'Network uplink'}</span>
-          <span className="text-xs sm:hidden">Ports</span>
+          <EthernetPort/><span className="hidden sm:inline">{power ? 'Network & control' : 'Network uplink'}</span>
+          <span className="text-xs sm:hidden">Network</span>
         </Button>}
         <span>{loadSummary(panel)}</span>
       </div>
       <div className={cn(darkControlClass, "dark rounded-xl bg-zinc-900 p-1.5", rows.length <= 4 && "sticky top-0 z-[1] has-[details[open]]:static")}>
         {diagram
-          ? <DeviceMap panel={panel} diagram={diagram} network={network} open={id=>network && open('net:'+network.key,id)} selected={number} choose={choose} disabled={editing || busy} />
+          ? <DeviceMap panel={panel} diagram={diagram} network={network} open={id=>network && open('net:'+network.key,id)} selected={number} onPower={()=>choose(0)} choose={choose} disabled={editing || busy} />
           : <div ref={grid} className="relative overflow-x-auto rounded-lg">
           <div className="grid w-full gap-y-1" style={{ gridTemplateColumns: 'repeat(' + rows[0].length + ', minmax(' + (power ? '37' : '26') + 'px, 1fr))' }}>
             {rows.flat().map(s =>
@@ -177,7 +196,8 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
               </button>)}
           </div>
         </div>}
-        {optic ? (
+        {inlet ? <PowerConnection wiring={plan} label={diagram==='wb8'?'AC power cord':'AC power input'}
+          sourceKey={panel.sourceKey} busy={busy} open={onPanel}/> : optic ? (
           <div aria-live="polite" className="mt-1 border-t border-white/15 px-2 py-3 text-sm">
             <strong>SFP {number}</strong> · Reserved for optics
           </div>
@@ -214,7 +234,7 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
             </> : <div aria-live="polite" className="break-words pb-1.5 text-sm font-semibold">{socket.label}</div>}
           </div>
         )}
-        {!optic && !power && !editing && !selecting && socket.note &&
+        {!inlet && !optic && !power && !editing && !selecting && socket.note &&
           <p className="px-2 pb-1 text-small text-zinc-300">{socket.note}</p>}
         {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
         {selecting && <div className="flex gap-2 p-1">
@@ -253,11 +273,12 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   );
 }
 
-export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
+export function Wiring({ plan, initialView, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
   const [initialSocket,setSocket] = useState<number>();
   const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
-  const [map,setMap] = useState(false);
+  const [map,setMap] = useState(!!initialView);
+  const [view,setView] = useState<string>(initialView ?? 'list');
   const [portId,setPort] = useState<string>();
   const devices = plan.network?.devices ?? [];
   const units = (plan.signals?.units ?? []).filter(u=>u.ports.length || u.peer ||
@@ -266,21 +287,22 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
     (!plan.panels.length && !units.some(u=>u.id===deviceId) && (devices.some(d=>d.deviceId)||!units.length) ? devices[0] : undefined);
   const unit = net ? undefined : units.find(u=>u.id===deviceId) ?? (!plan.panels.length ? units[0] : undefined);
   const panel = unit || net ? undefined : plan.panels.find(p => p.deviceId === deviceId) ?? plan.panels[0];
-  const otherNetwork = unit && !unit.peer && devices.find(d=>d.key===unit.sourceKey);
+  const otherNetwork = unit && !unit.peer && !unit.part?.startsWith('rx') && devices.find(d=>d.key===unit.sourceKey);
   const otherPanel = net && plan.panels.find(p=>p.deviceId===net.deviceId);
-  const otherSignals = net && units.find(u=>!u.peer && u.sourceKey===net.key);
+  const otherSignals = net && units.find(u=>!u.peer && !u.part?.startsWith('rx') && u.sourceKey===net.key);
   const select = (id:string, port?:string, socket?:number) => {
     setSocket(socket);
     setMap(false);setDeviceId(id);setPort(port);
     document.querySelector('[data-testid="wiring"]')?.closest('[role="dialog"]')?.scrollTo(0,0);
   };
+  const onPanel:OpenPanel = (id,n)=>select(id,undefined,n);
   const open = (t:import('@shared/signal-types').Terminal) => select(t.unit,t.port);
   const edit = onUpdate && ((signalEdit:import('@shared/signal-types').SignalChange)=>onUpdate({signalEdit}));
   const editing = !!onUpdate && panel?.deviceId === editingPanel;
   return (
     <div data-testid="wiring" className="min-w-0 space-y-3">
-      <div className="flex min-w-0 items-center justify-between gap-2">
-      {map ? <h3 className="font-semibold">Schematic</h3> : plan.panels.length + units.length + devices.length > 1 ? (
+      {!map && <div className="flex min-w-0 items-center justify-between gap-2">
+      {plan.panels.length + units.length + devices.length > 1 ? (
         <label className="relative block min-w-0 flex-1">
           <ChoiceField disabled={editing || busy} value={net ? 'net:'+net.key : unit?.id ?? panel?.deviceId} onChange={e => select(e.target.value)} aria-label="Wiring device"
             className="w-full truncate">
@@ -304,8 +326,8 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
         </div>
       )}
       {(!!devices.length || !!units.length || !!plan.signals?.links.length || !!plan.panels.length) &&
-        <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(!map)}>{map?'Devices':'Schematic'}</Button>}
-      </div>
+        <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(true)}>Schematic</Button>}
+      </div>}
       {!map && (otherPanel || otherSignals) && <div className="flex gap-3">
         {otherPanel && <Button variant="link" size="inline" disabled={busy} onClick={()=>select(otherPanel.deviceId)}>{otherPanel.kind==='power'?'Outlets':'Camera ports'}</Button>}
         {otherSignals && <Button variant="link" size="inline" disabled={busy} onClick={()=>select(otherSignals.id)}>Signal ports</Button>}
@@ -314,13 +336,15 @@ export function Wiring({ plan, initialDeviceId, floorLinks, onUpdate, busy }: Pr
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {map ? <Schematic wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={(id,n)=>select(id,undefined,n)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
-        net ? <NetworkEditor key={JSON.stringify([net.key,portId])} device={net} initialPort={portId} plan={plan} busy={busy}
+      {map ? <Schematic wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={onPanel}
+        focus={unit?.id ?? net?.key ?? panel?.sourceKey} view={view} setView={setView} onDevices={()=>setMap(false)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
+        net ? <NetworkEditor key={JSON.stringify([net.key,portId])} device={net} signals={otherSignals} onSignal={id=>otherSignals && select(otherSignals.id,id)} initialPort={portId} plan={plan} busy={busy}
           onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> :
         unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}
-          onNetwork={otherNetwork ? ()=>select('net:'+otherNetwork.key) : undefined}
+          wiring={plan} device={otherNetwork || undefined} onPanel={onPanel}
+          onNetwork={otherNetwork ? id=>select('net:'+otherNetwork.key,id) : undefined}
           onEdit={edit} busy={busy} floorLinks={floorLinks} onOpen={open} portId={portId}/> :
-        panel && <Panel key={panel.deviceId} open={select} plan={plan} initialSocket={initialSocket} floorLinks={floorLinks} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
+        panel && <Panel key={panel.deviceId} open={select} onPanel={onPanel} plan={plan} initialSocket={initialSocket} floorLinks={floorLinks} panel={panel} onUpdate={onUpdate} busy={busy} editing={editing}
         setEditing={value => setEditingPanel(value ? panel.deviceId : null)} />}
     </div>
   );

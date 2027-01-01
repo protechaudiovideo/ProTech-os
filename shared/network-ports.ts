@@ -8,7 +8,11 @@ import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 export interface NetworkEnd { unit:string; port:string }
 export interface NetworkEdit { network:NetworkEnd; target:NetworkEnd | null }
 export interface NetworkDevice { key:string; name:string; profile:NetworkProfile; deviceId?:string }
-export interface NetworkLink { a:NetworkEnd; b:NetworkEnd; note?:string; manual?:boolean }
+export interface NetworkLink {
+  a:NetworkEnd; b:NetworkEnd; note?:string; manual?:boolean;
+  /** A manual, directional cable. a is the spare Amp jack, b is the downstream player. */
+  sonosFeed?:true;
+}
 export interface NetworkMap {
   devices:NetworkDevice[];
   links:NetworkLink[];
@@ -69,6 +73,35 @@ function wouldLoop(plan:WiringPlan,from:NetworkEnd,to:NetworkEnd) {
   return seen.has(to.unit);
 }
 
+// https://www.sonos.com/en-us/guides/amp (Ethernet) and
+// https://www.sonos.com/en-us/guides/sonos-pro/amp (rack installation).
+// The Amp can feed one additional Sonos player through its spare jack.
+// Never infer an extra cable, a PoE source, or a second switch connection.
+const sonosNote = 'Sonos Ethernet · data only. Connect up to four players in a row.';
+function sonosLink(plan:WiringPlan, from:NetworkEnd, to:NetworkEnd, restoring = false): NetworkLink | undefined {
+  const left = describe(plan,from), right = describe(plan,to);
+  if (!left?.device?.profile.sonos || !right?.device?.profile.sonos || from.unit === to.unit) return;
+  if ([left,right].some(d=>d.jack.reference || d.jack.media!=='copper' || d.jack.role!=='network')) return;
+  if (plan.networkClients?.some(c=>(c.sourceKey===from.unit || c.sourceKey===to.unit) &&
+    (c.poeRequired || (c.watts??0)>0))) return;
+  if (linkAt(plan,to) || wouldLoop(plan,from,to)) return;
+  // Ignore the cable being replaced, but never replace an occupied target.
+  const remaining = plan.network!.links.filter(l=>!contains(l,from));
+  const fed = (unit:string) => remaining.some(l=>l.b.unit===unit || (!l.sonosFeed && l.a.unit===unit));
+  const [a,b,source] = restoring || fed(from.unit) ? [from,to,left] : [to,from,right];
+  if (source.device.profile.sonos!=='amp' || fed(b.unit)) return;
+  // Restore physical downstream cables even if their feed was disconnected.
+  // An unconnected group must be fed again before it can be extended.
+  const players = new Set([a.unit,b.unit]);
+  for (const unit of players) for (const l of remaining) if (l.sonosFeed && (l.a.unit===unit || l.b.unit===unit)) {
+    players.add(l.a.unit);
+    players.add(l.b.unit);
+    if (players.size > 4) return;
+  }
+  if (!restoring && !remaining.some(l=>!l.sonosFeed && (players.has(l.a.unit) || players.has(l.b.unit)))) return;
+  return {a,b,manual:true,sonosFeed:true,note:sonosNote};
+}
+
 function compatible(plan:WiringPlan,from:NetworkEnd,to:NetworkEnd) {
   if (!plan.network || from.unit===to.unit || linkAt(plan,to)) return false;
   const a = describe(plan,from), b = describe(plan,to);
@@ -89,6 +122,7 @@ function compatible(plan:WiringPlan,from:NetworkEnd,to:NetworkEnd) {
     return !!peer.device?.profile.modem && peer.jack.role==='network' && !wouldLoop(plan,from,to);
   }
   if (a.device?.profile.modem || b.device?.profile.modem) return false;
+  if (a.jack.role==='network' && b.jack.role==='network') return !!sonosLink(plan,from,to);
   const [feed,load,consumer] = a.jack.role==='lan' ? [a,b,to] : [b,a,from];
   if (feed.jack.role!=='lan') return false;
   if (load.jack.role==='lan' && !(a.socket || b.socket)) return false;
@@ -104,14 +138,18 @@ function compatible(plan:WiringPlan,from:NetworkEnd,to:NetworkEnd) {
     if (!feed.socket?.poeMaxW || watts>feed.socket.poeMaxW) return false;
     if (feed.panel.budgetW!=null && feed.panel.usedW-(feed.socket.watts ?? 0)+watts>feed.panel.budgetW) return false;
   }
-  if (load.jack.role==='network' && load.device?.profile.ports.some(p=>p.role==='network' &&
-      p.id!==load.jack.id && linkAt(plan,{unit:consumer.unit,port:p.id}))) return false;
+  if (load.jack.role==='network' && load.device?.profile.ports.some(p=>{
+    if (p.role!=='network' || p.id===load.jack.id) return false;
+    const link = linkAt(plan,{unit:consumer.unit,port:p.id});
+    return link && !(link.sonosFeed && link.a.unit===consumer.unit);
+  })) return false;
   return !wouldLoop(plan,from,to);
 }
 
 function moduleNote(plan:WiringPlan,a:NetworkEnd,b:NetworkEnd) {
   const p = describe(plan,a)?.jack, q = describe(plan,b)?.jack;
   if (!p || !q) return;
+  if (p.role==='network' && q.role==='network') return sonosNote;
   if (p.format && q.format) return 'Confirm matching optics or a compatible direct attach cable.';
   const format = p.format || q.format;
   if (format) return 'Use a compatible RJ45 to '+format.toUpperCase()+' transceiver. Verify the negotiated speed.';
@@ -148,7 +186,8 @@ export function networkReservations(previous?:WiringPlan|null) {
   for (const l of [...previous.network.links.filter(l=>l.manual),...previous.network.detached??[]]) {
     for (const end of [l.a,l.b]) {
       const d = describe(previous,end);
-      if (d?.jack.role==='network') sourceKeys.add(end.unit);
+      // A manual downstream cable does not replace the Amp's own LAN feed.
+      if (d?.jack.role==='network' && !(l.sonosFeed && end===l.a)) sourceKeys.add(end.unit);
       if (d?.socket && l.manual) {
         const client = previous.networkClients?.find(c=>c.sourceKey===(end===l.a?l.b:l.a).unit);
         sockets.push({deviceId:d.panel.deviceId,number:d.socket.number,watts:client?.watts});
@@ -204,9 +243,9 @@ export function editNetwork(plan:WiringPlan,edit:NetworkEdit):WiringPlan|null {
   if (old) {
     map.links = map.links.filter(l=>l!==old);
     if (!map.detached?.some(l=>contains(l,old.a) && contains(l,old.b)))
-      (map.detached ??= []).push({a:old.a,b:old.b});
+      (map.detached ??= []).push({a:old.a,b:old.b,sonosFeed:old.sonosFeed});
   }
-  if (b) map.links.push({a,b,manual:true,note:moduleNote(plan,a,b)});
+  if (b) map.links.push(sonosLink(plan,a,b) ?? {a,b,manual:true,note:moduleNote(plan,a,b)});
   return plan;
 }
 
@@ -239,7 +278,7 @@ export function connectNetwork(plan:WiringPlan,doc:RackDoc,specs:Map<string,Devi
   // A detached uplink suppresses that exact generated pair only. A later
   // assignment on either socket is a new cable and may use a different peer.
   const detached = (previous?.network?.detached??[]).filter(l=>describe(plan,l.a) && describe(plan,l.b));
-  if (detached.length) map.detached = detached.map(({a,b})=>({a,b}));
+  if (detached.length) map.detached = detached.map(({a,b,sonosFeed})=>({a,b,sonosFeed}));
   const suppressed = (l:NetworkLink) => detached.some(d=>contains(d,l.a) && contains(d,l.b));
   for (const p of panels) for (const s of panelSockets(p)) {
     if (!s.sourceKey) continue;
@@ -266,13 +305,18 @@ export function connectNetwork(plan:WiringPlan,doc:RackDoc,specs:Map<string,Devi
   for (const [p] of defaultFaceplates) delete p.faceplate;
   for (const link of previous?.network?.links.filter(l=>l.manual)??[]) {
     const a = {unit:link.a.unit,port:link.a.port}, b = {unit:link.b.unit,port:link.b.port};
-    if (!compatible(plan,a,b) || linkAt(plan,a)) {
+    const manual = link.sonosFeed ? sonosLink(plan,a,b,true) :
+      compatible(plan,a,b) ? {a,b,manual:true,note:moduleNote(plan,a,b)} : undefined;
+    if (!manual || linkAt(plan,a)) {
       plan.warnings.push('Review a changed network cable for '+(networkName(plan,a)||networkName(plan,b)||'removed equipment')+'. No substitute assigned.');
       continue;
     }
-    const manual = {a,b,manual:true,note:moduleNote(plan,a,b)};
     patch(plan,manual,previous);
     map.links.push(manual);
+  }
+  for (const {a,sonosFeed} of map.links) {
+    if (sonosFeed && !map.links.some(l=>l.b.unit===a.unit || (!l.sonosFeed && l.a.unit===a.unit)))
+      plan.warnings.push(networkName(plan,a) + ' — downstream Sonos cable has no wired uplink. Reconnect the Amp to the network.');
   }
   for (const [p,faceplate] of defaultFaceplates) {
     const a = {unit:p.sourceKey,port:'accessory-1'};

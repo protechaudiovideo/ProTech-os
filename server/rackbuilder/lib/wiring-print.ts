@@ -1,4 +1,5 @@
-import { networkName, networkNote, networkPartner, switchEnd } from '@shared/network-ports';
+import { networkCable, panelCable, signalCable } from '@shared/wiring-cables';
+import { networkPeer, networkName, networkNote, networkPartner, switchEnd } from '@shared/network-ports';
 import { traceSocket } from '@shared/wiring-paths';
 import { describe, signalRuns, streamLink } from '@shared/signal-wiring';
 import { circuitSummary, circuitIssue } from '@shared/signal-circuit';
@@ -26,6 +27,9 @@ export function wrap(text: string, width: number, size: number, font: PDFFont, m
   return lines;
 }
 
+const directConnections = (plan: WiringPlan) => plan.network?.links.filter(link =>
+  !link.a.port.startsWith('socket-') && !link.b.port.startsWith('socket-')) ?? [];
+
 export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
   const labels = plan.panels.flatMap(p => panelSockets(p).flatMap(s => {
     if (!s.sourceKey) return [];
@@ -39,13 +43,21 @@ export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
     return [{ title: socketName(p, s) + '  |  ' + p.name, lines, qr: false, ...(custom ? { custom } : {}) }];
   }));
   for (const p of plan.panels) if (p.faceplate) {
-    labels.push({ title: 'ACC  |  ' + p.name, lines: [p.faceplate, 'Green PDU jack'], qr: false });
+    // With explicit endpoints the control lead gets a direct label below.
+    if (!networkPeer(plan,{unit:p.sourceKey,port:'accessory-1'}))
+      labels.push({ title: 'ACC  |  ' + p.name, lines: [p.faceplate, 'Green PDU jack'], qr: false });
     if (p.layout === 'wb12') labels.push({ title: 'Accessory AC  |  ' + p.name, lines: [p.faceplate], qr: false });
+  }
+  for (const {a,b} of directConnections(plan)) {
+    const from = networkName(plan,a), to = networkName(plan,b);
+    if (!from || !to) continue;
+    const text = printable(from+' to '+to);
+    labels.push({title:networkCable(plan,a,b),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
   }
   for (const link of plan.signals?.links ?? []) {
     if (!link.description || link.issue || streamLink(plan.signals!,link)) continue;
     const text = printable(link.description.replace('→', 'to'));
-    labels.push({title:printable(link.label || 'Signal cable'),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
+    labels.push({title:printable(link.label || signalCable(plan.signals!,link)),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
   }
   return labels;
 }
@@ -131,6 +143,13 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     y -= 8;
     for (const s of panelSockets(p)) {
       const lines = wrap(printable(s.label), 390, 9, regular);
+      const cable = panelCable(plan,p,s);
+      if (cable) {
+        // Never split a cable type or steal space from a custom label.
+        const combined = lines[lines.length-1]+'  |  '+cable;
+        if (regular.widthOfTextAtSize(combined,9)<=390) lines[lines.length-1]=combined;
+        else lines.push(cable);
+      }
       const end = !power && switchEnd(p,s);
       const partner = end && networkPartner(plan,end);
       if (partner && !s.label.includes(partner)) lines.push(...wrap(printable('To '+partner),390,9,regular));
@@ -153,8 +172,7 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
   }
   // Direct links (modem to router, WattBox to UPS, etc.) don't
   // pass through a switch. Show both physical endpoints once.
-  const direct = plan.network?.links.filter(link =>
-    !link.a.port.startsWith('socket-') && !link.b.port.startsWith('socket-'));
+  const direct = directConnections(plan);
   if (direct?.length) {
     if (y<120) begin('Network wiring');
     y -= 19;
@@ -163,7 +181,7 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     for (const link of direct) {
       const from = networkName(plan,link.a);
       const to = networkName(plan,link.b);
-      const heading = (from || 'Verify terminal')+'  to  '+(to || 'Verify terminal');
+      const heading = networkCable(plan,link.a,link.b)+'  |  '+(from || 'Verify terminal')+'  to  '+(to || 'Verify terminal');
       const lines = wrap(printable(heading),width,9,regular);
       if (link.note) lines.push(...wrap(printable(link.note),width,9,regular));
       if (y<52+lines.length*12) begin('Direct connections');
@@ -218,7 +236,8 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       if (link.owner) rows.push('Edit in '+link.owner.name);
       if (link.inspection?.note) rows.push('Field note · '+link.inspection.note);
       const review = link.issue || load || link.inspection?.state==='review';
-      const heading = [streamLink(signals,link) ? 'AV stream' : null,link.label || 'Signal',
+      const cable = signalCable(signals,link);
+      const heading = [cable,link.label===cable ? null : link.label,
         review ? 'Needs review' : inspectionLabels[link.inspection?.state??'planned'],link.issue].filter(Boolean).join(' | ');
       block(heading,rows,!!review);
     }

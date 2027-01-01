@@ -15,11 +15,11 @@ const stereo = {
 export function speakerLayout(unit: SignalUnit) {
   const layout = unit.label === 'Sonos Amp Multi' ? multi : unit.label === 'Sonos Amp' ? stereo : undefined;
   if (layout?.outputs.every(({ id }) => unit.ports.some(port =>
-    port.id === id && port.kind === 'speaker' && port.direction === 'out' && (!port.face || port.face === 'rear')))) return layout;
+    !port.manual && port.id === id && port.kind === 'speaker' && port.direction === 'out' && (!port.face || port.face === 'rear')))) return layout;
 }
 
 export const coreTargets: [string, number, number, number, number][] = [
-    ['relay-1',95,48,28,26],['contact-1',95,74,28,26],
+    ['relay-1',87.5,61,14,40],['contact-1',101.5,61,14,40],
     ...Array.from({length:6},(_,i):[string,number,number,number,number] =>
       ['ir-'+(i+1),119+Math.floor(i/2)*20,i%2 ? 66 : 42,20,24]),
     ['coax-in',182,59,24,38],['analog-out-1',205,42,20,24],['analog-out-2',205,66,20,24],
