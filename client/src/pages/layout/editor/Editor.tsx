@@ -2,6 +2,7 @@
 // zoom, layers, export), floors and rooms on the left, the plan in the middle, details and the device palette on the
 // right. Desktop docks both panels; an iPad slides them over the plan; a phone gets a compact top bar, a dedicated
 // tool bar, a card for the selection and bottom sheets for floors, devices and details.
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Input } from '@/components/ui/input';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -470,10 +471,10 @@ function ConflictBar({ message, onCopy, onReload, onKeepMine }: { message: strin
       <span className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">{message} Your latest changes are not saved yet.</span>
       <div className="ml-auto flex flex-wrap justify-end gap-2">
         <Button size="sm" variant="outline" onClick={onCopy} data-testid="button-conflict-copy">Save as draft</Button>
-        <div className="flex items-center gap-2">
+        <LayoutRow wrap={false} className="shrink-0">
           <Button size="sm" variant="outline" onClick={onReload} data-testid="button-conflict-reload">Load theirs</Button>
           {onKeepMine && <Button size="sm" variant="secondary" onClick={onKeepMine} data-testid="button-conflict-keep">Keep mine</Button>}
-        </div>
+        </LayoutRow>
       </div>
     </div>
   );
