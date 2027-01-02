@@ -22,6 +22,8 @@ import { activityContext } from './activity/capture';
 import { activityRoutes } from './activity/search';
 import { notificationRoutes } from './platform/notifications';
 import './platform/notification-tools';
+import './messages/mcp';
+import { messageRoutes } from './messages/routes';
 import { revision } from './platform/mcp-refresh';
 import { deploymentHeaders } from './core/feedback-proof';
 import { agentRestRoutes, mcpRoutes } from './platform/mcp';
@@ -181,6 +183,7 @@ export function createApp(db: Db) {
   api.use('/admin/openrouter', openRouterRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/activity', requireUser, activityRoutes(db));
+  api.use('/messages', requireUser, messageRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));
   api.use('/agent', requireUser, agentRestRoutes(db));

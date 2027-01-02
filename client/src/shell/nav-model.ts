@@ -1,7 +1,7 @@
 // Shared permission-aware model for the sidebar and mobile Apps panel.
 import type { ComponentType } from 'react';
 import {
-  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, FolderKanban, Package, Palette, Receipt, Settings, Sunrise,
+  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, MessagesSquare, FolderKanban, Package, Palette, Receipt, Settings, Sunrise,
 } from 'lucide-react';
 import { MODULE_HOME } from '@/lib/module-home';
 import { navModules } from '@/lib/module-nav';
@@ -58,6 +58,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
 
   const top: NavItem[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, testId: 'nav-home', paths: ['/'], exact: true, description: 'Your day at a glance, and every app' }];
   if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox', description: 'Decisions and approvals waiting for you' });
+  if (user.kind !== 'device') top.push({ key: 'messages', label: 'Messages', href: '/messages', icon: MessagesSquare, testId: 'nav-messages', paths: ['/messages'], description: 'Team channels and direct messages' });
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
   if (fieldUser) top.push({ key: 'my-day', label: 'My Day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
   top.push({ ...SETTINGS_ITEM, description: user.isAdmin ? 'Preferences and admin tools' : 'Preferences and app settings' });
@@ -93,7 +94,7 @@ export const DESIGN_SYSTEM_ITEM: NavItem = {
  * OS pages (D-50): the phone bar keeps the OS tabs here (Apps is /more), and a page's own section tabs (Inbox's Waiting | Answered)
  * stay in the page. Everywhere else, an app's section tabs take over the bar.
  */
-export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/feedback', '/account', '/settings', '/design', '/conduit'];
+export const OS_PATHS = ['/', '/inbox', '/messages', '/more', '/my-day', '/notifications', '/feedback', '/account', '/settings', '/design', '/conduit'];
 
 export function isOsPage(location: string) {
   return OS_PATHS.some((p) => (p === '/' ? location === '/' || location === '' : location === p || location.startsWith(`${p}/`)));

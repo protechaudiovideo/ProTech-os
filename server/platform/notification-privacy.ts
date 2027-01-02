@@ -1,4 +1,4 @@
-import { and, inArray, not } from 'drizzle-orm';
+import { and, inArray, not, sql } from 'drizzle-orm';
 import { notifications } from '@shared/schema';
 import { canReadFinances, canReadScopePrices } from '../access/financial-activity';
 import type { Principal } from '../access/permissions';
@@ -32,6 +32,19 @@ export function recipientCheck(message: { module: string; kind: string }) {
 
 /** Filter before counts, pagination and read acknowledgments, including tool metadata. */
 export function notificationVisibility(p: Principal, module?: string) {
-  return and(...restrictions.filter(r => (!module || r.modules.includes(module)) && !r.allowed(p))
+  // Reaction alerts may outlive a post or a private membership. Even their
+  // metadata stays off shared screens and out of assistant notification lists.
+  const visibleReaction = p.via === 'session' ? sql`exists (
+    select 1 from core.chat_posts post
+    join core.chat_rooms room on room.id = post.room_id
+    where post.id = (case when ${notifications.module} = 'messages' then ${notifications.data}->>'postId' end)::uuid
+      and post.author_id = ${p.userId} and not post.deleted and not room.archived
+      and ((room.kind = 'channel' and not room.private) or exists (
+        select 1 from core.chat_members cm where cm.room_id = room.id and cm.user_id = ${p.userId}
+      ))
+  )` : sql`false`;
+  const messageVisibility = !module || module === 'messages'
+    ? sql`(${notifications.module} <> 'messages' or ${visibleReaction})` : undefined;
+  return and(messageVisibility, ...restrictions.filter(r => (!module || r.modules.includes(module)) && !r.allowed(p))
     .map(r => not(and(inArray(notifications.module, r.modules), r.kinds && inArray(notifications.kind, r.kinds))!)));
 }

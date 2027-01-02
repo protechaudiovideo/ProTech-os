@@ -1,4 +1,4 @@
-import { ESTIMATING_READ_SCOPE, isGrokBridge } from '../access/dedicated-scopes';
+import { ESTIMATING_READ_SCOPE, isGrokBridge, MESSAGE_SCOPES } from '../access/dedicated-scopes';
 // GrokBot access (plan §5): one MCP endpoint at /mcp plus a REST mirror at /api/agent/tools.
 // Tools register here with their module and read/write scope. The old apps' tools keep their
 // names under a module prefix (e.g. `projects_list_projects`), so GrokBot routines move over by
@@ -17,7 +17,7 @@ import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
 import { toolWriteReceipt } from './tool-audit';
 
-export const BOT_SCOPES: string[] = ['core:read', 'feedback:read', 'feedback:write', 'bridge:read', 'operations:read', 'dispatch:write', ESTIMATING_READ_SCOPE, ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'feedback:read', 'feedback:write', 'bridge:read', 'operations:read', 'dispatch:write', ESTIMATING_READ_SCOPE, ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`]), ...MESSAGE_SCOPES];
 
 export interface ToolContext {
   db: Db;
@@ -68,6 +68,12 @@ const estimatingTools = new Set(['proposals_feedback_summary', 'proposals_estima
 function allowed(p: Principal, t: ToolDef): boolean {
   if (t.permitted && !t.permitted(p)) return false;
   if (t.tokenOnly && p.via !== 'token') return false;
+  // Explicit opt-in for public channel text. Never inherit a session, broad token or other scope.
+  if (p.via === 'token' && p.scopes?.some(scope => MESSAGE_SCOPES.includes(scope))) {
+    return p.isAdmin && p.scopes.length === 1 && t.module === 'messages'
+      && (t.access === 'read' || p.scopes[0] === 'messages:write');
+  }
+  if (t.module === 'messages') return false;
   // Separate from ordinary proposal access, even for wildcard and admin tokens.
   if (p.via === 'token' && p.scopes?.includes(ESTIMATING_READ_SCOPE)) {
     return p.scopes.length === 1 && estimatingTools.has(t.name) && t.access === 'read'

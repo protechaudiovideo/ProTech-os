@@ -14,7 +14,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 | Class | Entries | Surface |
 | --- | ---: | --- |
-| Staff | 183 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
+| Staff | 184 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
 | Editor | 1 | Staff shell with a tablet immersive mode. Drawing tools and canvas remain unobstructed. |
 | Portal | 2 | Private portal navigation. Keep transaction controls and customer data solid. |
 | Standalone | 21 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
@@ -128,6 +128,7 @@ Following local static and literal dynamic imports and re-exports from `main.tsx
 | `/inbox/answered` | `InboxPage` | Staff |
 | `/feedback` | `FeedbackPage` | Staff |
 | `/feedback/:id` | `FeedbackThread` | Staff |
+| `/messages` | `MessagesPage` | Staff |
 | `/notifications` | `NotificationsPage` | Staff |
 | `/account` | `AccountPage` | Staff |
 | `/activity/:app` | `ActivityPage` | Staff |
