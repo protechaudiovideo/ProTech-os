@@ -139,7 +139,7 @@ export default function MediaBoxes() {
     <PageTools search={<SearchField inToolbar className="flex-1" label="Search media boxes" value={query} onChange={e => setQuery(e.target.value)} />}
       action={canEdit && <SearchAddButton label="New media box" data-testid="new-media-box" disabled={!!jobId && !project.data}
         onClick={() => project.data ? setJob(project.data.job) : setPicking(true)} />} />
-    <LayoutStack space="section">
+    <LayoutStack space="section" className="[overflow-wrap:anywhere]">
       {jobId && <LayoutRow>
         <strong className="min-w-0 flex-1 text-heading">{project.data?.job.name}</strong>
         {back && <Button size="sm" variant="outline" asChild><Link href={back}>Return to plan</Link></Button>}
@@ -165,7 +165,7 @@ export default function MediaBoxes() {
           <div className={groupedRows}>{boxes.map(b =>
             <Link key={b.id} href={boxPath(b.id, search)} className={'flex items-center gap-3 hover:bg-surface-sunk ' + rowPad} data-testid={'media-row-' + b.id}>
               <Box aria-hidden className="shrink-0 text-brand" />
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              <div className="min-w-0 flex-1">
                 <LayoutRow><span className="text-row font-semibold">{b.name}</span>
                   {b.locked ? <StatusBadge tone="ok" dot={false}><Lock className="size-3" /> Locked</StatusBadge> : <StatusBadge dot={false}>Draft</StatusBadge>}
                 </LayoutRow>

@@ -64,7 +64,7 @@ export default function HomePage() {
         </CardContent></Card>
       )}
       {/* Each job is a subtle section header (name, customer · number · address, Open job) over its racks as one grouped list. */}
-      <div className="space-y-4">
+      <div className="space-y-4 [overflow-wrap:anywhere]">
         {data?.jobs.map(({ job, racks }) => (
           <section key={job.id} data-testid={`group-job-${job.id}`}>
             <div className="mb-1.5 flex items-start justify-between gap-2 px-1">

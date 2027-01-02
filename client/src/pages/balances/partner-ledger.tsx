@@ -24,7 +24,7 @@ export function LedgerSource({ ledger }: { ledger: Ledger }) {
   return (
     <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-ink-muted">
       <Mail className="size-3.5" aria-hidden /> Daily Gmail scan
-      <span>{ledger.lastSyncAt ? `· Last synced ${format(parseISO(ledger.lastSyncAt), 'MMM d, h:mm a')}` : '· No completed sync'}</span>
+      <span className="text-balance">{ledger.lastSyncAt ? `· Last synced ${format(parseISO(ledger.lastSyncAt), 'MMM d, h:mm a')}` : '· No completed sync'}</span>
     </p>
   );
 }
@@ -63,18 +63,18 @@ export function OrderConfirmations({ ledger }: { ledger: Ledger }) {
       <p className="px-3.5 pb-3 text-xs text-ink-muted">Only invoiced purchases affect the estimated balance. Order confirmations are listed here for reference.</p>
       {orders.length > 0 && (
         <div className="max-h-80 overflow-auto rounded-b-xl">
-          <Table layout="embedded" density="responsive" className="table-fixed text-left" aria-label="Partner Store order confirmations">
+          <Table layout="embedded" density="responsive" className="text-left" aria-label="Partner Store order confirmations">
             <thead className="sticky top-0 bg-surface-sunk text-ink-muted">
               <tr>
-                <th scope="col" className="w-[37%] py-2 pl-3.5 pr-1 font-medium">Order / date</th>
+                <th scope="col" className="w-[37%] py-2 pl-3.5 pr-1 max-sm:pl-2.5 font-medium">Order / date</th>
                 <th scope="col" className="px-1 py-2 font-medium">Invoice</th>
-                <th scope="col" className="w-[31%] py-2 pl-1 pr-3.5 text-right font-medium">Order total</th>
+                <th scope="col" className="w-[31%] py-2 pl-1 pr-3.5 max-sm:pr-2.5 text-right font-medium">Order total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {orders.map(order => (
                 <tr key={order.orderNumber} className="align-top">
-                  <th scope="row" className="py-2 pl-3.5 pr-1 font-normal">
+                  <th scope="row" className="py-2 pl-3.5 pr-1 max-sm:pl-2.5 font-normal">
                     <span className="break-all font-medium">{order.orderNumber}</span>
                     <span className="block text-xs text-ink-muted">{date(order.date)}</span>
                   </th>
@@ -84,7 +84,7 @@ export function OrderConfirmations({ ledger }: { ledger: Ledger }) {
                     )) : <span className="text-ink-muted">No match</span>}
                     {order.needsReview && <span className="block text-xs font-medium text-warn">Needs review</span>}
                   </td>
-                  <td className="break-words py-2 pl-1 pr-3.5 text-right font-mono tabular-nums">{formatCentsOrDash(order.totalCents)}</td>
+                  <td className="whitespace-nowrap py-2 pl-1 pr-3.5 max-sm:pr-2.5 text-right tabular-nums">{formatCentsOrDash(order.totalCents)}</td>
                 </tr>
               ))}
             </tbody>

@@ -16,7 +16,7 @@ test('pin a box from the designer, review an update and reopen the issued plan a
   const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
   const user = { id: 'designer', name: 'Designer', role: 'admin', isAdmin: true, access: { layout: 'edit', rackbuilder: 'edit' } };
   const job = { id: 'j', name: 'Portside Residence' };
-  const box = { id: 'b', jobId: 'j', name: 'Living room', version: 2 };
+  const box = { id: 'b', jobId: 'j', name: 'Living room main television and control system media box', version: 2 };
   let version = 1;
   let issued = false;
   await page.route('**/api/**', route => {
@@ -43,7 +43,10 @@ test('pin a box from the designer, review an update and reopen the issued plan a
   const panel = page.getByTestId('plan-media-box');
   await page.goto('/layout/plans/p?deviceId=tv&mediaBoxId=b&mediaBoxVersion=2');
   await expect(panel).not.toContainText('Other job');
-  await panel.getByRole('button', { name: 'Link Living room · v2' }).click();
+  const linkBox = panel.getByRole('button', { name: 'Link ' + box.name + ' · v2' });
+  await expect(linkBox).toBeVisible();
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await linkBox.click();
   await expect(panel).toContainText('Strong 2');
   await expect(panel.locator('svg').first()).toBeVisible();
   await expect.poll(() => doc.devices[0].mediaBoxVersion).toBe(2);

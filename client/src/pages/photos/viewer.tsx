@@ -182,7 +182,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener, pl
               inert={!chrome}
               className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent pb-6 motion-safe:transition-opacity duration-200 focus-within:transition-none', !chrome && 'opacity-0')}
             >
-              <div className={cn('top-row flex gap-1 px-2', chrome && 'pointer-events-auto')}>
+              <div className={cn('top-row gap-1 px-2', planMode ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex', chrome && 'pointer-events-auto')}>
                 <Button surface="media-tool" ref={closeButton} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X aria-hidden /></Button>
                 <div className="min-w-0 flex-1 text-center leading-tight">
                   <div className="truncate text-[15px] font-semibold" data-testid="text-viewer-date">{taken.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</div>
@@ -207,7 +207,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener, pl
               className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent pt-10 motion-safe:transition-opacity duration-200 focus-within:transition-none', (!chrome || sheet) && 'opacity-0')}
               style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
             >
-              {planMode && current.caption && <p className="line-clamp-2 text-center text-small">{current.caption}</p>}
+              {planMode && current.caption && <p className="mx-auto line-clamp-2 max-w-xl px-4 text-center text-small [overflow-wrap:anywhere]">{current.caption}</p>}
               {!planMode && (current.caption?.trim() || description) && <Button surface="cell" type="button" tabIndex={0}
                 className={cn('mx-auto mb-1 block max-w-[min(36rem,calc(100%-2rem))] text-center', chrome && !sheet && 'pointer-events-auto')}
                 onClick={event => openDetails('info', event.currentTarget)} data-testid="viewer-caption"

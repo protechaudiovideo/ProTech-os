@@ -57,3 +57,46 @@ test('distributor email ledgers separate refresh, mailbox sync and Excel export'
   await expect(page.getByRole('button', { name: /pay invoices/i })).toHaveCount(0);
   await expect(page.getByText(/Reconcile with Partner Store/)).toHaveCount(0);
 });
+
+test('mail ledgers use the shell gutters and keep large order totals together at 125% text', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  if (isMobile) await page.setViewportSize({ width: 402, height: 874 });
+  await page.route('**/api/balances', async route => {
+    const view = await (await route.fetch()).json() as BalancesView;
+    for (const site of view.sites) {
+      site.status = 'ok';
+      site.partnerLedger = {
+        statementDate: null, latestDocumentDate: null, lastSyncAt: new Date().toISOString(),
+        lastPaymentDate: null, invoiceCount: 1, paymentCount: 0, warnings: [], syncError: null,
+        orders: [{ orderNumber: 'SO-1234832132', date: '2026-12-11', totalCents: 123456789, invoiceNumbers: ['IN 451200'], needsReview: false }],
+      };
+      site.data = {
+        balanceDueCents: 123456789, creditLimitCents: null, availableCreditCents: null,
+        invoices: [{ invoiceNumber: 'IN 451200', issueDate: '2026-12-11', dueDate: '2027-01-10', amountCents: 123456789, balanceCents: 123456789, reference: 'RMA 12533857' }],
+        paymentMethods: [], creditMemos: [],
+      };
+    }
+    await route.fulfill({ json: view });
+  });
+  await page.goto('/balances');
+  const gutter = await page.locator('[data-shell-main]').evaluate(el => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+  const total = page.getByTestId('text-total-open');
+  await page.getByTestId('link-invoices-snapav').click();
+  const title = page.getByTestId('text-site-name');
+  await expect(title).toBeVisible();
+  if (isMobile) expect(Math.abs((await title.boundingBox())!.x - gutter)).toBeLessThanOrEqual(1);
+  await expect(total).toHaveText('$1,234,567.89');
+  await expect.poll(async () => (await total.boundingBox())!.x > (await title.boundingBox())!.x).toBe(true);
+  await page.goto('/balances/invoices/snapone');
+  const orders = page.getByTestId('order-confirmations');
+  await orders.locator('summary').click();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+  const amount = orders.getByRole('cell', { name: '$1,234,567.89' });
+  await expect(amount).toBeVisible();
+  expect(await amount.evaluate(cell => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return range.getClientRects().length;
+  })).toBe(1);
+  expect(await orders.evaluate(el => el.querySelector('table')!.scrollWidth <= el.clientWidth)).toBe(true);
+});

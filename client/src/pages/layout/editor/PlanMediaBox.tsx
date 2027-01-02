@@ -42,7 +42,7 @@ export default function PlanMediaBox({ device, readOnly }: { device: Device; rea
   }
   const query = new URLSearchParams({ jobId, planId, deviceId: device.id });
   const href = '/rack-builder/media-boxes';
-  return <LayoutStack space="tight" className="mb-2" data-testid="plan-media-box">
+  return <LayoutStack space="tight" className="mb-2 [overflow-wrap:anywhere]" data-testid="plan-media-box">
     {details && <>
       <strong className="text-small">{details.name} · v{version}</strong>
       <Suspense fallback={<p>Loading drawing…</p>}><Preview doc={details.doc} print readOnly /></Suspense>
@@ -55,7 +55,9 @@ export default function PlanMediaBox({ device, readOnly }: { device: Device; rea
     </LayoutRow>}
     {!readOnly && <>
       {candidate && (box !== candidate.id || version !== candidate.version) &&
-        <Button size="sm" onClick={() => pin(candidate)}>Link {candidate.name} · v{candidate.version}</Button>}
+        <Button size="sm" className="whitespace-normal text-balance" onClick={() => pin(candidate)}>
+          Link {candidate.name} · v{candidate.version}
+        </Button>}
       {current && current.version !== version && current !== candidate &&
         <Button size="sm" variant="outline" onClick={() => pin(current)}>Use latest version · v{current.version}</Button>}
       {list.isError && <Button variant="link" onClick={() => void list.refetch()}>Retry loading media boxes</Button>}

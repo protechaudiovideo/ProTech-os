@@ -228,3 +228,25 @@ test('review tabs search matching requests and group by activity rather than sub
   await search.clear();
   await expect(page.getByTestId('row-feedback-done')).toBeVisible();
 });
+
+test('clearing an unmatched bug search keeps the Bugs filter and restores its results', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.route('**/api/admin/feedback?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const items = params.get('kind') === 'bug' && !params.get('search') ? [{
+      id: 'sample', authorName: 'Terry', app: 'Floor Plan Design', message: 'The legend is missing.',
+      bug: { status: 'held' }, reviewed: false, replyCount: 0, createdAt: '2026-12-28T16:22:00Z',
+    }] : [];
+    return route.fulfill({ json: { total: items.length, unreviewed: items.length, items } });
+  });
+  await page.goto('/admin/feedback?kind=bug');
+  const row = page.getByTestId('row-feedback-sample');
+  await expect(row).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search feedback' });
+  await search.fill('Video');
+  await expect(page.getByText('No matches in this tab')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('filter-bugs')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toBeVisible();
+});

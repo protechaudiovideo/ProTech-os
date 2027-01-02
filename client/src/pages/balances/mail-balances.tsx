@@ -77,7 +77,7 @@ export function Home() {
   }
 
   return (
-    <LayoutStack className="mx-auto w-full max-w-5xl max-md:px-4">
+    <LayoutStack className="mx-auto w-full max-w-5xl">
       <PageHeader title="Account Balances" actions={canRefresh && (
         <Button size="sm" onClick={refresh} disabled={busy} data-testid="button-refresh-all">
           <RefreshCcw />{busy ? 'Refreshing…' : 'Refresh all'}
@@ -122,13 +122,13 @@ export function InvoicesPage() {
     return desc ? -order : order;
   });
   return (
-    <LayoutStack className="mx-auto w-full max-w-4xl max-md:px-4">
+    <LayoutStack className="mx-auto w-full max-w-4xl">
       <LayoutRow className="justify-between">
-        <div>
+        <div className="min-w-min flex-1">
           <h1 className="text-lg font-semibold" data-testid="text-site-name">{site.name}</h1>
           <LedgerSource ledger={site.partnerLedger} />
         </div>
-        <div>
+        <div className="text-right">
           <p className="text-xs text-ink-muted">Estimated balance</p>
           <p className="text-xl font-semibold tabular-nums" data-testid="text-total-open">{money(site.data?.balanceDueCents ?? null)}</p>
         </div>
@@ -149,7 +149,7 @@ export function InvoicesPage() {
             <span className="font-semibold tabular-nums">{money(inv.balanceCents)}</span>
           </LayoutRow>
           <LayoutRow className="justify-between text-xs text-ink-muted">
-            <span className="break-all">{inv.reference && inv.reference + ' · '}Issued {date(inv.issueDate)}</span>
+            <span className="min-w-0 break-words">{inv.reference && inv.reference + ' · '}Issued {date(inv.issueDate)}</span>
             <span className={isPastDue(inv.dueDate) ? 'text-danger' : undefined}>Due {date(inv.dueDate)}</span>
           </LayoutRow>
           {inv.amountCents !== inv.balanceCents && <p className="text-xs text-ink-muted">Original amount {money(inv.amountCents)}</p>}

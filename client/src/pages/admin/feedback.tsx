@@ -102,11 +102,12 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
     onError: () => toast({ variant: 'destructive', title: 'Couldn’t update feedback', description: 'Please try again.' }),
   });
 
+  const toggleBugs = () => {
+    setOffset(0);
+    navigate(location + (bugs ? '' : '?kind=bug'), { replace: true });
+  };
   const bugFilter = <Button size="sm" variant={bugs ? 'secondary' : 'outline'} inset="compact" aria-label="Bugs only"
-    aria-pressed={bugs} data-testid="filter-bugs" title="Bugs only" onClick={() => {
-      setOffset(0);
-      navigate(location + (bugs ? '' : '?kind=bug'), { replace: true });
-    }}>
+    aria-pressed={bugs} data-testid="filter-bugs" title="Bugs only" onClick={toggleBugs}>
     <Bug />Bugs{bugs && ' ✓'}
   </Button>;
 
@@ -130,10 +131,14 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
       {!mine && development.error && <LoadError label="development status" error={development.error} retry={development.refetch} />}
       {error ? <LoadError label="feedback" error={error} retry={refetch} />
         : !data || total === undefined ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
+        : !total && (search || bugs) ? <EmptyState density="compact"
+            title={search ? 'No matches in this tab' : 'No bugs in this view'}
+            description={search ? (bugs ? 'Clear the search to see all bugs in this tab.' : 'Try another search or switch tabs.') : 'Remove the Bugs filter to see all feedback.'}
+            onClearFilter={search ? () => { setInput(''); setSearch(''); setOffset(0); } : toggleBugs} />
         : !total ? <EmptyState icon={MessageSquarePlus}
-            title={bugs ? 'No bugs in this view' : mine ? 'No feedback yet' : search ? 'No matches in this tab' : reviewed ? 'No reviewed requests' : 'Nothing needs review'}
-            description={bugs ? 'Remove the Bugs filter to see all feedback.' : mine ? 'Use Give feedback in the top bar to send a suggestion or report a problem.'
-              : search ? 'Try another search or switch tabs.' : reviewed ? 'Reviewed requests will appear here.'
+            title={mine ? 'No feedback yet' : reviewed ? 'No reviewed requests' : 'Nothing needs review'}
+            description={mine ? 'Use Give feedback in the top bar to send a suggestion or report a problem.'
+              : reviewed ? 'Reviewed requests will appear here.'
               : 'New requests and follow-ups will appear here.'} />
         : <>
           {groupNotes(data.items, mine).map(([day, notes]) => <section key={day}>

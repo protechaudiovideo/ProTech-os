@@ -104,12 +104,15 @@ function Details({ item, close }: { item: TodayCardItem; close: () => void }) {
         </li>)}
       </ul>
       <LayoutStack space="tight">
-        {data.lists.map(list => <LayoutRow key={list.id} className="justify-between">
-          <Button asChild size="sm" variant="ghost" tone="brand" inset="flush" className="max-w-full whitespace-normal">
-            <Link href={'/jobs/projects/' + encodeURIComponent(list.id)}>{data.lists.length > 1 ? list.name : 'Materials list'} <ChevronRight /></Link>
-          </Button>
-          {data.canStage && <Button asChild size="sm" variant="ghost" tone="brand" inset="flush">
-            <Link href={'/inventory/staging?projectId=' + encodeURIComponent(list.id)}>Staging <ChevronRight /></Link>
+        {data.lists.map(list => <LayoutRow key={list.id} wrap={false} className="justify-between">
+          <div className="flex min-w-0">
+            <Button asChild size="sm" variant="ghost" tone="brand" inset="flush" className="max-w-full whitespace-normal">
+              <Link href={'/jobs/projects/' + encodeURIComponent(list.id)}>{data.lists.length > 1 ? list.name : 'Materials list'} <ChevronRight /></Link>
+            </Button>
+          </div>
+          {data.canStage && <Button asChild size="sm" variant="ghost" tone="brand" inset="flush" className="shrink-0">
+            <Link href={'/inventory/staging?projectId=' + encodeURIComponent(list.id)}
+              aria-label={data.lists.length > 1 ? 'Staging for ' + list.name : undefined}>Staging <ChevronRight /></Link>
           </Button>}
         </LayoutRow>)}
         <DialogFooter layout="compact">

@@ -2,6 +2,7 @@ import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { useAuth } from '@/hooks/use-auth';
 import { FieldStack } from '@/components/ui/field-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
+import { EmptyState } from '@/components/ds/empty-state';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Tag } from '../clean-kit';
@@ -65,9 +66,11 @@ export function TokensPage() {
         description="Tokens let GrokBot use ProTech OS through /mcp. Each token acts as a user and only gets the scopes you tick."
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-token"><Plus /> New token</Button>}
       />
-      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <ul className="divide-y divide-line md:hidden">
-          {(data?.tokens ?? []).map(t => (
+      {!data ? <p role="status" className="text-small text-ink-muted">Loading bot tokens…</p>
+        : !data.tokens.length ? <EmptyState density="compact" icon={null} title="No bot tokens yet" />
+        : <section className="@container min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <ul className="divide-y divide-line @2xl:hidden">
+          {data.tokens.map(t => (
             <li key={t.id} className="space-y-2 p-3 text-sm [overflow-wrap:anywhere]">
               <LayoutRow wrap={false} className="items-start justify-between">
                 <div className="min-w-0">
@@ -84,16 +87,16 @@ export function TokensPage() {
             </li>
           ))}
         </ul>
-        <div className="hidden md:block">
+        <div className="hidden @2xl:block">
           <Table>
             <TableHeader>
               <TableRow><TableHead>Name</TableHead><TableHead>Acts as</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow>
             </TableHeader>
             <TableBody>
-              {(data?.tokens ?? []).map((t) => (
+              {data.tokens.map((t) => (
                 <TableRow key={t.id}>
-                  <TableCell><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.tokenPrefix}…</div></TableCell>
-                  <TableCell>{t.userName}</TableCell>
+                  <TableCell className="max-w-xs [overflow-wrap:anywhere]"><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.tokenPrefix}…</div></TableCell>
+                  <TableCell className="[overflow-wrap:anywhere]">{t.userName}</TableCell>
                   <TableCell className="max-w-xs"><LayoutRow space="tight">{t.scopes.map((s) => <Tag key={s}>{s}</Tag>)}</LayoutRow></TableCell>
                   <TableCell className="text-sm text-muted-foreground">{t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : 'Never'}</TableCell>
                   <TableCell>
@@ -109,7 +112,7 @@ export function TokensPage() {
             </TableBody>
           </Table>
         </div>
-      </section>
+      </section>}
       {creating && <NewTokenDialog scopes={data?.availableScopes ?? []} onClose={() => setCreating(false)} onCreated={(t) => { setShown(t); refresh(); }} />}
       <ShowTokenDialog token={shown} onClose={() => setShown(null)} />
     </div>
@@ -145,6 +148,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
     groups.set('proposals', [...(groups.get('proposals') ?? []), 'estimating:read']);
   }
   const forMessages = (s: string) => s.startsWith('messages:');
+  const wrongAccount = picked.some(forMessages) && !!userId && userId !== user?.id;
   const exclusive = (s: string) => forMessages(s) || s === 'bridge:read' || s === 'operations:read' || s === 'dispatch:write' || s === 'estimating:read';
   const help = (s: string) => {
     if (s === 'messages:read') return 'Read public channel text';
@@ -198,14 +202,14 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
                     ) : help(s)}</span>
                   </label>
                   ))}
+                  {key === 'messages' && wrongAccount &&
+                    <p role="alert" className="px-2 text-small text-danger">Select your own account under Acts as to use Messages.</p>}
                   </fieldset>
                 ))}
               </div>
             </FieldStack>
           </LayoutStack>
-          {picked.some(forMessages) && userId && userId !== user?.id &&
-            <p role="alert" className="text-sm text-destructive">Select your own account under Acts as to use Messages.</p>}
-          <DialogFooter><Button type="submit" disabled={!userId || !picked.length || (picked.some(forMessages) && userId !== user?.id)}>Create token</Button></DialogFooter>
+          <DialogFooter><Button type="submit" disabled={!userId || !picked.length || wrongAccount}>Create token</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

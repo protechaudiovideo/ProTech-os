@@ -55,7 +55,7 @@ export function RackRow({ rack }: { rack: RackSummary }) {
       <RackThumb heightU={rack.heightU} used={rack.ruUsed} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="break-words text-[14px] font-medium leading-[19px]">{rack.name}</span>
+          <span className="[overflow-wrap:anywhere] text-[14px] font-medium leading-[19px]">{rack.name}</span>
           <LockBadge locked={rack.locked} compact />
         </div>
         <p className="text-xs text-ink-muted">
