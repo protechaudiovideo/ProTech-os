@@ -88,6 +88,34 @@ test('a lost acknowledgement can be retried once without duplicating a private m
   }
 });
 
+test('quick messages moves keyboard focus into the panel and returns it on dismissal', async ({page, isMobile}) => {
+  test.skip(isMobile, 'Phones navigate straight to Messages.');
+  await login(page, 'admin@e2e.test');
+  const trigger = page.getByTestId('button-messages');
+  const panel = page.getByRole('complementary', {name:'Quick messages'});
+  await trigger.press('Enter');
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.getByRole('link', {name:'Full page'})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', {name:'Close messages'})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  const search = panel.getByLabel('Search messages', {exact:true});
+  await search.fill('fixture');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await search.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
 test('channel drafts survive reload, mentions are searchable and replies stay in their thread', async ({ page, browser, isMobile }) => {
   test.setTimeout(60_000);
   const teammate = await browser.newPage();

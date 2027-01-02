@@ -57,7 +57,10 @@ test('Messages requires an explicit standalone choice for your own account', asy
   await read.click();
   await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(1);
   await expect(create).toBeDisabled();
-  await expect(dialog.getByRole('alert')).toContainText('your own account');
+  const warning = messages.getByRole('alert');
+  await expect(warning).toContainText('your own account');
+  const alertBox = (await warning.boundingBox())!;
+  expect((await create.boundingBox())!.y).toBeGreaterThan(alertBox.y + alertBox.height);
   await dialog.getByRole('combobox').click();
   await page.getByRole('option', { name: 'Ada Admin' }).click();
   await write.click();
@@ -68,4 +71,27 @@ test('Messages requires an explicit standalone choice for your own account', asy
   await expect(write).not.toBeChecked();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+test('empty tokens show a result and long bot names keep the action visible', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  let populated = false;
+  await page.route('**/api/admin/tokens', route => route.fulfill({ json: {
+    availableScopes: ['messages:read'],
+    tokens: populated ? [{
+      id: 'example', tokenPrefix: 'abc123', name: 'AutomationKitReleaseReview_ExclusiveBotControls_2026_QuarterThreeDecember',
+      userName: 'Synthetic bot manager', scopes: ['messages:read'], lastUsedAt: '2026-12-28T19:14:00Z',
+    }] : [],
+  } }));
+  await page.goto('/admin/tokens');
+  await expect(page.getByText('No bot tokens yet')).toBeVisible();
+  populated = true;
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.reload();
+  const actions = page.locator('summary[aria-label^="Actions for AutomationKit"]');
+  await expect(actions).toBeInViewport({ ratio: 0.99 });
+  await actions.click();
+  await expect(page.getByRole('button', { name: /^Revoke AutomationKit/ })).toBeInViewport({ ratio: 0.99 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('button', { name: 'Revoke', exact: true })).toBeInViewport({ ratio: 0.99 });
 });

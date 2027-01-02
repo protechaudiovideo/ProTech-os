@@ -3,15 +3,41 @@ import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
 
-async function jobForMediaBox() {
+async function jobForMediaBox(name = 'Portside Residence') {
   const db = new pg.Client({ connectionString: E2E_DB });
   await db.connect();
   try {
     const result = await db.query(`insert into core.projects (customer_id, name, status)
-      select id, 'Portside Residence', 'active' from core.customers where display_name='Smith Residence' limit 1 returning id`);
+      select id, $1, 'active' from core.customers where display_name='Smith Residence' limit 1 returning id`, [name]);
     return result.rows[0].id as string;
   } finally { await db.end(); }
 }
+
+test('long job and rack names stay clear of directory actions', async ({ page, isMobile }) => {
+  await login(page, 'pm@e2e.test');
+  await page.setViewportSize(isMobile ? { width: 402, height: 874 } : { width: 1440, height: 900 });
+  const name = 'RiverfrontClubhouse_MainLevel_TheaterAndLivingRoom_AudioDistribution_' + Date.now();
+  const jobId = await jobForMediaBox(name);
+  const rackName = 'ResidentialNetworkEnclosureLevel2Distribution0102';
+  const rack = await page.request.post('/api/rackbuilder/jobs/' + jobId + '/racks', {
+    data: { name: rackName, heightU: 24, depthIn: 20, type: 'floor' },
+  });
+  expect(rack.ok()).toBe(true);
+  const { id } = await rack.json();
+  await page.goto('/rack-builder');
+  const title = page.getByTestId('link-job-' + jobId);
+  await expect(title).toBeVisible();
+  const open = page.getByTestId('group-job-' + jobId).getByRole('button', { name: 'Open job' });
+  const right = (el: Element) => el.getBoundingClientRect().right;
+  const left = (el: Element) => el.getBoundingClientRect().left;
+  expect(await title.evaluate(right)).toBeLessThanOrEqual(await open.evaluate(left));
+  const row = page.getByTestId('link-rack-' + id);
+  expect(await row.getByText(rackName).evaluate(right)).toBeLessThanOrEqual(await row.locator('svg').last().evaluate(left));
+  await page.goto('/rack-builder/media-boxes?jobId=' + jobId);
+  const job = page.getByText(name, { exact: true });
+  await expect(job).toBeVisible();
+  expect(await job.evaluate(right)).toBeLessThanOrEqual(await page.getByRole('link', { name: 'All jobs' }).evaluate(left));
+});
 
 async function measure(page: Page, sizes: string[]) {
   for (const [index, label] of ['Width', 'Height', 'Depth'].entries()) {

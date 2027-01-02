@@ -15,7 +15,8 @@ test('a marker links a private job photo, shows markup first and unlinks without
   const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
   const user = { id: 'pm', name: 'Designer', role: 'project_manager', isAdmin: false,
     access: { layout: 'edit', photos: 'manage', crm: 'view' } };
-  const photo = { id: 'photo', jobId: 'office', caption: 'Office TV wall', tags: [], hasMarkup: true, canEdit: true,
+  const caption = 'OfficeTVWallNorthElevationBeforeInstallationCablePathAndBlockingReference';
+  const photo = { id: 'photo', jobId: 'office', caption, tags: [], hasMarkup: true, canEdit: true,
     takenAt: '2026-08-12T15:00:00Z', urls: { thumb: '/api/image/base', original: '/api/image/base', display: '/api/image/base', annotated: '/api/image/tape' } };
   const deleted: string[] = [];
   await page.route('**/api/**', route => {
@@ -52,20 +53,27 @@ test('a marker links a private job photo, shows markup first and unlinks without
   };
   await openDevice();
   await id('plan-link-photo').click();
-  const tile = page.getByRole('button', { name: 'Photo 1 · Office TV wall' });
+  const tile = page.getByRole('button', { name: 'Photo 1 · ' + caption });
   await tile.click();
   await expect(tile).toHaveAttribute('aria-pressed', 'true');
   await capture('picker');
   await id('link-plan-photos').click();
   await expect.poll(() => doc.devices[0].photoIds).toEqual(['photo']);
   await openDevice();
-  const preview = page.getByRole('button', { name: 'View photo 1 · Office TV wall' });
+  const preview = page.getByRole('button', { name: 'View photo 1 · ' + caption });
   await preview.scrollIntoViewIfNeeded();
   await capture('linked');
   await preview.click();
   await expect(id('img-photo-full')).toHaveAttribute('src', '/api/image/tape');
   await expect(id('button-delete-photo')).toHaveCount(0);
   await expect(id('img-photo-full')).toHaveCSS('opacity', '1');
+  const viewer = id('photo-viewer');
+  const label = viewer.getByText(caption, { exact: true });
+  await expect(label).toBeVisible();
+  expect(await label.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const center = (await id('text-viewer-date').boundingBox())!;
+  const bounds = (await viewer.boundingBox())!;
+  expect(Math.abs(center.x + center.width / 2 - (bounds.x + bounds.width / 2))).toBeLessThanOrEqual(1);
   await capture('viewer');
   await id('button-show-original').click();
   await expect(id('img-photo-full')).toHaveAttribute('src', '/api/image/base');
