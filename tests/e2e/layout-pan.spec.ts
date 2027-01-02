@@ -319,6 +319,27 @@ test.describe('Device labels', () => {
     }
   });
 
+  test.describe('Narrow window with a mouse', () => {
+    test.use({ hasTouch: false, isMobile: false });
+    test('keeps the drawing name, tools and export accessible at larger text sizes', async ({ page }) => {
+      await page.setViewportSize({ width: 768, height: 900 });
+      const editor = page.getByTestId('layout-editor');
+      const name = editor.getByTestId('text-plan-name');
+      for (const size of ['100%', '125%']) {
+        await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+        await expect(editor.getByTestId('button-export')).toBeInViewport({ ratio: 1 });
+        await expect(editor.getByTestId('button-labels')).toBeInViewport({ ratio: 1 });
+        await expect(name).toBeVisible();
+        expect(await name.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await editor.getByRole('button', { name: 'Draw', exact: true }).click();
+      for (const label of ['Room outline', 'Cable run', 'Scale'])
+        await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+    });
+  });
+
   test('full names stay legible beside mixed-size icons as the plan zooms', async ({ page, hasTouch }) => {
     const labels = page.locator('[data-plan-label]');
     const menu = page.getByTestId(hasTouch ? 'button-phone-more' : 'button-layers');

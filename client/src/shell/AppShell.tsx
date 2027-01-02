@@ -21,6 +21,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import type { ModuleWithLevel } from '@/lib/types';
 import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
 import { buildNav, currentModule, isOsPage } from './nav-model';
@@ -96,12 +97,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         <PageSlots.Provider value={shared ? slots : null}>
         <SidebarInset className={immersive ? 'min-w-0 pt-[var(--top-row-start)]' : 'min-w-0'}>
           {!immersive && (
-            <header data-pilot={pilot ?? undefined} data-shell-header data-has-activity={showActivity || undefined} className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4 max-[23rem]:data-[has-activity]:gap-0">
+            <header data-pilot={pilot ?? undefined} data-shell-header data-has-activity={showActivity || undefined} className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4 max-[30rem]:data-[has-activity]:gap-0">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
               <span className="pilot-app min-w-0 max-sm:line-clamp-2 max-sm:leading-tight sm:truncate" data-testid="text-app-title">
                 {pilot ? pilotAppName(pilot) : appLabel}
               </span>
-              <div data-has-activity={showActivity || undefined} className="shell-actions ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
+              {/* At 320px the six 28px squares leave two lines for the name.
+                  Extend their hit areas vertically without crossing adjacent controls. */}
+              <div data-has-activity={showActivity || undefined} className={cn(
+                'shell-actions ml-auto flex shrink-0 items-center gap-1',
+                showActivity && 'max-[30rem]:gap-0 max-[25rem]:[--spacing-control-standard:8.75vw]!',
+                // Keep message and notification counts above their own icons.
+                showActivity && 'max-[25rem]:[&>*>span.absolute]:-top-2 max-[25rem]:[&>*>span.absolute]:right-0 max-[25rem]:[&>*>span.absolute]:px-px max-[25rem]:[&>*>span.absolute]:leading-3',
+                showActivity && 'max-[21rem]:*:min-w-0! max-[21rem]:*:min-h-0! max-[21rem]:*:before:absolute max-[21rem]:*:before:inset-x-0 max-[21rem]:*:before:-inset-y-2',
+              )}>
                 {user && user.kind !== 'device' && (
                   <Button type="button" variant="ghost" size="icon" title="Report a bug" aria-label="Report a bug"
                     data-testid="button-report-bug" onClick={reportBug}>

@@ -231,6 +231,10 @@ test('activity leaves the app name readable without expanding the phone header',
     await expect(header.getByRole('link', {name:'Activity',exact:true})).toBeVisible();
     await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
     await expect.poll(() => title.evaluate(el => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1);
+    const report = header.getByRole('button', { name: 'Report a bug', exact: true });
+    await expect(report).toBeInViewport({ ratio: 1 });
+    await report.click({ trial: true });
+    await header.getByRole('link', { name: 'Activity', exact: true }).click({ trial: true });
     const sizes = await header.evaluate(el => [el.clientHeight, parseFloat(getComputedStyle(el).minHeight)]);
     expect(sizes[0]).toBeLessThanOrEqual(sizes[1] + 1);
   }

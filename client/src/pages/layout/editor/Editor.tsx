@@ -126,10 +126,10 @@ export default function Editor({ plan, autosave, backHref, jobName, onReload, on
     const active = tool.kind === t.kind;
     return (
       <Button surface="tool" type="button" title={title} aria-pressed={active} onClick={() => set(t)} data-testid={`tool-${t.kind}`}
-       >
+        className={t.kind === 'select' || t.kind === 'pan' ? undefined : '@max-2xl:hidden'}>
         <Icon className="size-4" />
-        <span className="hidden 2xl:inline">{label}</span>
-        {key && <span className="hidden text-label font-normal text-ink-muted 2xl:inline">{key}</span>}
+        <span className="hidden 2xl:@7xl:inline">{label}</span>
+        {key && <span className="hidden text-label font-normal text-ink-muted 2xl:@7xl:inline">{key}</span>}
       </Button>
     );
   };
@@ -307,35 +307,52 @@ export default function Editor({ plan, autosave, backHref, jobName, onReload, on
 
   // ------------------------------------------------------------ desktop
   return (
-    <div className="flex h-full flex-col" data-testid="layout-editor" data-layout={leftDocked ? 'desktop' : 'tablet'}>
-      <header className="flex h-12 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2 lg:gap-1" data-glass-off="">
+    <div className="@container flex h-full min-w-0 flex-col" data-testid="layout-editor" data-layout={leftDocked ? 'desktop' : 'tablet'}>
+      {/* Leave the drawing height unchanged. Use the space inside the rail and
+          the current text scale when sizing the desktop toolbar. */}
+      <header className={cn(
+        'flex h-12 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2 @4xl:gap-1',
+        '@max-4xl:[&_[data-action-surface=tool]]:px-1.5 @max-4xl:[&_[data-action-surface=tool-icon]]:size-control-compact',
+        '@max-3xl:gap-0 @max-3xl:[&_[data-action-surface=tool]]:px-1 @max-3xl:[&>div.bg-line]:mx-0.5',
+      )} data-glass-off="">
         <Link href={backHref} className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg pl-1 pr-2 text-small text-ink-muted hover:bg-surface-sunk hover:text-ink" data-testid="link-editor-back">
-          <ChevronLeft className="size-4" /><span className="max-lg:sr-only">{rackReturn(backHref) ? 'Wiring' : 'Plans'}</span>
+          <ChevronLeft className="size-4" /><span className="@max-4xl:sr-only">{rackReturn(backHref) ? 'Wiring' : 'Plans'}</span>
         </Link>
         {!leftDocked && (
           <Button type="button" surface="tool" title="Floors and rooms" aria-label="Floors and rooms" aria-pressed={leftOpen} onClick={() => setLeftOpen((o) => !o)} data-testid="button-toggle-floors"><PanelLeft /></Button>
         )}
         <div className="mx-1 min-w-0 max-w-64 shrink">
           <div className="truncate text-[14px] font-semibold leading-5 text-ink" title={planName} data-testid="text-plan-name">{titlePrefix}{planName}</div>
-          {jobName && <div className="truncate text-label text-ink-muted">{jobName}</div>}
+          {saveState !== 'saved' && !readOnly
+            ? <SaveBadge state={saveState} readOnly={false} />
+            : jobName && <div className="truncate text-label text-ink-muted">{jobName}</div>}
         </div>
         {canEdit && (
           <DropdownMenu onOpenChange={revisions.onMenuChange}>
             <DropdownMenuTrigger asChild>
               <Button type="button" surface="tool" aria-label="Plan versions" data-testid="button-plan-versions">
-                <Save className="xl:hidden" />
-                <span className="hidden xl:inline">{plan.issued ? 'Edit a copy' : 'Save as'}</span>
-                <ChevronDown className="hidden xl:block" />
+                <Save className="@6xl:hidden" />
+                <span className="hidden @6xl:inline">{plan.issued ? 'Edit a copy' : 'Save as'}</span>
+                <ChevronDown className="hidden @6xl:block" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">{revisions.items}</DropdownMenuContent>
           </DropdownMenu>
         )}
-        <SaveBadge state={saveState} readOnly={readOnly} compact={!mid && !readOnly} />
+        {(saveState === 'saved' || readOnly) && <SaveBadge state={saveState} readOnly={readOnly} compact={!mid && !readOnly} />}
         <div className="mx-1 h-5 w-px shrink-0 bg-line" />
         <nav className="flex shrink-0 items-center gap-0.5" aria-label="Tools">
           {toolBtn({ kind: 'select' }, 'Select', MousePointer2, 'V', readOnly ? 'Look at a device (V)' : 'Select (V) · Drag the background to pan · Shift-drag to select multiple devices')}
           {toolBtn({ kind: 'pan' }, 'Pan', Hand, 'H', 'Pan the plan (H, or hold Space)')}
+          {!readOnly && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button surface="tool" type="button" className="@2xl:hidden" aria-label="Draw" title="Draw"
+                  aria-pressed={['room', 'cable', 'calibrate'].includes(tool.kind)}><PenLine /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center"><DrawItems /></DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {!readOnly && toolBtn({ kind: 'room' }, 'Room', SquareDashed, '', 'Draw a room outline')}
           {!readOnly && toolBtn({ kind: 'cable' }, 'Cable', Spline, '', 'Draw a cable run')}
           {!readOnly && toolBtn({ kind: 'calibrate' }, 'Scale', Ruler, '', 'Set the drawing scale from a known length')}
@@ -354,13 +371,13 @@ export default function Editor({ plan, autosave, backHref, jobName, onReload, on
         {floor && <><DeviceFilter /><LabelMenu /></>}
         {layersMenu(
           <Button surface="tool" type="button" aria-label="Layers" className="gap-1" data-testid="button-layers">
-            <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
+            <LayersIcon className="size-4" /><span className="hidden @6xl:inline">Layers</span>
           </Button>,
         )}
         {!rightDocked && (
           <Button type="button" surface="tool" title="Details and devices" aria-label="Details and devices" aria-pressed={rightOpen} onClick={() => setRightOpen((o) => !o)} data-testid="button-toggle-details"><PanelRight /></Button>
         )}
-        <Button size={mid ? 'sm' : 'icon'} aria-label="Export PDF" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download />{mid && 'Export PDF'}</Button>
+        <Button size={mid ? 'sm' : 'icon'} aria-label="Export PDF" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download />{mid && <span className="@max-4xl:hidden">Export PDF</span>}</Button>
       </header>
       {floor && <FilterWarning />}
       {conflict && <ConflictBar message={conflict.message} onCopy={revisions.copy} onReload={onReload} onKeepMine={conflict.issued ? undefined : onKeepMine} />}
@@ -462,7 +479,7 @@ function SaveBadge({ state, readOnly, compact }: { state: SaveState; readOnly: b
     conflict: ['Not saved', 'text-danger'],
   };
   const [t, c] = map[state];
-  return <span className={cn('shrink-0 whitespace-nowrap text-label', c, compact && state === 'saved' && 'sr-only')} data-testid="text-save-state" data-state={state}>{t}</span>;
+  return <span className={cn('block shrink-0 truncate text-label', c, compact && state === 'saved' && 'sr-only')} title={t} data-testid="text-save-state" data-state={state}>{t}</span>;
 }
 
 function ConflictBar({ message, onCopy, onReload, onKeepMine }: { message: string; onCopy: () => void; onReload: () => void; onKeepMine?: () => void }) {
