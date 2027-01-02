@@ -1,6 +1,6 @@
 import { useSectionAnchor } from '@/shell/use-section-anchor';
-// Section links stay in the module router. Portals put them in the global header
-// on wide screens, or the title dropdown on compact screens.
+// Portals keep section links in their own router while placing them beside
+// the page title on desktop or in the title menu on compact screens.
 import { PageSlots } from '@/shell/PageTools';
 import { type ComponentType, type ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';

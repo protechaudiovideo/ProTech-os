@@ -1,4 +1,5 @@
-// Admin's section tabs (plan 5.11): the same module tabs as every other module, above each admin page's title.
+// The desktop Settings sidebar already lists the current group's destinations.
+import { useIsPhone } from '@/components/ds/use-phone';
 import { useAuth } from '@/hooks/use-auth';
 import { useSearch } from 'wouter';
 import { Activity, Camera, DatabaseZap, KeyRound, ListChecks, MessageSquarePlus, Plug, Scale, Settings, Shield, Users, Workflow } from 'lucide-react';
@@ -13,6 +14,7 @@ export function useSettingsOrder() {
 
 export function AdminNav() {
   const { user } = useAuth();
+  if (!useIsPhone()) return null;
   return (
     <ModuleTabs
       bleed

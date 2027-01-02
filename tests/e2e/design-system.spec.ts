@@ -14,6 +14,7 @@ function expectedModules(roleKey: string): string[] {
   // Mission Control supplies the Inbox shortcut, never a second module row.
   const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear' && k !== 'missioncontrol');
   if (keys.includes('origin') || keys.includes('kgear')) merged.push('calculator');
+  if (keys.includes('projects')) merged.push('conduit');
   return merged.sort();
 }
 

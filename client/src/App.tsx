@@ -35,7 +35,8 @@ import { ReviewPage } from '@/pages/crm/review';
 import { JobLinksPage } from '@/pages/crm/job-links';
 import { BusinessRulesPage } from '@/pages/admin/business-rules';
 import { AutomationsPage } from '@/pages/admin/automations';
-import { SettingsHub } from '@/pages/settings-hub';
+import { useStartPage } from '@/lib/start-page';
+import { SettingsHub, SettingsLayout } from '@/pages/settings-hub';
 import { IntakePage } from '@/pages/intake/IntakePage';
 import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
 import { SignLayout } from '@/pages/sign/layout';
@@ -134,6 +135,7 @@ function SignedInRoutes({ location }: { location: string }) {
   }, [user?.id]);
 
   const sessionReturn = useSessionReturn(!!data && !user, !!user, !!user && user.kind !== 'device' && (user.access.crm ?? 'none') !== 'none');
+  const startPage = useStartPage(user, location);
   if (error && !data) {
     return (
       <div className="flex min-h-svh items-center justify-center p-6 text-center">
@@ -164,6 +166,7 @@ function SignedInRoutes({ location }: { location: string }) {
   }
 
   if (sessionReturn) return <Redirect to={sessionReturn} replace />;
+  if (startPage) return <Redirect to={startPage} replace />;
   const crm = (user.access.crm ?? 'none') !== 'none';
   const sign = (user.access.sign ?? 'none') !== 'none';
   const proposals = (user.access.proposals ?? 'none') !== 'none';
@@ -175,6 +178,7 @@ function SignedInRoutes({ location }: { location: string }) {
   if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={<AppOpening />}><ProposalsApp standalone /></Suspense>;
   return (
     <AppShell>
+      <SettingsLayout user={user} location={location}>
       <PageRecovery inShell><Switch>
         <Route path="/" component={HomePage} />
         <Route path="/login"><Redirect to="/" /></Route>
@@ -285,6 +289,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && (user.isAdmin || user.access.projects === 'manage') && <Route path="/job-settings" component={JobSettingsPage} />}
         <Route component={NotFoundPage} />
       </Switch></PageRecovery>
+      </SettingsLayout>
       {/* Photos waiting to upload (kept on the device until they are sent). */}
       {crm && (user.access.photos ?? 'none') !== 'none' && <UploadDock />}
     </AppShell>

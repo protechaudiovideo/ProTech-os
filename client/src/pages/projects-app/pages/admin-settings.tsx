@@ -89,13 +89,12 @@ export default function AdminSettings() {
   return (
     <div className="mx-auto max-w-5xl space-y-3 p-4 sm:p-6">
       <PageHeader title={phone && active ? active.label : "Projects settings"} />
-      <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
-        {(!phone || !active) && (
+      <div className="grid items-start gap-4">
+        {phone && !active && (
           <div className="space-y-3">
             <nav aria-label="Projects settings" className="divide-y overflow-hidden rounded-xl border bg-card">
               {sections.map(({ id, label, hint, icon: Icon }) => (
                 <Link key={id} href={`/settings?section=${id}`} data-testid={id === "lists" ? "tab-dropdowns" : `tab-${id}`}
-                  aria-current={active?.id === id ? "page" : undefined}
                   className="flex items-center gap-3 px-3 py-3 hover:bg-muted aria-[current=page]:bg-accent">
                   <Icon className="size-4 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1 text-sm font-medium">{label}

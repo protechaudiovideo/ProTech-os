@@ -222,7 +222,7 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function PaymentSettingsCard() {
+export function PaymentSettingsCard() {
   const act = useAct();
   const { data, error, refetch } = useQuery<SettingsView>({ queryKey: ['/api/money/payments/settings'] });
   const [draft, setDraft] = useState<PaymentSettings | null>(null);

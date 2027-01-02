@@ -41,7 +41,7 @@
 .universal-row .pilot-filter { flex-wrap: wrap; gap: 4px; }
 .universal-row .page-actions:only-child { margin-left: auto; }
 .universal-row .pilot-search:only-child { max-width: 100%; }
-.pilot-sections { min-width: 0; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.pilot-sections { min-width: 0; white-space: nowrap; }
 .pilot-sections > * { flex: none; }
 .pilot-sections a { white-space: nowrap; }
 .universal-row:has(h1:empty) h1 { display: none; }
@@ -49,7 +49,7 @@
   .universal-slot:not(:has(.pilot-dock)) + [data-shell-main] { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   /* Reserve the 26px arrow, its -2px margin and the 8px column gap so
      a long title never forces the back control onto a line of its own. */
-  .universal-row:has(> [data-app-back]) > .universal-heading {
+  .universal-row:has(> [data-app-back]) > .page-context > .universal-heading {
     max-width: calc(100% - 32px);
   }
   /* Let long detail titles wrap between the back arrow and a single link
@@ -64,9 +64,6 @@
   .universal-row .pilot-search { flex: 1; }
   .universal-row .page-actions { margin-left: auto; }
   .universal-row .pilot-action > button { white-space: nowrap; }
-}
-@container pilot (min-width: 790px) {
-  .pilot-row.universal-row .section-picker { display: none; }
 }
 .universal-row .pilot-search > div { width: 100%; min-width: 0; }
 /* A dock action inherits the row height. Let the browser derive its diameter

@@ -86,19 +86,8 @@ function SectionMenu({ items, title, current = title }: { items: Section[]; titl
   );
 }
 
-export function PilotSections({ kind }: { kind: Kind }) {
-  const [app, title, count] = apps[kind];
-  const current = kind === 'staging' ? app : title;
-  const items = useSections(kind);
-  return <>
-    <span className="pilot-app" data-testid="text-app-title">{app}</span>
-    <nav className="pilot-sections" aria-label={app + ' sections'}>
-      {items.slice(0, count).map(([label, path]) => (
-        <Link key={path} href={'~' + path} aria-current={label === current ? 'page' : undefined}>{label}</Link>
-      ))}
-      {items.length > count && <SectionMenu items={items.slice(count)} />}
-    </nav>
-  </>;
+export function pilotAppName(kind: Kind) {
+  return apps[kind][0];
 }
 
 // The shell owns positioning. Each page keeps its own search, filters and permissions.
@@ -108,11 +97,20 @@ export function PilotHeader({ kind, search, action, filters, more }: {
 }) {
   const slot = useContext(PilotSlot);
   const items = useSections(kind);
-  const title = apps[kind][1];
+  const [app, title, count] = apps[kind];
+  const current = kind === 'staging' ? app : title;
   const row = (
     <div className="pilot-row" data-testid="pilot-header">
       <AppBackButton />
-      <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} current={kind === 'staging' ? apps[kind][0] : title} items={items} /></h1>
+      <div className="page-context">
+        <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} current={current} items={items} /></h1>
+        <nav className="pilot-sections" aria-label={app + ' sections'}>
+          {items.slice(0, count).map(([label, path]) => (
+            <Link key={path} href={'~' + path} aria-current={label === current ? 'page' : undefined}>{label}</Link>
+          ))}
+          {items.length > count && <SectionMenu items={items.slice(count)} />}
+        </nav>
+      </div>
       <SearchDock search={search} action={action} />
       {filters && <div className="pilot-filter">{filters}</div>}
       {more && <div className="pilot-more">{more}</div>}

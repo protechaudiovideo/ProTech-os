@@ -24,7 +24,6 @@ export function JobSettingsPage() {
   const { data, error, refetch } = useQuery<SettingsAnswer>({ queryKey: ['/api/lifecycle/settings'] });
   return (
     <div className="mx-auto max-w-4xl">
-      <Link href="/settings/jobs" className="mb-1 inline-flex min-h-10 items-center text-sm font-medium text-primary">← Jobs and materials</Link>
       <PageHeader title="Job settings" description="Shared by Clients and Projects. Changes apply across jobs." />
       {error && !data ? <LoadError label="job settings" error={error} retry={() => void refetch()} /> : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">

@@ -22,9 +22,12 @@ export function PageRow() {
     <div className="pilot-slot universal-slot">
       <div className="pilot-row universal-row" data-testid="page-toolbar">
         <AppBackButton />
-        <div className="universal-heading">
-          <h1 ref={slots.setTitle} />
-          <div className="section-host" ref={slots.setPicker} />
+        <div className="page-context">
+          <div className="universal-heading">
+            <h1 ref={slots.setTitle} />
+            <div className="section-host" ref={slots.setPicker} />
+          </div>
+          <div className="section-host" ref={slots.setSections} />
         </div>
         <div className="universal-tools" ref={slots.setTools} />
       </div>

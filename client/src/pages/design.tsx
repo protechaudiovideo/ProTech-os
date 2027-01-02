@@ -511,7 +511,7 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" note="Switch sections from the title on narrow screens or the top row on desktop. Keep the header quiet. Reserve clear glass for search and navigation. Keep buttons, selectors and menus flat. Use 14px text for labels and placeholders on both screen sizes.">
+        <Section id="navigation" note="Place section links beside the page title on desktop. On narrow screens, open them from the title. Keep the top bar for app identity and global actions. Reserve clear glass for search and navigation. Keep buttons, selectors and menus flat. Use 14px text for labels and placeholders on both screen sizes.">
           <div className="flex items-center justify-between gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="outline" size="sm">{section} <ChevronDown /></Button></DropdownMenuTrigger>
