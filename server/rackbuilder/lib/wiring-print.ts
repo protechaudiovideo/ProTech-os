@@ -1,12 +1,13 @@
 import { networkCable, panelCable, signalCable } from '@shared/wiring-cables';
 import { networkPeer, networkName, networkNote, networkPartner, switchEnd } from '@shared/network-ports';
 import { traceSocket } from '@shared/wiring-paths';
-import { describe, signalRuns, streamLink } from '@shared/signal-wiring';
+import { signalWireLabel, speakerWireName, wireName, wireTitle } from '@shared/wire-labels';
+import { resolve, signalRuns, streamLink } from '@shared/signal-wiring';
 import { circuitSummary, circuitIssue } from '@shared/signal-circuit';
 import { routeSummary, routeIssue } from '@shared/signal-routing';
-import { inspectionLabels } from '@shared/signal-types';
+import { inspectionLabels, type SignalPlan, type Terminal } from '@shared/signal-types';
 import { rgb, type PDFDocument, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
-import { faceplateNote, loadSummary, socketName, socketRows, panelSockets, type WiringPanel, type WiringPlan } from '@shared/rack-wiring';
+import { faceplateNote, loadSummary, socketName, socketRows, panelSockets, type WiringPanel, type WiringPlan, type WiringSocket } from '@shared/rack-wiring';
 
 export const printable = (s: string) => s.replace(/[ΩΩ]/g,'ohm').replace(/→/g,'to').replace(/[‐-―]/g, '-').replace(/≈/g, '~').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e -ÿ]/g, '?');
 
@@ -30,16 +31,30 @@ export function wrap(text: string, width: number, size: number, font: PDFFont, m
 const directConnections = (plan: WiringPlan) => plan.network?.links.filter(link =>
   !link.a.port.startsWith('socket-') && !link.b.port.startsWith('socket-')) ?? [];
 
+function socketLabel(s: WiringSocket) {
+  return s.autoLabel != null ? wireTitle(s.label) : wireName(s.label);
+}
+
+function signalEnd(plan: SignalPlan, terminal: Terminal) {
+  const end = resolve(plan, terminal);
+  if (!end) return 'Unavailable terminal';
+  const { unit, port } = end;
+  const speaker = port.direction === 'in' && (port.kind === 'speaker' || port.kind === 'distributed');
+  return (speaker ? speakerWireName(unit) : wireTitle(unit.name)) + ' · ' + wireTitle(port.label);
+}
+
 export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
   const labels = plan.panels.flatMap(p => panelSockets(p).flatMap(s => {
     if (!s.sourceKey) return [];
     // Keep the port and U number at the start, where the label cannot clip them.
-    const text = printable(s.label);
+    const text = printable(socketLabel(s));
     const split = text.length > 34 ? Math.max(text.lastIndexOf(' ', 34), 22) : text.length;
     const custom = s.autoLabel != null;
     const lines = custom && regular
       ? wrap(text, 175, 7, regular, 5)
       : [text.slice(0, split), text.slice(split).trim()].filter(Boolean);
+    const cable = panelCable(plan,p,s);
+    if (cable.startsWith('Cat6') && lines.length<5) lines.push(cable);
     return [{ title: socketName(p, s) + '  |  ' + p.name, lines, qr: false, ...(custom ? { custom } : {}) }];
   }));
   for (const p of plan.panels) if (p.faceplate) {
@@ -51,13 +66,18 @@ export function wiringLabels(plan: WiringPlan, regular?: PDFFont) {
   for (const {a,b} of directConnections(plan)) {
     const from = networkName(plan,a), to = networkName(plan,b);
     if (!from || !to) continue;
-    const text = printable(from+' to '+to);
+    const text = printable(wireTitle(from)+' to '+wireTitle(to));
     labels.push({title:networkCable(plan,a,b),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
   }
   for (const link of plan.signals?.links ?? []) {
     if (!link.description || link.issue || streamLink(plan.signals!,link)) continue;
-    const text = printable(link.description.replace('→', 'to'));
-    labels.push({title:printable(link.label || signalCable(plan.signals!,link)),lines:regular ? wrap(text,175,7,regular,5).slice(0,5) : [text],qr:false,custom:true});
+    const signals = plan.signals!;
+    const name = printable(signalWireLabel(signals,link));
+    const target = resolve(signals,link.to);
+    const ports = printable(signalEnd(signals,link.from)+' to '+(link.label || !target
+      ? signalEnd(signals,link.to) : wireTitle(target.port.label)));
+    const lines = regular ? [...wrap(name,175,7,regular,5), ...wrap(ports,175,7,regular)].slice(0,5) : [name,ports];
+    labels.push({title:printable(signalCable(signals,link)),lines,qr:false,custom:true});
   }
   return labels;
 }
@@ -142,8 +162,9 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     }
     y -= 8;
     for (const s of panelSockets(p)) {
-      const lines = wrap(printable(s.label), 390, 9, regular);
-      const cable = panelCable(plan,p,s);
+      const lines = wrap(printable(socketLabel(s)), 390, 9, regular);
+      const poe = !power && !s.path?.injector && (s.poeRequired || (s.watts ?? 0)>0);
+      const cable = [panelCable(plan,p,s),poe && 'PoE'].filter(Boolean).join(' · ');
       if (cable) {
         // Never split a cable type or steal space from a custom label.
         const combined = lines[lines.length-1]+'  |  '+cable;
@@ -152,7 +173,7 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       }
       const end = !power && switchEnd(p,s);
       const partner = end && networkPartner(plan,end);
-      if (partner && !s.label.includes(partner)) lines.push(...wrap(printable('To '+partner),390,9,regular));
+      if (partner && !s.label.includes(partner)) lines.push(...wrap(printable('To '+wireTitle(partner)),390,9,regular));
       const note = s.note || (end && networkNote(plan,end));
       if (note) lines.push(...wrap(printable(note),390,9,regular));
       if (s.sourceKey && (s.path || p.feed)) {
@@ -181,7 +202,7 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
     for (const link of direct) {
       const from = networkName(plan,link.a);
       const to = networkName(plan,link.b);
-      const heading = networkCable(plan,link.a,link.b)+'  |  '+(from || 'Verify terminal')+'  to  '+(to || 'Verify terminal');
+      const heading = networkCable(plan,link.a,link.b)+'  |  '+(from ? wireTitle(from) : 'Verify terminal')+'  to  '+(to ? wireTitle(to) : 'Verify terminal');
       const lines = wrap(printable(heading),width,9,regular);
       if (link.note) lines.push(...wrap(printable(link.note),width,9,regular));
       if (y<52+lines.length*12) begin('Direct connections');
@@ -225,19 +246,20 @@ export function drawWiring(pdf: PDFDocument, plan: WiringPlan, { header, footer,
       y -= 10;
     };
     for (const link of signalRuns(signals).flat()) {
-      const rows = [link.description || describe(signals,link.from)+' to '+describe(signals,link.to)];
+      // Preserve the last known terminal names for missing or changed equipment.
+      const rows = [link.issue && link.description || signalEnd(signals,link.from)+' to '+signalEnd(signals,link.to)];
       const load = link.circuit && circuitIssue(signals,link);
       if (link.circuit) {
         rows.push(circuitSummary(signals,link));
         const unit=link.circuit.mode==='parallel'?' ohm':' W';
         for (const [i,d] of link.circuit.drops.entries()) rows.push(
-          'Speaker '+(i+1)+' · '+describe(signals,d.terminal)+(d.value ? ' · '+d.value+unit : ''));
+          'Speaker '+(i+1)+' · '+signalEnd(signals,d.terminal)+(d.value ? ' · '+d.value+unit : ''));
       }
       if (link.owner) rows.push('Edit in '+link.owner.name);
       if (link.inspection?.note) rows.push('Field note · '+link.inspection.note);
       const review = link.issue || load || link.inspection?.state==='review';
       const cable = signalCable(signals,link);
-      const heading = [cable,link.label===cable ? null : link.label,
+      const heading = [cable,link.label && link.label!==cable ? wireTitle(link.label) : null,
         review ? 'Needs review' : inspectionLabels[link.inspection?.state??'planned'],link.issue].filter(Boolean).join(' | ');
       block(heading,rows,!!review);
     }

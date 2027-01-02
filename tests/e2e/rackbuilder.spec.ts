@@ -64,14 +64,21 @@ test('managers can increase the minimum reserve but cannot reduce it', async ({ 
   await expect(percent).toHaveValue('19');
   await percent.fill('25');
   await units.fill('3');
+  await page.getByText('Wire labels',{exact:true}).click();
+  await page.getByLabel('Camera Cat6').selectOption('Green');
+  await page.getByLabel('Access point Cat6').selectOption('Blue');
   await page.getByTestId('button-save-rules').click();
   await expect(percent).toBeHidden();
   const settings = await page.request.get(API + '/settings');
-  expect(await settings.json()).toMatchObject({ reservePercent: 25, reserveMinU: 3 });
+  expect(await settings.json()).toMatchObject({ reservePercent: 25, reserveMinU: 3, cameraCat6Color:'Green', accessPointCat6Color:'Blue' });
   await page.getByTestId('button-rack-rules').click();
   await page.getByText('Rack size and weight').click();
   await percent.fill('20');
   await units.fill('2');
+  await page.getByText('Wire labels',{exact:true}).click();
+  await expect(page.getByLabel('Camera Cat6')).toHaveValue('Green');
+  await page.getByLabel('Camera Cat6').selectOption('');
+  await page.getByLabel('Access point Cat6').selectOption('');
   await page.getByTestId('button-save-rules').click();
   await expect(units).toBeHidden();
 });
@@ -499,6 +506,7 @@ test('a speaker assignment and an IR cable share the project schematic', async (
     }
     await results.getByRole('option',{name:destination}).first().click();
     await expect(field).toHaveValue(destination);
+    if (button==='speaker-out7') await dialog.getByLabel('Speaker cable',{exact:true}).selectOption('14/4');
     await dialog.getByLabel('Cable label (optional)').fill(label);
     await dialog.getByRole('button',{name:'Save',exact:true}).click();
     await expect(dialog.getByRole('button',{name:'Change',exact:true})).toBeVisible();
@@ -508,13 +516,13 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   await page.getByTestId('rack-wiring').click();
   await dialog.getByRole('button',{name:'Schematic',exact:true}).click();
   const map = dialog.getByTestId('schematic');
-  await expect(map).toContainText('Living room IR');
-  await expect(map).toContainText('Kitchen left');
+  await expect(map).toContainText('Living Room IR');
+  await expect(map).toContainText('Kitchen Left');
   const review = map.getByTestId('wiring-review');
   await review.locator('summary').first().click();
   await review.getByRole('button',{name:/Plan cable from .*Binary/}).click();
-  await expect(map).toContainText('Signal cables · 3');
-  const field = map.getByTestId('field-check').filter({hasText:'Kitchen left'});
+  await expect(map.getByTestId('field-check')).toHaveCount(3);
+  const field = map.getByTestId('field-check').filter({hasText:'Kitchen Left'});
   await field.locator('summary').click();
   await field.locator('select').selectOption('landed');
   await field.getByLabel('Installer note').fill('Check kitchen polarity');
@@ -524,37 +532,29 @@ test('a speaker assignment and an IR cable share the project schematic', async (
   await page.getByTestId('rack-wiring').click();
   await dialog.getByRole('button',{name:'Schematic',exact:true}).click();
   await map.getByLabel('Find a device, room or cable').fill('polarity');
-  await expect(map).toContainText('Signal cables · 1');
+  await expect(map.getByTestId('field-check')).toHaveCount(1);
   await expect(field.locator('summary')).toContainText('Landed');
   await map.getByRole('button').filter({hasText:'Output 7'}).click();
   await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed','true');
 
   // The installer's label must not hide the cable type or make it unsearchable.
   await dialog.getByRole('button', { name: 'Schematic', exact: true }).click();
-  const listTab = map.getByRole('tab', { name: 'List', exact: true });
-  const diagramTab = map.getByRole('tab', { name: 'Diagram', exact: true });
   const diagram = map.getByTestId('cable-diagram');
   const search = map.getByLabel('Find a device, room or cable');
-  await listTab.click();
-  await search.fill('Speaker cable');
-  await expect(map).toContainText('Signal cables · 1');
-  await expect(map).toContainText('Speaker cable');
-  await expect(field.locator('summary')).toContainText('Kitchen left');
-  await expect(map).not.toContainText('Living room IR');
-  await diagramTab.click();
-  await expect(search).toHaveValue('Speaker cable');
-  await expect(diagram).toBeVisible();
-  await expect(diagram).toContainText('Speaker cable');
-  await expect(diagram).toContainText('Kitchen left');
-  await expect(diagram).not.toContainText('Living room IR');
-  await listTab.click();
-  await expect(diagram).toBeHidden();
-  await expect(search).toHaveValue('Speaker cable');
+  await expect(map.getByRole('tab')).toHaveCount(0);
+  await search.fill('14/4 speaker cable');
+  await expect(diagram.getByTestId('field-check')).toHaveCount(1);
+  await expect(diagram).toContainText('14/4 Speaker Cable');
+  await expect(field.locator('summary')).toContainText('Kitchen Left');
   await expect(field.locator('summary')).toContainText('Landed');
-  await diagramTab.click();
-  await page.goto('/rack-builder/racks/'+rack.id+'?wiring=diagram');
-  await expect(diagramTab).toHaveAttribute('aria-selected','true');
-  await expect(diagram).toContainText('Kitchen left');
+  await expect(diagram).not.toContainText('Living Room IR');
+  await search.fill('16/2');
+  await expect(diagram).toContainText('No matching connections');
+  for (const view of ['list','diagram']) {
+    await page.goto('/rack-builder/racks/'+rack.id+'?wiring='+view);
+    await expect(diagram).toBeVisible();
+    await expect(diagram).toContainText('Kitchen Left');
+  }
   await diagram.getByRole('button', { name: /Output 7/i }).click();
   await expect(dialog.getByTestId('speaker-out7')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -654,7 +654,7 @@ test('rear-panel jacks open the exact signal or network port and preserve both c
   await signalJack('rca', 'sub', 2);
   await signalJack('rca', 'line-in', 1);
   await signals.getByRole('button', { name: 'Assign', exact: true }).click();
-  const feed = /CORE 3.*Audio out 1/;
+  const feed = /CORE 3.*Audio Out 1/i;
   await connect('Audio out 1', feed);
   await expect(signals.getByTestId('terminal-line-in')).toContainText(feed);
   await networkJack(jack('ethernet', 1), 'network-2', 'Ethernet 2');
@@ -676,7 +676,7 @@ test('rear-panel jacks open the exact signal or network port and preserve both c
   await backToSignals(/Amp Multi/);
 
   await selectRack(/CORE 3/);
-  await expect(signals.getByTestId('terminal-analog-out-1')).toContainText('Line in L/R');
+  await expect(signals.getByTestId('terminal-analog-out-1')).toContainText('Line In L/R');
   await networkJack(jack('ethernet', 0), 'lan-1', 'ENET out');
   await backToSignals(/CORE 3/);
   await networkJack(jack('ethernet', 1), 'network-1', 'ENET / PoE+ in');
@@ -687,7 +687,6 @@ test('rear-panel jacks open the exact signal or network port and preserve both c
   await networkJack(lanB, 'network-2', 'LAN B');
   await backToSignals(/Core Nano/);
   await dialog.getByRole('button',{name:'Schematic',exact:true}).click();
-  await dialog.getByRole('tab',{name:'Diagram',exact:true}).click();
   await dialog.getByLabel('Find a device, room or cable').fill('Power cord');
   await dialog.getByTestId('cable-diagram').getByRole('button',{name:/Sonos Amp Multi/}).click();
   await expect(signals.getByTestId('face-power-in')).toHaveAttribute('aria-pressed','true');

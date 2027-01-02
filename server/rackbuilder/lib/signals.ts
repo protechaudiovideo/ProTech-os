@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { DeviceSpec, Placement } from '@shared/rackbuilder-rules';
 import type { RackEndpoint } from '@shared/rack-wiring';
 import { isFiller, isShelf } from '@shared/rack-placement';
-import { inspectionStates, FIELD_TYPES, type SignalIdentity, type SignalProfile, type SignalPlan, type SignalUnit, type SignalChange } from '@shared/signal-types';
-import { attached, branch, connect, describe, incompatible, protectedLink, same } from '@shared/signal-wiring';
+import { inspectionStates, FIELD_TYPES, SPEAKER_WIRES, type SignalIdentity, type SignalProfile, type SignalPlan, type SignalUnit, type SignalChange } from '@shared/signal-types';
+import { attached, branch, connect, describe, incompatible, opposite, protectedLink, same } from '@shared/signal-wiring';
 import { circuitSchema } from './circuit-schema';
 import { routeSchema } from './route-schema';
 import { setCircuit, circuitIssue } from '@shared/signal-circuit';
@@ -19,12 +19,15 @@ import { sourceProfiles } from '@shared/signal-source';
 const key = z.string().min(1).max(400);
 const terminal = z.object({ unit: key, port: key }).strict();
 const label = z.string().trim().min(1).max(120).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u);
+const speakerWire = z.enum(SPEAKER_WIRES).nullable();
 export const signalSchema = z.union([
   routeSchema,
   z.object({ terminal, circuit:circuitSchema.nullable() }).strict(),
   z.object({ terminal, inspection:z.object({state:z.enum(inspectionStates),
     note:z.string().trim().max(280).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u).optional()}).strict() }).strict(),
-  z.object({ terminal, connect: terminal.nullable(), label: label.optional() }).strict(),
+  z.object({ terminal, speakerWire }).strict(),
+  z.object({ terminal, connect: terminal, label: label.optional(), speakerWire: speakerWire.optional() }).strict(),
+  z.object({ terminal, connect: z.null(), label: label.optional() }).strict(),
   z.object({ unit: key, fieldPort: z.object({
     label, kind: z.enum(FIELD_TYPES), direction: z.enum(['in','out','both']),
     face: z.enum(['front','rear','side']), arc: z.enum(['arc','earc']).optional(),
@@ -38,6 +41,9 @@ export function changeSignals(plan: SignalPlan, edit: SignalChange, actor?: { id
   if ('terminal' in edit) {
     const link = plan.links.find(l=>attached(l,edit.terminal));
     if (!link || protectedLink(link) || branch(link,edit.terminal)) return null;
+    if ('speakerWire' in edit) return connect(plan,{
+      terminal:edit.terminal, connect:opposite(link,edit.terminal), label:link.label, speakerWire:edit.speakerWire,
+    });
     if ('circuit' in edit) {
       if (!same(link.from,edit.terminal)) return null;
       const next = setCircuit(plan, edit.terminal, edit.circuit);

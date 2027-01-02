@@ -87,7 +87,7 @@ export function projectSignals(local: SignalPlan, peers: PeerSignals[], warnings
 // every end of an approved cross-rack cable, including secondary speaker drops.
 export function protectConnections(before: SignalPlan, after: SignalPlan) {
   const key = (l: SignalLink) => JSON.stringify([
-    l.owner?.id, landings(l).map(t => [t.unit, t.port]), l.label,
+    l.owner?.id, landings(l).map(t => [t.unit, t.port]), l.label, l.speakerWire,
     l.circuit?.mode, l.circuit?.limit, l.circuit?.zone, l.circuit?.role, l.circuit?.drops.map(d => d.value),
     l.inspection?.state, l.inspection?.at, l.inspection?.by, l.inspection?.note,
   ]);

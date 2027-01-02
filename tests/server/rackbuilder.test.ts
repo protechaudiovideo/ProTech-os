@@ -410,6 +410,7 @@ describe('Rack Builder API', () => {
     });
     it('links room endpoints and kit parts with rack ports, protects edits, prints and freezes the same schematic', async () => {
       const j = await job({lines:[
+        {name:'Speaker wire',brand:'Wirepath',model:'NST-162-1000-BLK',qty:1},
         {name:'HDMI balun kit',brand:'Binary',model:'B-540-EXT-70-SLIM',qty:1},
         {name:'OLED TV',brand:'LG',model:'OLED65C4PUA',qty:1},
         {name:'Ceiling speaker',brand:'Origin Acoustics',model:'D65',qty:2},
@@ -450,7 +451,7 @@ describe('Rack Builder API', () => {
       const edited = (await call('rackbuilder_rack_edit_wiring',args).expect(200)).body.result;
       expect(edited.wiring.signals.links).toHaveLength(2);
       expect(edited.runs.flat()).toEqual(expect.arrayContaining([
-        expect.objectContaining({cableType:'Speaker cable',label:'Kitchen left'}),
+        expect.objectContaining({cableType:'16/2 Speaker Cable',wireLabel:'Kitchen Left',label:'Kitchen left'}),
         expect.objectContaining({cableType:'Category cable · HDBaseT',label:'TV run'}),
       ]));
       const printed = await tech.get(url+'/print.pdf').buffer(true).parse((res,cb)=>{
@@ -458,13 +459,14 @@ describe('Rack Builder API', () => {
       }).expect(200);
       const text = (await pdfText(printed.body)).body;
       expect(text).toContain('Signal wiring');
-      expect(text).toContain('Kitchen left');
-      expect(text).toContain('TV run');
-      expect(text).toContain('Speaker cable');
+      expect(text).toContain('Kitchen Left');
+      expect(text).toContain('TV Run');
+      expect(text).toContain('16/2 Speaker Cable');
       expect(text).toContain('Category cable');
       await pm.post(url+'/lock').send({expectedVersion:edited.version}).expect(200);
       const locked = (await tech.get(url).expect(200)).body;
       expect(locked.wiring.signals.links).toEqual(edited.wiring.signals.links);
+      expect(locked.wiring.signals.speakerWires).toEqual(['16/2']);
       await call('rackbuilder_rack_edit_wiring',{...args,expectedVersion:edited.version,expectedWiringRevision:locked.wiringRevision}).expect(409);
     });
     it('uses the same circuit and field checks in the rack, MCP and technician copy', async () => {
@@ -502,7 +504,7 @@ describe('Rack Builder API', () => {
       view = (await pm.get(url).expect(200)).body;
       const m = (await call('rackbuilder_rack_get',{rackId:r.id,includeWiring:true}).expect(200)).body.result;
       expect(m.wiring.signals.links[0].inspection).toMatchObject({...inspection,by:adminTool.id});
-      expect(m.runs).toMatchObject([[{from:terminal,to:speakers[0],stream:false,cableType:'Speaker cable',label:'Breakfast nook'}]]);
+      expect(m.runs).toMatchObject([[{from:terminal,to:speakers[0],stream:false,cableType:'Choose Speaker Cable',wireLabel:'Breakfast Nook',label:'Breakfast nook'}]]);
       expect(m.wiringReview.suggestions).toHaveLength(1);
       expect(m.circuits[0].summary).toContain('4 Ω');
       await send({terminal:speakers[0],connect:terminal,label:'Breakfast left'});
@@ -550,8 +552,8 @@ describe('Rack Builder API', () => {
       expect(read.illustratedPdf).toMatch(/copy=illustrated/);
       expect(read.wiringRevision).toBe(saved.wiringRevision);
       expect(read.wiring.network.links).toContainEqual({a:network,b:target,manual:true});
-      expect(read.networkCables).toContainEqual({a:network,b:target,cableType:'Ethernet cable'});
-      expect(read.paths).toContainEqual(expect.objectContaining({deviceId:'sw',number:12,cableType:'Ethernet cable'}));
+      expect(read.networkCables).toContainEqual({a:network,b:target,cableType:'Cat6'});
+      expect(read.paths).toContainEqual(expect.objectContaining({deviceId:'sw',number:12,cableType:'Cat6'}));
       const args = {rackId:rack.id,expectedVersion:read.version,expectedWiringRevision:read.wiringRevision,change:{network,target:null}};
       const disconnected = (await call('rack_edit_wiring',args).expect(200)).body.result;
       expect(disconnected.wiring.network.links).not.toContainEqual(expect.objectContaining({a:network}));
@@ -764,7 +766,7 @@ describe('Rack Builder API', () => {
       const tPdf = await pdfText(techPdf.body);
       expect(tPdf.info.total).toBeGreaterThanOrEqual(5);
       expect(tPdf.body).toContain('Power wiring');
-      expect(tPdf.body.match(/Switch - Main rack/g)).toHaveLength(2); // schedule and cable label
+      expect(tPdf.body.match(/Switch - Main Rack/g)).toHaveLength(2); // schedule and cable label
       expect(tPdf.body).toContain('rear mounts');
       expect(tPdf.body).toMatch(/Rack elevation/);
       expect(tPdf.body).toMatch(/Main rack/);

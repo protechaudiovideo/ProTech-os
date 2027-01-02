@@ -29,6 +29,7 @@ export interface NetworkClient {
   estimate?: boolean;
   poeRequired?: boolean;
   camera?: boolean;
+  accessPoint?: boolean;
 }
 export interface NetworkSkip { sourceKey: string; label: string; reason: string }
 export interface WiringSocket {
@@ -75,6 +76,7 @@ export interface WiringPanel {
   face?: 'Front' | 'Rear';
 }
 export interface WiringPlan {
+  cat6Colors?: {camera?:string; accessPoint?:string};
   network?: import('./network-ports').NetworkMap;
   networkClients?: NetworkClient[];
   networkSkips?: NetworkSkip[];
@@ -381,6 +383,7 @@ interface Request {
   unit: Unit;
   poe?: boolean;
   camera?: boolean;
+  accessPoint?: boolean;
   watts?: number;
 }
 function networkRequest(unit: Unit): Request | null {
@@ -412,12 +415,13 @@ function networkRequest(unit: Unit): Request | null {
     /\b(?:airplay|streamer|roku|sonos|avr|denon|wb-800-ipvm|core[ -]?(?:1|3|5|lite)|touch[ -]?screen|network player)\b/i.test(text) ||
     (!!unit.deviceId && (spec?.networkPorts ?? 0) > 0);
   if (!supported) return null;
-  return { unit, poe, camera: cam, watts: poe && draw ? draw : undefined };
+  return { unit, poe, camera: cam, accessPoint: ap, watts: poe && draw ? draw : undefined };
 }
 
 function networkClient(r: Request): NetworkClient {
   return {
     sourceKey: r.unit.sourceKey, label: r.unit.label, ...(r.camera && { camera: true }),
+    ...(r.accessPoint && { accessPoint: true }),
     ...(r.poe && { poeRequired: true, watts: r.watts ?? 15, ...(r.watts == null && { estimate: true }) }),
   };
 }

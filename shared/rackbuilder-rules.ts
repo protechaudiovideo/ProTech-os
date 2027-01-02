@@ -59,6 +59,10 @@ export interface DeviceSpec {
   powerCapacityW?: number | null;
 }
 
+/** Empty leaves the cable label as Cat6 without a jacket color. */
+export const CAT6_COLORS = ['', 'Black', 'Blue', 'Brown', 'Gray', 'Green', 'Orange', 'Pink', 'Purple', 'Red', 'White', 'Yellow'] as const;
+type Cat6Color = typeof CAT6_COLORS[number];
+
 export interface RackSettings {
   /** Free (or vented) U above every amplifier. */
   ventGapU: number;
@@ -71,6 +75,8 @@ export interface RackSettings {
   brandPanel?: boolean;
   wattBoxDisplay?: boolean;
   groupOrder?: string[];
+  cameraCat6Color?: Cat6Color;
+  accessPointCat6Color?: Cat6Color;
 }
 export const DEFAULT_SETTINGS: RackSettings = { ventGapU: 1, heavyThresholdLb: 30 };
 

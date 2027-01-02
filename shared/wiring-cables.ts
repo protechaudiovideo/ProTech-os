@@ -23,6 +23,12 @@ function audioCable(a: SignalPort, b: SignalPort) {
   return name+' cable'+(connectors[0]!==connectors[1] || !connectors[0] ? ' · check ends' : '');
 }
 
+// Use one unambiguous job material as a plan, never as field verification.
+// Multiple spools do not tell us which one serves a particular run.
+export function plannedSpeakerWire(plan:SignalPlan, link:SignalLink) {
+  return link.speakerWire ?? (plan.speakerWires?.length===1 ? plan.speakerWires[0] : undefined);
+}
+
 export function signalCable(plan: SignalPlan, link: SignalLink): string {
   const a = resolve(plan, link.from)?.port;
   const b = resolve(plan, link.to)?.port;
@@ -33,9 +39,12 @@ export function signalCable(plan: SignalPlan, link: SignalLink): string {
   })) return verify;
   const protocol = a.protocol ?? '';
   switch (a.kind) {
-    case 'speaker': return 'Speaker cable';
-    case 'distributed':
-      return 'Speaker cable'+(link.circuit && link.circuit.mode!=='parallel' ? ' · '+link.circuit.mode : '');
+    case 'speaker':
+    case 'distributed': {
+      const spec = plannedSpeakerWire(plan,link);
+      const label = spec ? spec+' Speaker Cable' : 'Choose Speaker Cable';
+      return label+(link.circuit && link.circuit.mode!=='parallel' ? ' · '+link.circuit.mode : '');
+    }
     case 'hdmi':
       if (a.arc && b.arc) return a.arc==='earc' && b.arc==='earc' ? 'HDMI cable · eARC' : 'HDMI cable · ARC';
       return 'HDMI cable';
@@ -90,9 +99,13 @@ function jack(plan: WiringPlan, end: NetworkEnd): Jack | undefined {
   return plan.network?.devices.find(d=>d.key===end.unit)?.profile.ports.find(p=>p.id===end.port);
 }
 
-function copper(socket?: WiringSocket) {
-  if (socket?.path?.injector) return 'Ethernet cable · PoE injector';
-  return socket?.poeRequired || (socket?.watts ?? 0)>0 ? 'Ethernet cable · PoE' : 'Ethernet cable';
+function copper(plan: WiringPlan, socket?: WiringSocket, peers: string[] = []) {
+  // Use the planned device role. A renamed wire or a room called 'Camera'
+  // must never change the company's color assignment.
+  const client = plan.cat6Colors && plan.networkClients?.find(c=>socket?.sourceKey
+    ? c.sourceKey===socket.sourceKey : peers.includes(c.sourceKey) && (c.camera || c.accessPoint));
+  const color = client?.camera ? plan.cat6Colors?.camera : client?.accessPoint ? plan.cat6Colors?.accessPoint : undefined;
+  return ['Cat6',color,socket?.path?.injector && 'PoE injector'].filter(Boolean).join(' · ');
 }
 
 export function networkCable(plan: WiringPlan, a: NetworkEnd, b: NetworkEnd): string {
@@ -113,10 +126,10 @@ export function networkCable(plan: WiringPlan, a: NetworkEnd, b: NetworkEnd): st
     if (one.media==='fiber' && two.media==='fiber') {
       return one.format===two.format ? 'Fiber or direct attach cable · '+format : verify;
     }
-    return one.media==='copper' || two.media==='copper' ? 'Ethernet cable · check '+format+' module' : verify;
+    return one.media==='copper' || two.media==='copper' ? 'Cat6 · check '+format+' module' : verify;
   }
   if (one.media!=='copper' || two.media!=='copper' || one.role==='bypass' || two.role==='bypass') return verify;
-  return copper(one.socket ?? two.socket);
+  return copper(plan,one.socket ?? two.socket,[a.unit,b.unit]);
 }
 
 export function panelCable(plan: WiringPlan, panel: WiringPanel, socket: WiringSocket): string {
@@ -129,5 +142,5 @@ export function panelCable(plan: WiringPlan, panel: WiringPanel, socket: WiringS
   if (socket.pairedNumber!=null) return networkCable(plan,end,{unit:socket.sourceKey,port:'socket-'+socket.pairedNumber});
   const port = socket.pairedPort ?? socket.endpointPort;
   if (port && plan.network) return networkCable(plan,end,{unit:socket.sourceKey,port});
-  return socket.medium ? verify : copper(socket);
+  return socket.medium ? verify : copper(plan,socket);
 }

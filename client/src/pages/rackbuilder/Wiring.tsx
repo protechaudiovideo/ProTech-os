@@ -27,7 +27,7 @@ interface Props {
   plan: WiringPlan;
   floorLinks?: FloorLinks;
   initialSocket?: number;
-  initialView?: 'list'|'diagram';
+  initialSchematic?: boolean;
   initialDeviceId?: string;
   busy: boolean;
   onUpdate?: (edit: { networkEdit: NetworkEdit } | { swap: WiringSwap } | { labelEdit: WiringLabelEdit } | { signalEdit: import('@shared/signal-types').SignalChange } | { pathEdit: import('@shared/wiring-paths').WiringPathEdit }) => Promise<unknown>;
@@ -274,12 +274,11 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   );
 }
 
-export function Wiring({ plan, initialView, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
+export function Wiring({ plan, initialSchematic, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
   const [initialSocket,setSocket] = useState<number>();
   const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
-  const [map,setMap] = useState(!!initialView);
-  const [view,setView] = useState<string>(initialView ?? 'list');
+  const [map,setMap] = useState(!!initialSchematic);
   const [portId,setPort] = useState<string>();
   const devices = plan.network?.devices ?? [];
   const units = (plan.signals?.units ?? []).filter(u=>u.ports.length || u.peer ||
@@ -338,7 +337,7 @@ export function Wiring({ plan, initialView, initialDeviceId, floorLinks, onUpdat
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
       {map ? <Schematic wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={onPanel}
-        focus={unit?.id ?? net?.key ?? panel?.sourceKey} view={view} setView={setView} onDevices={()=>setMap(false)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
+        focus={unit?.id ?? net?.key ?? panel?.sourceKey} onDevices={()=>setMap(false)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
         net ? <NetworkEditor key={JSON.stringify([net.key,portId])} device={net} signals={otherSignals} onSignal={id=>otherSignals && select(otherSignals.id,id)} initialPort={portId} plan={plan} busy={busy}
           onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> :
         unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}

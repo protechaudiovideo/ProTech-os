@@ -1,4 +1,4 @@
-import type { SignalPlan, SignalUnit, SignalPort, Terminal, SignalLink, SignalEdit } from './signal-types';
+import { SPEAKER_WIRES, type SignalPlan, type SignalUnit, type SignalPort, type Terminal, type SignalLink, type SignalEdit } from './signal-types';
 
 export const same = (a: Terminal, b: Terminal) => a.unit === b.unit && a.port === b.port;
 export const branch = (link:SignalLink, t:Terminal) => !!link.circuit?.drops.some((d,i) => i>0 && same(d.terminal,t));
@@ -65,17 +65,34 @@ export function incompatible(plan: SignalPlan, link: SignalLink, ignore?: Signal
   return blocked(plan,a.unit,a.port,ignore) ?? blocked(plan,b.unit,b.port,ignore);
 }
 export function connect(plan: SignalPlan, edit: SignalEdit): SignalPlan | null {
-  const {terminal, connect, label} = edit;
+  const {terminal, connect, label, speakerWire} = edit;
   const previous = used(plan, terminal);
   if (protectedLink(previous) || (previous && branch(previous,terminal))) return null;
   const links = plan.links.filter(l => l !== previous);
-  if (!connect) return previous ? { ...plan, links } : null;
+  if (!connect) return previous && speakerWire === undefined ? { ...plan, links } : null;
   const a = resolve(plan, terminal), b = resolve(plan, connect);
   if (!a || !b || a.unit.peer?.locked || b.unit.peer?.locked || (a.unit.peer && b.unit.peer)) return null;
-  // A renamed cable keeps its circuit and field verification, even from the other end.
+  if (speakerWire !== undefined && (
+    (speakerWire !== null && !SPEAKER_WIRES.includes(speakerWire)) ||
+    (a.port.kind !== 'speaker' && a.port.kind !== 'distributed') || a.port.kind !== b.port.kind
+  )) return null;
+  // A rename keeps the same cable. A changed wire specification invalidates
+  // the field check, even when edited from the receiving speaker.
   if (previous && same(opposite(previous,terminal),connect)) {
     const renamed = { ...previous };
     if (label?.trim()) renamed.label = label.trim(); else delete renamed.label;
+    if (speakerWire !== undefined) {
+      if (previous.issue || incompatible(plan, previous, previous)) return null;
+      // The specification applies to the common run, including its other drops.
+      for (const {terminal:to} of previous.circuit?.drops.slice(1) ?? []) {
+        if (resolve(plan,to)?.unit.peer?.locked || incompatible(plan,{from:previous.from,to},previous)) return null;
+      }
+      if (speakerWire !== (previous.speakerWire ?? null)) {
+        delete renamed.inspection;
+        if (speakerWire) renamed.speakerWire = speakerWire;
+        else delete renamed.speakerWire;
+      }
+    }
     return { ...plan, links:plan.links.map(l => l===previous ? renamed : l) };
   }
   if (previous && branch(previous,connect)) return null;
@@ -83,6 +100,7 @@ export function connect(plan: SignalPlan, edit: SignalEdit): SignalPlan | null {
   const [from, to] = reverse ? [connect, terminal] : [terminal, connect];
   const link: SignalLink = { from, to, ...(label?.trim() && {label:label.trim()}) };
   if (incompatible(plan, link, previous)) return null;
+  if (speakerWire) link.speakerWire = speakerWire;
   return { ...plan, links:[...links, link] };
 }
 

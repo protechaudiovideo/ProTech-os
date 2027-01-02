@@ -73,13 +73,13 @@ it('prints the actual front and rear, both ends of each cable and port maps with
   expect(result).toContain('SFP 17');
   expect(result).toContain('SFP 18');
   expect(result).toContain('Confirm matching optics.');
-  expect(result).toContain('Araknis router · LAN 1');
-  expect(result).toContain('Cable modem · Ethernet');
-  expect(result).toContain('Araknis router · WAN');
+  expect(result).toContain('Araknis Router · LAN 1');
+  expect(result).toContain('Cable Modem · Ethernet');
+  expect(result).toContain('Araknis Router · WAN');
   expect(result).toContain('Do not patch - Wi-Fi only');
   expect(result).toContain('Output 8');
-  expect(result).toContain('HDMI in 1');
-  expect(result).toContain('Apple TV 4K · HDMI out');
+  expect(result).toContain('HDMI In 1');
+  expect(result).toContain('Apple TV 4K · HDMI Out');
   expect(result).not.toMatch(/Avery|Labels:|\$999/);
 });
 
