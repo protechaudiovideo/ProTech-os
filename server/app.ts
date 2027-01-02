@@ -99,7 +99,8 @@ import './missioncontrol/jobs';
 import './datamove/jobs';
 // D-51: the D-Tools move-out worker and its MCP tools (dtools_move_status, dtools_move_quote_check) were removed.
 import './datamove/companycam/jobs';
-import './balances/jobs';
+import { distributorMailRoutes } from './balances/mail-routes';
+import { emailGuard } from './balances/email-guard';
 import './spine/jobs';
 import './spine/tools';
 import './rules/tools';
@@ -207,7 +208,7 @@ export function createApp(db: Db) {
   api.use('/layout', requireUser, layoutRoutes(db));
   api.use('/autosms', requireUser, autosmsRoutes(db));
   api.use('/missioncontrol', requireUser, missionControlRoutes(db));
-  api.use('/balances', requireUser, balancesRoutes(db));
+  api.use('/balances', requireUser, emailGuard(db), distributorMailRoutes(db), balancesRoutes(db));
   api.use('/integrations/calendar', requireUser, calendarRoutes(db));
   // A technician's "flag needed" (Projects edit) sits beside the Purchasing module's own routes.
   api.use('/purchasing/ledger', requireUser, orderLedgerRoutes(db));

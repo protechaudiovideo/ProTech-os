@@ -33,7 +33,7 @@ function open(site: SiteId, value: unknown): Credentials | null {
 }
 
 export async function credentialsFor(db: Db, site: SiteId) {
-  if (site === 'snapone' && partnerUsesGmail()) return null;
+  if (partnerUsesGmail()) return null;
   const [row] = await db.select().from(balanceState).where(eq(balanceState.key, key(site)));
   return row ? open(site, row.value) : environmentCredentials(site);
 }
@@ -44,7 +44,7 @@ export async function credentialStatus(db: Db): Promise<VendorCredentialsView> {
   return {
     encryptionReady: encryptionReady(),
     sites: SITE_IDS.map(id => {
-      if (id === 'snapone' && gmail !== null) {
+      if (gmail !== null) {
         return { id, configured: gmail, source: 'gmail', hasEnvironment: false, updatedAt: null };
       }
       const row = rows.find(r => r.key === key(id));
@@ -60,8 +60,8 @@ export async function credentialStatus(db: Db): Promise<VendorCredentialsView> {
 }
 
 export async function changeCredentials(db: Db, req: Request, site: SiteId, login: Credentials | null) {
-  if (site === 'snapone' && partnerUsesGmail()) {
-    if (login) throw badRequest('Partner Store uses Gmail. A portal login is no longer required.');
+  if (partnerUsesGmail()) {
+    if (login) throw badRequest('Account Balances uses Gmail. A portal login is no longer required.');
     // Removing an obsolete login must not discard any ledger data.
     await db.transaction(async tx => {
       await tx.delete(balanceState).where(eq(balanceState.key, key(site)));

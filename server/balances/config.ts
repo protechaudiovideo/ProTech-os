@@ -52,7 +52,7 @@ export function credentialsFingerprint(c: Credentials): string {
 
 /** Real payment submission needs both switches (D-33); without them only the dry run ("Validate") runs. */
 export function paymentsLive(): boolean {
-  return outboundEnabled() && env().BALANCES_PAYMENTS_ENABLED === 'true';
+  return !partnerUsesGmail() && outboundEnabled() && env().BALANCES_PAYMENTS_ENABLED === 'true';
 }
 
 /**
@@ -98,7 +98,7 @@ export function nextLocalMidnight(now = new Date()): Date {
   return new Date(t.getTime() - minutes * 60_000 - t.getUTCSeconds() * 1000 - t.getUTCMilliseconds());
 }
 
-/** Local portal fixtures still test the legacy reader. Deployed Partner Store access is Gmail-only. */
+/** Local portal fixtures still test the legacy reader. Deployed distributor balance access is Gmail-only. */
 export function partnerUsesGmail() {
   return !(env().NODE_ENV === 'test' && process.env.BALANCES_TEST_PORTALS_URL);
 }

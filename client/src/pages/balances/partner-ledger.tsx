@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { ApiError, post } from '@/lib/api';
 import { BALANCES_KEY, runSite } from './api';
 
-type Ledger = NonNullable<SiteView['partnerLedger']>;
+export type Ledger = NonNullable<SiteView['partnerLedger']> & { openingBalanceDate?: string; rmaCount?: number };
 
 function date(value: string) {
   return format(parseISO(value), 'MMM d, yyyy');
@@ -33,7 +33,8 @@ export function LedgerDetails({ ledger }: { ledger: Ledger }) {
   const stale = ledger.lastSyncAt && Date.now() - Date.parse(ledger.lastSyncAt) > 36 * 3_600_000;
   return (
     <div className="space-y-1.5 text-xs leading-relaxed text-ink-muted" data-testid="partner-ledger-details">
-      {(ledger.statementDate || ledger.latestDocumentDate) && <div>
+      {(ledger.statementDate || ledger.latestDocumentDate || ledger.openingBalanceDate) && <div>
+        {!ledger.statementDate && ledger.openingBalanceDate && <p>Opening balance from {date(ledger.openingBalanceDate)}</p>}
         {ledger.statementDate && <p>Statement dated {date(ledger.statementDate)}</p>}
         {ledger.latestDocumentDate && <p>Latest document dated {date(ledger.latestDocumentDate)}</p>}
       </div>}
@@ -96,7 +97,7 @@ export function OrderConfirmations({ ledger }: { ledger: Ledger }) {
 
 type Result = { status: string; detail: string };
 
-export function LedgerActions({ canSync, canRefresh, busy }: { canSync: boolean; canRefresh: boolean; busy: boolean }) {
+export function LedgerActions({ canSync, canRefresh, busy, siteId }: { siteId?: SiteView['id']; canSync: boolean; canRefresh: boolean; busy: boolean }) {
   const qc = useQueryClient();
   const [action, setAction] = useState<'sync' | 'refresh' | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -107,11 +108,11 @@ export function LedgerActions({ canSync, canRefresh, busy }: { canSync: boolean;
     setResult(null);
     try {
       const response = next === 'sync'
-        ? await post<Result>('/api/balances/partner-store/sync')
-        : await runSite('snapone', 'manual');
+        ? await post<Result>(siteId ? `/api/balances/mail/${siteId}/sync` : '/api/balances/partner-store/sync')
+        : await runSite(siteId ?? 'snapone', 'manual');
       setResult({ status: response.status, detail: response.detail });
     } catch (error) {
-      setResult({ status: 'error', detail: error instanceof ApiError ? error.message : 'Could not refresh Partner Store. Please try again.' });
+      setResult({ status: 'error', detail: error instanceof ApiError ? error.message : 'Could not refresh this ledger. Please try again.' });
     } finally {
       await qc.invalidateQueries({ queryKey: BALANCES_KEY });
       setAction(null);
@@ -120,13 +121,13 @@ export function LedgerActions({ canSync, canRefresh, busy }: { canSync: boolean;
 
   return (
     <>
-      {canRefresh && <Button size="sm" variant="ghost" disabled={busy || !!action} onClick={() => void run('refresh')} data-testid="button-run-now-snapone">
+      {canRefresh && <Button size="sm" variant="ghost" disabled={busy || !!action} onClick={() => void run('refresh')} data-testid={`button-run-now-${siteId ?? 'snapone'}`}>
         <RefreshCcw className={action === 'refresh' ? 'animate-spin' : ''} />{action === 'refresh' ? 'Refreshing…' : 'Refresh ledger'}
       </Button>}
-      {canSync && <Button size="sm" variant="outline" disabled={busy || !!action} onClick={() => void run('sync')} data-testid="button-sync-gmail">
+      {canSync && <Button size="sm" variant="outline" disabled={busy || !!action} onClick={() => void run('sync')} data-testid={siteId ? `button-sync-gmail-${siteId}` : 'button-sync-gmail'}>
         <Mail />{action === 'sync' ? 'Syncing…' : 'Sync Gmail'}
       </Button>}
-      {(canSync || canRefresh) && <p className="w-full text-xs text-ink-muted">Refresh reads the saved ledger.{canSync && ' Sync Gmail checks for new emails.'}</p>}
+      {!siteId && (canSync || canRefresh) && <p className="w-full text-xs text-ink-muted">Refresh reads the saved ledger.{canSync && ' Sync Gmail checks for new emails.'}</p>}
       {result && <p className={`w-full break-words text-xs ${result.status === 'ok' ? 'text-ok' : 'text-danger'}`} role={result.status === 'ok' ? 'status' : 'alert'}>{result.detail}</p>}
     </>
   );
@@ -143,7 +144,7 @@ export function PortalReconciliation({ site }: { site: SiteView }) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const cycle = today.slice(0, 7) + '-16';
   const statementDate = ledger?.statementDate;
-  if (!user?.isAdmin || !statementDate || !ledger.lastSyncAt || ledger.syncError || ledger.portalCheck ||
+  if (site.id !== 'snapone' || !user?.isAdmin || !statementDate || !ledger.lastSyncAt || ledger.syncError || ledger.portalCheck ||
       today < cycle || statementDate >= cycle || site.data?.balanceDueCents == null) return null;
   const rows = site.data.invoices.filter(i => i.dueDate && i.dueDate <= cycle);
   if (!rows.length) return null;

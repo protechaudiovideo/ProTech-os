@@ -8,6 +8,7 @@ import { hasScope } from '../access/middleware';
 import type { Db } from '../db';
 import { registerTool } from '../platform/mcp';
 import { partnerUsesGmail } from './config';
+import { ledgerRows, MAIL_KINDS } from './mail-rows';
 import { partnerSnapshot } from './partner-sync';
 import { blockedInvoices } from './store';
 
@@ -21,9 +22,8 @@ const invoice = z.object({
 const reason = z.enum(SITE_REASONS).nullable().catch(null);
 
 async function snapshot(db: Db, ids: readonly SiteId[], withInvoices = false) {
-  // The Partner Store moved to an estimated ledger. Like buildView, suppress previous
-  // portal data until that ledger's first attempt, even when a legacy site row exists.
-  const partner = ids.includes('snapone') && partnerUsesGmail() ? await partnerSnapshot(db) : null;
+  // Do not relabel a legacy portal balance as an email estimate before a successful import.
+  const ledgers = partnerUsesGmail() ? await Promise.all(ids.map(id => partnerSnapshot(db, id))) : [];
   const rows = await db.select({
     id: sites.id, lastStatus: sites.lastStatus, lastReason: sites.lastReason, lastAttemptAt: sites.lastAttemptAt,
     fetchedAt: sites.fetchedAt, queuedAt: sites.queuedAt, lockedUntil: sites.lockedUntil, lockKind: sites.lockKind,
@@ -32,15 +32,18 @@ async function snapshot(db: Db, ids: readonly SiteId[], withInvoices = false) {
     creditLimit: sql<unknown>`${sites.data}->'creditLimitCents'`,
     invoices: withInvoices ? sql<unknown>`${sites.data}->'invoices'` : sql<unknown>`null`,
   }).from(sites).where(inArray(sites.id, [...ids]));
-  return ids.map(id => {
+  return ids.map((id, index) => {
     const stored = rows.find(row => row.id === id);
-    const ledger = id === 'snapone' ? partner : null;
-    const row = ledger && !ledger.attemptedDay ? undefined : stored;
-    const status = row?.lastStatus === 'ok' || row?.lastStatus === 'error' ? row.lastStatus : 'pending';
+    const ledger = ledgers[index];
+    const row = ledger && !ledger.lastSyncAt ? undefined : stored;
+    const attempted = ledger && !ledger.attemptedDay ? undefined : stored;
+    const status = attempted?.lastStatus === 'error' ? 'error' : row?.lastStatus === 'ok' ? 'ok' : 'pending';
     const leased = stored?.lockedUntil && stored.lockedUntil > new Date();
     return {
-      site: id, name: SITE_NAMES[id], status, reason: reason.parse(row?.lastReason),
-      fetchedAt: row?.fetchedAt?.toISOString() ?? null, lastAttemptAt: row?.lastAttemptAt?.toISOString() ?? null,
+      site: id, name: SITE_NAMES[id], status, reason: reason.parse(attempted?.lastReason),
+      fetchedAt: row?.fetchedAt?.toISOString() ?? null, lastAttemptAt: attempted?.lastAttemptAt?.toISOString() ?? null,
+      statementDate: date.parse(ledger?.statementDate), openingBalanceDate: date.parse(ledger?.openingBalanceDate),
+      lastPaymentDate: date.parse(ledger?.lastPaymentDate), rmaCount: ledger?.rmaCount ?? null,
       estimate: !!ledger, warningCount: ledger?.warnings?.length ?? 0,
       queued: !!stored?.queuedAt, refreshing: !!leased && stored?.lockKind === 'run',
       balanceDueCents: cents.parse(row?.due), availableCreditCents: cents.parse(row?.available),
@@ -52,7 +55,7 @@ async function snapshot(db: Db, ids: readonly SiteId[], withInvoices = false) {
 
 registerTool({
   name: 'balances_status', module: 'balances', access: 'read', strictInput: true,
-  description: 'Read last saved vendor balances and available credit in cents with fetch and attempt dates. An error can retain older numbers. Partner Store estimates may be incomplete. Never refreshes or logs in.',
+  description: 'Read last saved vendor balances and available credit in cents with fetch and attempt dates. An error can retain older numbers. Email estimates may be incomplete. Check dates and warningCount before use. Never refreshes or logs in.',
   input: { site: site.optional() },
   async handler(input, { db }) {
     const rows = await snapshot(db, input.site ? [input.site] : SITE_IDS);
@@ -62,7 +65,7 @@ registerTool({
 
 registerTool({
   name: 'balances_invoices', module: 'balances', access: 'read', strictInput: true,
-  description: 'List stored vendor invoices, dates and amounts in cents. Optional exact invoice number. Payment blocks flag unresolved or confirmed activity. An unblocked invoice does not establish payment eligibility.',
+  description: 'List invoices in a saved balance estimate, dates and amounts in cents. Use balances_mail_ledger for email history. Optional exact invoice number. Payment blocks flag unresolved or confirmed activity. An unblocked invoice does not establish payment eligibility.',
   input: {
     site, invoiceNumber: z.string().trim().min(1).max(128).optional(),
     offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(25),
@@ -80,6 +83,25 @@ registerTool({
       ...summary, total: matching.length, omittedInvalid: invoices.length - valid.length,
       nextOffset: matching.length > offset + limit ? offset + limit : null,
       invoices: page.map(i => ({ ...i, paymentBlocked: blocked.has(i.invoiceNumber) })),
+    };
+  },
+});
+
+registerTool({
+  name: 'balances_mail_ledger', module: 'balances', access: 'read', strictInput: true,
+  description: 'Read stored distributor email history by site and optional kind. Includes invoices, return authorizations (RMA), credits and receipts. Values are document amounts in cents, not additive. Use balances_status for the net estimate. Never scans mail or initiates payment.',
+  input: {
+    site, kind: z.enum(MAIL_KINDS).optional(),
+    offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(25),
+  },
+  async handler({ site, kind, offset, limit }, { db }) {
+    const ledger = await partnerSnapshot(db, site);
+    const rows = ledger.lastSyncAt ? await ledgerRows(db, site) : [];
+    const matching = kind ? rows.filter(r => r.kind === kind) : rows;
+    return {
+      site, lastSyncAt: ledger.lastSyncAt, warningCount: ledger.warnings.length, total: matching.length,
+      nextOffset: matching.length > offset + limit ? offset + limit : null,
+      rows: matching.slice(offset, offset + limit),
     };
   },
 });

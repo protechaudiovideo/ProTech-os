@@ -23,7 +23,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 522 of 531 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 523 of 532 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`

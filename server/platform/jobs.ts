@@ -42,9 +42,9 @@ export function listJobs(): JobDef[] {
 // cannot establish that anything was run or approved in a new deployment environment.
 const keyFor = (name: string) => `job:${env().VERCEL_ENV ?? 'local'}:${name}`;
 const leaseFor = (name: string) => env().VERCEL_ENV ? keyFor(name) : name;
-// Independent production opt-in for the read-only Partner Store feed. Existing
+// The existing Gmail opt-in covers only the three read-only distributor feeds. Existing
 // per-job pauses still win. Never enable another schedule with this switch.
-const partnerFeed = (name: string) => name === 'balances-snapone' && env().VERCEL_ENV === 'production'
+const partnerFeed = (name: string) => ['balances-snapone', 'balances-snapav', 'balances-origin'].includes(name) && env().VERCEL_ENV === 'production'
   && process.env.PARTNER_STORE_GMAIL_DAILY === 'true';
 // Internal meeting processing only. Keep every other schedule and explicit pause intact.
 const meetingWorker = (name:string)=> name==='meeting-follow-through' && env().VERCEL_ENV==='production';

@@ -277,8 +277,8 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
       add(credential.id, SITE_NAMES[credential.id], 'Account Balances', {
         ready: credential.configured, link: '/balances', last: site?.last,
         need: 'Connect the company Gmail account in Package Track.',
-        detail: 'Daily Partner Store ledger from order confirmations, invoices, credits, receipts and statements.',
-        error: site?.status === 'error' ? 'Review the Partner Store ledger in Account Balances.' : null,
+        detail: 'Daily Gmail ledger from invoices, returns, credits, receipts and statements.',
+        error: site?.status === 'error' ? 'Review the email ledger in Account Balances.' : null,
       });
       continue;
     }
