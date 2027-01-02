@@ -38,6 +38,14 @@ type Entry = { replyCount: number; revision: string; latest: Job | null; history
 type Dashboard = { owner: boolean; connected: boolean; items: Record<string, Entry> };
 const running = (job?: Job | null) => !!job && ['queued', 'planning', 'building', 'testing', 'releasing'].includes(job.status);
 
+export function canDecide(job?: Job | null) {
+  return !running(job) && job?.status !== 'live';
+}
+
+function hasCurrentPlan(job: Job | null, replyCount: number) {
+  return job?.status === 'planned' && job.snapshotReplyCount === replyCount;
+}
+
 export function useDevelopment(ids?: string[]) {
   const { user } = useAuth();
   const query = ids?.filter(id => uuid.test(id)).join(',');
@@ -67,9 +75,12 @@ const actions = {
     description: 'Mark this request reviewed and close it without starting work. The sender won’t receive a reply.' },
 };
 
+type Message = { authorName: string; message: string };
+type Preview = Message & { app: string; replyCount: number; plan?: string; question?: string };
+
 type FormProps =
   | { action: 'create' }
-  | { action: Decision; id: string; revision: string; ready: boolean; disabled: boolean; savedPlan: boolean };
+  | { action: Decision; id: string; revision: string; ready: boolean; disabled: boolean; savedPlan: boolean; preview?: Preview };
 
 function RequestDialog(props: FormProps) {
   const { action } = props;
@@ -78,6 +89,14 @@ function RequestDialog(props: FormProps) {
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState('');
+  // The inbox has the original message. Load replies only for the selected request.
+  const preview = props.action === 'build' ? props.preview : undefined;
+  const thread = open && props.action === 'build' && preview?.replyCount ? '/api/feedback/' + props.id : null;
+  const replies = useQuery({
+    queryKey: [thread ?? 'inactive-feedback-preview'], enabled: !!thread,
+    queryFn: () => get<{ replies: Message[] }>(thread!),
+    gcTime: 0, staleTime: 0, retry: false,
+  });
   const [app, setApp] = useState('');
   const [text, setText] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -109,8 +128,9 @@ function RequestDialog(props: FormProps) {
     },
     onError: error => { if (error instanceof ApiError && error.status === 409) refresh(); },
   });
-  const changed = props.action !== 'create' && (revision !== props.revision || !props.ready);
-  const unavailable = props.action !== 'create' && (changed || props.disabled);
+  const replyMismatch = !!thread && !!replies.data && replies.data.replies.length !== preview?.replyCount;
+  const changed = props.action !== 'create' && (revision !== props.revision || !props.ready || replyMismatch);
+  const unavailable = props.action !== 'create' && (changed || props.disabled || (!!thread && !replies.isSuccess));
   const rejected = save.error instanceof ApiError && save.error.status < 500;
   const alert = changed ? 'The conversation or status changed. Close this window and review the latest version.'
     : rejected ? save.error?.message : save.isError ? 'Couldn’t confirm that this was saved. Try again.' : null;
@@ -126,12 +146,13 @@ function RequestDialog(props: FormProps) {
         setText('');
         attempt.current = null;
       }
+      if (!next && changed) refresh();
       setOpen(next);
     }}>
       <DialogTrigger asChild>
         <Button type="button" size="sm" inset="compact" data-testid={'development-' + action}
           disabled={props.action !== 'create' && props.disabled}
-          variant={action === 'decline' ? 'ghost' : action === 'plan' ? 'secondary' : 'default'}
+          variant={action === 'decline' ? 'ghost' : action === 'plan' || preview ? 'secondary' : 'default'}
           tone={action === 'decline' ? 'muted' : undefined}>
           {action === 'create' && <Plus aria-hidden className="max-sm:hidden" />}{label}
         </Button>
@@ -146,6 +167,17 @@ function RequestDialog(props: FormProps) {
           <DialogTitle ref={heading} tabIndex={-1}>{title}</DialogTitle>
           <DialogDescription>{description}{props.action === 'build' && props.savedPlan && ' The latest plan is included.'}</DialogDescription>
         </DialogHeader>
+        {preview && <LayoutStack space="related" className="max-h-[30dvh] overflow-y-auto overscroll-contain text-small [overflow-wrap:anywhere]">
+          <p className="font-semibold">{preview.app} · {preview.authorName}</p>
+          <p className="whitespace-pre-wrap">{preview.message}</p>
+          {thread && (replies.isError ? <LoadError label="replies" error={replies.error} retry={replies.refetch} />
+            : !replies.data ? <p role="status">Loading replies…</p>
+            : replies.data.replies.map((reply, i) => <p key={i} className="whitespace-pre-wrap">
+                <strong>{reply.authorName}</strong> · {reply.message}
+              </p>))}
+          {preview.plan && <><strong>Plan</strong><p className="whitespace-pre-wrap">{preview.plan}</p></>}
+          {preview.question && <><strong>Needs input</strong><p className="whitespace-pre-wrap">{preview.question}</p></>}
+        </LayoutStack>}
         {action === 'create' && <FieldStack>
           <Label htmlFor="feature-app">App (optional)</Label>
           <Input id="feature-app" placeholder="ProTech OS" maxLength={80} value={app}
@@ -163,7 +195,7 @@ function RequestDialog(props: FormProps) {
         </FieldStack>
         {alert && <p role="alert" className="text-small text-danger">{alert}</p>}
         <DialogFooter layout="compact">
-          <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+          <Button type="button" variant="outline" disabled={save.isPending} onClick={() => { if (changed) refresh(); setOpen(false); }}>Cancel</Button>
           <Button type="button" variant={action === 'decline' ? 'destructive' : 'default'} data-testid="development-confirm"
             disabled={save.isPending || invalid || unavailable} onClick={() => save.mutate()}>
             {save.isPending ? 'Saving…' : confirm}
@@ -172,6 +204,18 @@ function RequestDialog(props: FormProps) {
       </DialogContent>
     </Dialog>
   </OverlayLayersProvider>;
+}
+
+export function InboxBuild({ note, entry, connected }: {
+  note: Message & { id: string; app: string; replyCount: number }; entry: Entry; connected: boolean;
+}) {
+  const ready = note.replyCount === entry.replyCount;
+  const savedPlan = hasCurrentPlan(entry.latest, note.replyCount);
+  return <RequestDialog action="build" id={note.id} revision={entry.revision} savedPlan={savedPlan}
+    ready={ready} disabled={!ready || !connected} preview={{
+      ...note, plan: savedPlan ? entry.latest?.summary : undefined,
+      question: entry.latest?.status === 'blocked' ? entry.latest.summary : undefined,
+    }} />;
 }
 
 export function CreateFeature() {
@@ -242,8 +286,8 @@ export function DevelopmentPanel({ id, replyCount, refreshThread }: {
   if (!data?.owner || !entry) return null;
   const { latest, revision, history } = entry;
   const ready = replyCount === entry.replyCount;
-  const canDecide = !running(latest) && latest?.status !== 'live';
-  const savedPlan = latest?.status === 'planned' && latest.snapshotReplyCount === replyCount;
+  const eligible = canDecide(latest);
+  const savedPlan = hasCurrentPlan(latest, replyCount);
   return <GroupSection title="Development" bodyClassName={rowPad} testId="development-panel">
     <LayoutStack space="related">
       {latest && <JobDetails job={latest} />}
@@ -254,8 +298,8 @@ export function DevelopmentPanel({ id, replyCount, refreshThread }: {
         <p className="text-small text-warn">Review the latest replies before deciding.</p>
         <Button type="button" variant="link" size="inline" onClick={() => { refreshThread(); void refetch(); }}>Refresh</Button>
       </LayoutRow>}
-      {!data.connected && canDecide && <p className="text-small text-warn">Connect the owner’s Codex account to plan or build.</p>}
-      {canDecide && <LayoutRow>
+      {!data.connected && eligible && <p className="text-small text-warn">Connect the owner’s Codex account to plan or build.</p>}
+      {eligible && <LayoutRow>
         {(['plan', 'build', 'decline'] as const).map(action =>
           <RequestDialog key={action} action={action} id={id} revision={revision} savedPlan={savedPlan}
             ready={ready} disabled={!ready || (action !== 'decline' && !data.connected)} />

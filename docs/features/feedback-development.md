@@ -3,7 +3,7 @@
 Ben can open **Give feedback → View feedback** and choose a request, or tap **Create feature** to save a new one. Dictation works in the description and optional instructions. Leave out credentials, customer records and payment details.
 
 - **Plan** asks Codex to inspect a clean copy of the application and return a private plan. It cannot publish changes.
-- **Approve & build** authorizes the visible conversation, any current plan and the owner’s instructions. Confirming starts a separate Codex thread on the development Mac. Eligible changes that pass testing can go live automatically.
+- **Approve & build** is available directly on eligible rows in the owner’s Feedback list. Review the request, replies and any current plan in the confirmation window. Add optional instructions or cancel without starting work. Confirming starts a separate Codex thread on the development Mac. Eligible changes that pass testing can go live automatically.
 - **Decline** records a private decision. **Reply** remains a separate message to the author.
 
 The owner can follow progress in the conversation, copy a Codex link on iPhone or open the thread on the Mac. The app retains earlier decisions. Later replies require another review. Plans and blocked requests alert the owner in ProTech OS. A verified live release also alerts the original author, subject to in-app preferences. No client message is sent.
