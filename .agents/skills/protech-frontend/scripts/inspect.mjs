@@ -30,6 +30,14 @@ if (user) {
   ({ login } = await import('../../../../tests/e2e/login.ts'));
 }
 
+// The feedback worker reads the second phone under its original 'narrow' file key.
+// Label screenshots with the device and dimensions, never the storage key.
+const views = [
+  ['phone', webkit, 'iPhone 17', 402, 874],
+  ['narrow', chromium, 'Pixel 8', 412, 915],
+  ['tablet', webkit, 'iPad Mini', 820, 1180],
+  ['desktop', chromium, 'Desktop Chrome', 1440, 900],
+];
 const state = { route, theme, user, ready, click, focus };
 let baseline;
 if (phase === 'after') {
@@ -38,11 +46,12 @@ if (phase === 'after') {
 }
 await mkdir(out, { recursive: true });
 const report = { state, views: {} };
-for (const [name, engine, profile, width, height] of [
-  ['phone', webkit, 'iPhone 14', 393, 852], ['desktop', chromium, 'Desktop Chrome', 1440, 900],
-  ['narrow', webkit, 'iPhone 14', 320, 568], ['tablet', webkit, 'iPad Mini', 820, 1180],
-]) {
-  const browser = await engine.launch(name === 'desktop' && process.env.PW_CHROMIUM_PATH
+for (const [name, engine, profile, width, height] of views) {
+  const previous = baseline?.views[name];
+  if (baseline && (previous?.profile !== profile || previous.width !== width || previous.height !== height)) {
+    throw Error('Capture a fresh before screenshot for ' + profile + ' at ' + width + ' × ' + height);
+  }
+  const browser = await engine.launch(engine === chromium && process.env.PW_CHROMIUM_PATH
     ? { executablePath: process.env.PW_CHROMIUM_PATH } : {});
   try {
     const page = await browser.newPage({
@@ -68,11 +77,11 @@ for (const [name, engine, profile, width, height] of [
     view.errors.push(...layout.errors);
     view.review = [...new Set([...view.review, ...layout.review])];
     if (view.width !== width) view.errors.push('Viewport differs from requested width ' + width);
-    const previous = baseline?.views[name];
+    if (view.height !== height) view.errors.push('Viewport differs from requested height ' + height);
     if (previous && view.rows < previous.rows) view.review.push('Fewer visible rows than before (' + previous.rows + ')');
-    report.views[name] = view;
+    report.views[name] = { ...view, profile, engine: engine.name() };
     await page.screenshot({ path: join(out, phase + '-' + name + '.png'), scale: 'css', animations: 'disabled' });
-    console.log(name, view.rows, 'visible rows', view.errors, view.review);
+    console.log(profile, width + '×' + height, view.rows, 'visible rows', view.errors, view.review);
   } finally {
     await browser.close();
   }
