@@ -752,6 +752,15 @@ describe('Rack Builder API', () => {
       expect(a.parts).toContain(a.vents.one + ' × 1U vent');
       expect(b.parts).not.toContain(a.vents.one + ' × 1U vent');
       expect(await preview(room('A'))).toEqual([a]);
+      const imported = room('A').map(l => ({ ...l, model: 'Series description', name: 'Imported equipment' }));
+      expect(await preview(imported)).toEqual([a]);
+      const [stock] = await preview([...imported, part('SR-VENT-1U', 'A', a.vents.one + 1)]);
+      expect(stock.vents).toEqual({ one: a.vents.one + 2, two: a.vents.two - 1 });
+      expect(stock.parts).toContain('1 × 1U vent');
+      expect(stock.spare).toEqual(a.spare);
+      const [complete] = await preview([...imported, part('SR-VENT-1U', 'A', a.vents.one + 2)]);
+      expect(complete.vents).toEqual(stock.vents);
+      expect(complete.parts).not.toContain('1 × 1U vent');
     });
     it('previews front covers, guards the reviewed version and keeps the prior layout', async () => {
       const { j, amp } = await setup();
