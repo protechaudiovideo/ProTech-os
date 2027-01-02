@@ -1,8 +1,11 @@
-// Read Partner Store documents through the existing read-only Package Track grant.
+// Read distributor documents through the existing read-only Package Track grant.
 // No Gmail state changes or vendor links. Raw mail/PDF text exists only for this scan.
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { users } from '@shared/schema/core';
 import { users as mailboxes } from '@shared/schema/protrack';
+import type { SiteId } from '@shared/balances/types';
+import { snapavDocument, snapavSearch } from './snapav-mail';
+import { originDocument, originSearch } from './origin-mail';
 import type { Db } from '../db';
 import { loadPdfParse } from '../platform/pdf-parse';
 import { getGmailClientForUser, sealToken, storedGmailTokens, type GmailClient } from '../protrack/gmail';
@@ -16,9 +19,14 @@ export type PartnerMail = { id: string; date: string; subject: string; from: str
 // Local parts can be individual reps. Restrict to the branded documents, since
 // Snap AV also uses these domains for a different account.
 const search = 'in:anywhere newer_than:90d {from:snapone.com from:adiglobal.com} subject:"Snap One Partner Store" ' +
-  '{subject:invoice subject:statement subject:credit subject:receipt subject:payment subject:remittance subject:confirmation}';
-const partnerDocument = /^snap one partner store (?:invoice|order confirmation|account statement|credit memo|receipt|payment|remittance)\b/i;
-const reconnect = () => new ReaderError('not_configured', 'Reconnect the company Gmail account in Package Track to read Partner Store documents.');
+  '{subject:invoice subject:statement subject:credit subject:receipt subject:payment subject:remittance subject:confirmation subject:RMA subject:return}';
+const partnerDocument = /^snap one partner store (?:invoice|order confirmation|account statement|credit memo|receipt|payment|remittance|rma|return)\b/i;
+const feeds = {
+  snapone: { query: search, subject: partnerDocument, domains: ['snapone.com', 'adiglobal.com'] },
+  snapav: { query: snapavSearch, subject: snapavDocument, domains: ['snapav.com', 'snapone.com', 'adiglobal.com'] },
+  origin: { query: originSearch, subject: originDocument, domains: ['originacoustics.com', 'originacoustics.net'] },
+};
+const reconnect = () => new ReaderError('not_configured', 'Reconnect the company Gmail account in Package Track to read distributor documents.');
 
 async function companyMailbox(db: Db) {
   const rows = await db.select({ mailbox: mailboxes }).from(mailboxes)
@@ -54,7 +62,7 @@ async function extractPdf(bytes: Buffer): Promise<string> {
   }
 }
 
-async function readDocument(gmail: GmailClient, id: string, signal: AbortSignal): Promise<PartnerMail | null> {
+async function readDocument(gmail: GmailClient, id: string, signal: AbortSignal, site: SiteId): Promise<PartnerMail | null> {
   const messages = gmail.users.messages;
   const { data } = await messages.get({ id, format: 'full' });
   const date = new Date(Number(data.internalDate)).toISOString();
@@ -64,11 +72,11 @@ async function readDocument(gmail: GmailClient, id: string, signal: AbortSignal)
   const subjects = headers('subject');
   const raw = froms.length === 1 ? froms[0].value.trim().toLowerCase() : '';
   const from = /^[^<>]*<([^<>]+)>$/.exec(raw)?.[1] ?? raw;
-  const domain = /^[^\s@<>,]+@(snapone\.com|adiglobal\.com)$/.exec(from)?.[1];
+  const domain = /^[^\s@<>,]+@([a-z0-9.-]+)$/.exec(from)?.[1];
   const subject = subjects[0]?.value.replace(/\s+/g, ' ').trim() ?? '';
-  if (subjects.length === 1 && !partnerDocument.test(subject)) return null;
+  if (subjects.length === 1 && !feeds[site].subject.test(subject)) return null;
   const auth = headers('authentication-results')[0]?.value ?? '';
-  if (subjects.length !== 1 || !domain || !authenticated(auth, domain)) {
+  if (subjects.length !== 1 || !domain || !feeds[site].domains.includes(domain) || !authenticated(auth, domain)) {
     return { id, date, subject: 'Unverified sender', from: '', body: '', pdfs: [] };
   }
   const pdfs: string[] = [];
@@ -95,7 +103,10 @@ async function readDocument(gmail: GmailClient, id: string, signal: AbortSignal)
     if (!encoded || typeof encoded !== 'string') throw new Error('Missing document');
     const bytes = Buffer.from(encoded, 'base64url');
     if (bytes.length > limit) throw new Error('Document exceeds limit');
-    if (pdf) pdfs.push(await extractPdf(bytes));
+    if (pdf) {
+      // A corrupt attachment cannot suppress the rest of the inbox. Empty text is review evidence only.
+      try { pdfs.push(await extractPdf(bytes)); } catch { pdfs.push(''); }
+    }
     else if (mime === 'text/plain') plain.push(bytes.toString('utf8'));
     else html.push(htmlToText(bytes.toString('utf8')).replace(/[ \t]*\n[ \t]*/g, '\n'));
   }
@@ -103,7 +114,7 @@ async function readDocument(gmail: GmailClient, id: string, signal: AbortSignal)
   return { id, date, subject, from, body: plain.join('\n').trim() || html.join('\n').trim(), pdfs };
 }
 
-export async function readPartnerMail(db: Db, known: Set<string>, signal: AbortSignal): Promise<PartnerMail[]> {
+export async function readPartnerMail(db: Db, known: Set<string>, signal: AbortSignal, site: SiteId = 'snapone'): Promise<PartnerMail[]> {
   const mailbox = await companyMailbox(db);
   if (!mailbox) throw reconnect();
   try {
@@ -114,7 +125,7 @@ export async function readPartnerMail(db: Db, known: Set<string>, signal: AbortS
     let pageToken: string | undefined;
     do {
       signal.throwIfAborted();
-      const { data } = await client.gmail.users.messages.list({ q: search, includeSpamTrash: true, maxResults: 100, pageToken });
+      const { data } = await client.gmail.users.messages.list({ q: feeds[site].query, includeSpamTrash: true, maxResults: 100, pageToken });
       for (const { id } of data.messages ?? []) {
         if (id && !known.has(id)) ids.add(id);
       }
@@ -128,7 +139,7 @@ export async function readPartnerMail(db: Db, known: Set<string>, signal: AbortS
     const result: PartnerMail[] = [];
     for (const id of ids) {
       signal.throwIfAborted();
-      const mail = await readDocument(client.gmail, id, signal);
+      const mail = await readDocument(client.gmail, id, signal, site);
       if (mail) result.push(mail);
     }
     signal.throwIfAborted();
@@ -141,6 +152,6 @@ export async function readPartnerMail(db: Db, known: Set<string>, signal: AbortS
     return result;
   } catch (error) {
     if (error instanceof Error && /Gmail API returned 401|invalid_grant|Google token request failed \(40[01]/i.test(error.message)) throw reconnect();
-    throw new ReaderError('site_unavailable', 'The Partner Store Gmail scan could not finish. Try again later.');
+    throw new ReaderError('site_unavailable', 'The distributor Gmail scan could not finish. Try again later.');
   }
 }

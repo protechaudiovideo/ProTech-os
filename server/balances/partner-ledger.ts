@@ -2,7 +2,7 @@
 // never attachment content, mail bodies, customer names or payment credentials.
 import { createHash } from 'node:crypto';
 import { parseMoneyToCents } from '@shared/balances/money';
-import type { SiteData, SiteInvoice, PortalCheck, PartnerLedgerView } from '@shared/balances/types';
+import type { SiteId, SiteData, SiteInvoice, PortalCheck, PartnerLedgerView } from '@shared/balances/types';
 import { SNAPONE_CREDIT_LIMIT_CENTS, SNAPONE_NET_DAYS, localDay } from './config';
 import { addDaysIso, parseLooseDate } from './parse';
 import type { PartnerMail } from './partner-mail';
@@ -13,12 +13,13 @@ type Document = {
   date: string;
   cents: number;
   account?: string;
+  rmaNumber?: string;
 };
 
 export type PartnerEntry = Document & (
   | { kind: 'statement'; invoices: SiteInvoice[]; limitCents: number | null }
   | { kind: 'invoice'; invoice: SiteInvoice }
-  | { kind: 'payment' | 'credit'; invoiceNumbers: string[] }
+  | { kind: 'payment' | 'credit' | 'rma'; invoiceNumbers: string[] }
   | { kind: 'review'; reason: string }
 );
 
@@ -113,7 +114,8 @@ function credit(text: string, messageId: string): PartnerEntry | null {
   const account = accountKey(text);
   const total = amount(text, /continued business\. Total/) ?? amount(text, /\bTotal(?=\s*:?\s*-)/);
   if (!date || !id || !account || total === null || total >= 0) return null;
-  return { kind: 'credit', key: id, messageId, account, date, cents: -total, invoiceNumbers: [] };
+  const rmaNumber = /\bRMA number\s*:?\s*(RMA-\d+)\b/i.exec(text)?.[1];
+  return { kind: 'credit', key: id, messageId, account, date, cents: -total, invoiceNumbers: [], rmaNumber };
 }
 
 function receipt(text: string, messageId: string): PartnerEntry | null {
@@ -131,6 +133,12 @@ const normalized = (text: string) => text.replace(/\s+/g, ' ').replace(/−/g, '
 
 export function parsePartnerMail(mail: PartnerMail): PartnerEntry[] {
   const subject = normalized(mail.subject);
+  if (/^Snap One Partner Store (?:RMA|Return)\b/i.test(subject)) {
+    const text = normalized([subject, ...mail.pdfs, mail.body].join(' '));
+    const refs = [...new Set([...text.matchAll(/\b(?:RMA|Return authorization)(?: number)?\s*[:#-]?\s*(?:RMA-)?(\d{4,12})\b/gi)].map(m => 'RMA-' + m[1]))];
+    return refs.map(rmaNumber => ({ kind: 'rma', messageId: mail.id, key: rmaNumber, rmaNumber, cents: 0,
+      date: localDay(new Date(mail.date)), invoiceNumbers: [...new Set(text.match(/\bINV-\d+\b/g) ?? [])] }));
+  }
   const receiptSubject = /\bSnap One Partner Store (?:Receipt|Payment (?:confirmation|received))\b/i.test(subject);
   if (!receiptSubject && !/\bSnap One Partner Store (?:Invoice|Credit memo|Account statement)\b/i.test(subject)) return [];
   const payment = receiptSubject ? receipt(normalized(mail.body), mail.id) : null;
@@ -166,7 +174,7 @@ function sum(rows: SiteInvoice[]) {
 
 /** Rebuild in document-date order. A statement replaces all previously inferred activity.
  * Repeated deliveries and re-running the scan must not change the result. */
-export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalRecord): PartnerLedger {
+export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalRecord, site: SiteId = 'snapone', opening?: { at: string; received: Map<string, string> }): PartnerLedger {
   const warnings = new Set<string>();
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.messageId.localeCompare(b.messageId));
   const anchor = sorted.findLast(e => e.kind === 'statement');
@@ -176,9 +184,9 @@ export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalR
   const empty = (reason: string): PartnerLedger => ({
     data: { ...data, creditMemos: [] }, statementDate: null, lastPaymentDate: null, warnings: [reason], invoiceCount: 0, paymentCount: 0,
   });
-  if (!anchor) return empty('A readable Partner Store account statement is needed to establish the starting balance.');
+  if (!anchor) return empty('A readable account statement is needed to establish the starting balance.');
   if (sorted.some(e => e.kind === 'statement' && e.date === anchor.date && (e.cents !== anchor.cents || e.account !== anchor.account))) {
-    return empty('Conflicting Partner Store statements need review before the balance can be calculated.');
+    return empty('Conflicting distributor statements need review before the balance can be calculated.');
   }
 
   // A new statement supersedes the portal comparison. A portal check documents
@@ -189,17 +197,17 @@ export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalR
   const documents = new Map<string, PartnerEntry>();
   const conflicts = new Set<string>();
   for (const entry of sorted) {
-    if (entry.kind === 'statement' || entry.date < anchor.date) continue;
+    if (entry.kind === 'statement' || entry.kind === 'rma' || entry.date < anchor.date) continue;
     if (entry.kind === 'review') {
       warnings.add(entry.reason);
       continue;
     }
     if (entry.account && entry.account !== anchor.account) {
-      warnings.add('A document for a different Partner Store account was excluded.');
+      warnings.add('A document for a different distributor account was excluded.');
       continue;
     }
     if (entry.kind === 'invoice' && anchor.invoices.some(i => i.invoiceNumber === entry.key)) continue;
-    if (entry.date === anchor.date) {
+    if (entry.date === anchor.date && !(opening && entry.kind === 'invoice' && (opening.received.get(entry.messageId) ?? '') > opening.at)) {
       warnings.add('Activity dated the same day as the statement was excluded. Check whether it was already included.');
       continue;
     }
@@ -207,7 +215,7 @@ export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalR
     if (copy && (copy.date !== entry.date || copy.cents !== entry.cents || copy.kind !== entry.kind)) conflicts.add(entry.key);
     else documents.set(entry.key, entry);
   }
-  if (conflicts.size) warnings.add('Conflicting copies of a Partner Store document were excluded. Check the vendor records.');
+  if (conflicts.size) warnings.add('Conflicting copies of a distributor document were excluded. Check the vendor records.');
 
   const open = new Map(anchor.invoices.map(i => [i.invoiceNumber, i]));
   let complete = sum(anchor.invoices) === anchor.cents;
@@ -224,6 +232,12 @@ export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalR
       balance -= entry.cents;
       data.creditMemos.push({ memoNumber: entry.key, originalCents: entry.cents, remainingCents: null });
     } else if (entry.kind === 'payment') {
+      if (site !== 'snapone' && !entry.account &&
+          (!entry.invoiceNumbers.length || entry.invoiceNumbers.some(id => !open.has(id)) ||
+           sum(entry.invoiceNumbers.map(id => open.get(id)!)) !== entry.cents)) {
+        warnings.add('An unallocated receipt needs review. No payment was deducted.');
+        continue;
+      }
       if (check && !check.priorPayments.includes(entry.key) &&
           (entry.date <= check.date || entry.invoiceNumbers.some(id => settled.has(id)) ||
            (!entry.invoiceNumbers.length && entry.cents === check.settledCents && entry.date.slice(0, 7) === check.cycle.slice(0, 7)))) {
@@ -265,9 +279,9 @@ export function reconcilePartnerLedger(entries: PartnerEntry[], record?: PortalR
     portalCheck = { date: check.date, count: settled.size, settledCents: check.settledCents };
   }
   if (data.creditMemos.length) warnings.add('Credit memos reduce the balance. Individual invoice amounts are shown before credits.');
-  data.creditLimitCents = anchor.limitCents ?? SNAPONE_CREDIT_LIMIT_CENTS;
+  data.creditLimitCents = anchor.limitCents ?? (site === 'snapone' ? SNAPONE_CREDIT_LIMIT_CENTS : null);
   data.balanceDueCents = balance;
-  data.availableCreditCents = Math.max(0, data.creditLimitCents - balance);
+  data.availableCreditCents = data.creditLimitCents === null ? null : Math.max(0, data.creditLimitCents - balance);
   data.invoices = complete ? [...open.values()] : [];
   return { data, portalCheck, statementDate: anchor.date, lastPaymentDate, warnings: [...warnings], invoiceCount: data.invoices.length, paymentCount };
 }

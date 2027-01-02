@@ -79,7 +79,7 @@ it('restricts syncing to admins, honors a busy lease and disables Partner Store 
   expect(scan).not.toHaveBeenCalled();
 });
 
-it('adds only the Partner Store feed to the production baseline and keeps an explicit pause', async () => {
+it('adds only the distributor Gmail feeds to the production baseline and keeps an explicit pause', async () => {
   vi.stubEnv('VERCEL_ENV', 'production');
   vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
   vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');
@@ -88,14 +88,14 @@ it('adds only the Partner Store feed to the production baseline and keeps an exp
   resetEnvCache();
   const active = async () => (await getJobHealth(db)).filter(j => j.active).map(j => j.name).sort();
   const baseline = await active();
-  // job-controls.test.ts owns the exact baseline. This switch must add one job and leave all others alone.
+  // job-controls.test.ts owns the exact baseline. This switch must add only the three mail jobs and leave all others alone.
   expect(baseline).not.toContain('balances-snapone');
   vi.stubEnv('PARTNER_STORE_GMAIL_DAILY', 'true');
   resetEnvCache();
-  expect(await active()).toEqual([...baseline, 'balances-snapone'].sort());
+  expect(await active()).toEqual([...baseline, 'balances-snapone', 'balances-snapav', 'balances-origin'].sort());
   const admin = await loggedIn('admin@company.test');
   await admin.post('/api/admin/health/jobs/balances-snapone').send({ enabled: false }).expect(200);
-  expect(await active()).toEqual(baseline);
+  expect(await active()).toEqual([...baseline, 'balances-snapav', 'balances-origin'].sort());
   expect(await runJob(db, 'balances-snapone')).toEqual({ status: 'skipped', detail: 'Schedule is paused.' });
 });
 
@@ -183,4 +183,42 @@ it('reconciles exact closed invoices once, keeps credits, and resumes monitoring
   await admin.post(url).send({}).expect(200);
   expect((await partnerSnapshot(db)).portalCheck).toBeUndefined();
   expect((await getSite(db, 'snapone')).data).toMatchObject({ balanceDueCents: 0 });
+});
+
+it('preserves the opening balance through offline refresh, scans once and exports an authenticated workbook', async () => {
+  await ensureSites(db);
+  await db.update(balanceSites).set({ fetchedAt: new Date('2026-12-17T06:25:00Z'),
+    data: { balanceDueCents: 0, creditLimitCents: 1000000, invoices: [] } }).where(eq(balanceSites.id, 'origin'));
+  const admin = await loggedIn('admin@company.test');
+  const scan = vi.spyOn(mail, 'readPartnerMail').mockResolvedValueOnce([{
+    pdfs: [`Origin Acoustics
+Invoice
+#123456
+12/17/2026
+Bill To TOTAL $270.90
+Due Date: 1/16/2027
+Acct. No. Date Due Date Terms PO # Sales Order Shipping
+Method Tracking
+CU1000 12/17/2026 1/16/2027 Net 30 111111 Sales Order
+#848484 FedEx
+Subtotal $301.00
+Charges $0.00
+Discount $-30.10
+Tax Total (%)
+Total $270.90
+Amount Due $270.90
+Click Here to Pay Now
+Origin Acoustics Invoice #123456 12/17/2026`],
+    id: 'test', subject: 'Origin Acoustics: CU1000 Example Business - Invoice #123456',
+    from: 'billing@originacoustics.com', body: '', date: '2026-12-18T00:30:00Z',
+  }]).mockResolvedValue([]);
+  await admin.post('/api/balances/sites/origin/run').send({ trigger: 'manual' }).expect(200);
+  expect(scan).not.toHaveBeenCalled();
+  expect((await runJob(db, 'balances-origin')).status).toBe('ok');
+  expect((await runJob(db, 'balances-origin')).detail).toBe('Not due.');
+  expect(scan).toHaveBeenCalledTimes(1);
+  expect((await getSite(db, 'origin')).data).toMatchObject({ balanceDueCents: 27090 });
+  await admin.post('/api/balances/mail/snapav/sync').send({}).expect(200);
+  expect(scan).toHaveBeenCalledTimes(2);
+  await admin.get('/api/balances/distributors.xlsx').expect('Content-Type', /spreadsheetml/).expect(200);
 });

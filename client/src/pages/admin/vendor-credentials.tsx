@@ -21,14 +21,14 @@ type TestResult = { status: 'ok' | 'error' | 'skipped'; detail: string };
 function VendorRow({ site, encryptionReady }: { site: VendorCredentialStatus; encryptionReady: boolean }) {
   if (site.source === 'gmail') {
     return (
-      <section aria-labelledby="vendor-snapone" data-testid="credential-snapone" className="space-y-3 p-4">
+      <section aria-labelledby={`vendor-${site.id}`} data-testid={`credential-${site.id}`} className="space-y-3 p-4">
         <LayoutRow className="justify-between">
-          <h2 id="vendor-snapone" className="font-semibold text-ink">{SITE_NAMES.snapone}</h2>
+          <h2 id={`vendor-${site.id}`} className="font-semibold text-ink">{SITE_NAMES[site.id]}</h2>
           <StatusBadge tone={site.configured ? 'info' : 'warn'}>{site.configured ? 'Gmail' : 'Connect Gmail'}</StatusBadge>
         </LayoutRow>
-        <p className="text-sm text-ink-muted">A daily Gmail scan updates the Partner Store ledger from invoices, statements and confirmed payments. No portal login is needed.</p>
+        <p className="text-sm text-ink-muted">Daily Gmail scan · {site.configured ? 'Via Package Track' : 'Connect the company mailbox in Package Track'}</p>
         <Button asChild variant="outline" size="sm">
-          {site.configured ? <Link href="/balances">View email estimate</Link> : <Link href="/protrack/settings">Gmail settings</Link>}
+          {site.configured ? <Link href={`/balances/invoices/${site.id}`}>View invoices</Link> : <Link href="/protrack/settings">Gmail settings</Link>}
         </Button>
       </section>
     );
@@ -173,18 +173,19 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
 export function VendorCredentialsPage() {
   const order = useSettingsOrder();
   const { data, error, refetch } = useQuery<VendorCredentialsView>({ queryKey: [base], staleTime: 0, gcTime: 0 });
+  const emailOnly = data?.sites.every(site => site.source === 'gmail');
   return (
     <>
       <AdminNav />
       <div className="mx-auto max-w-3xl">
-        <PageHeader title="Vendor Credentials" description="Only admins can change these shared logins. ProTech OS encrypts them and hides saved values."
+        <PageHeader title="Vendor Credentials" description={emailOnly ? 'ProTech OS checks Gmail daily for distributor invoices, returns, credits and payments.' : data ? 'Only admins can change these shared logins. ProTech OS encrypts them and hides saved values.' : undefined}
           actions={<Button size="sm" variant="outline" asChild><Link href="/balances" aria-label="Account Balances"><span><span className="hidden sm:inline">Account </span>Balances</span></Link></Button>} />
         {error ? <LoadError label="vendor credentials" error={error} retry={() => void refetch()} /> : !data ? <p role="status">Loading…</p> : (
           <>
-            {!data.encryptionReady && <p role="alert" className="mb-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">
+            {!emailOnly && !data.encryptionReady && <p role="alert" className="mb-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">
               Encryption is unavailable. Configure the server’s data encryption key before saving logins.
             </p>}
-            <p className="mb-3 text-sm text-ink-muted">Each portal test signs in again and refreshes the balance. It counts toward the daily login limit and never submits a payment.</p>
+            {!emailOnly && <p className="mb-3 text-sm text-ink-muted">Each portal test signs in again and refreshes the balance. It counts toward the daily login limit and never submits a payment.</p>}
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
               {[...data.sites].sort((a, b) => order(a.id, b.id)).map(site => <VendorRow key={site.id} site={site} encryptionReady={data.encryptionReady} />)}
             </div>
