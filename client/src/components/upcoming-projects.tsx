@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, Clock3, Minus, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleMinus, Clock3 } from 'lucide-react';
 import { Link } from 'wouter';
 import { equipmentSteps, stepLabels, type EquipmentDates, type EquipmentProgress, type EquipmentState } from '@shared/equipment-progress';
 import type { TodayCard, TodayCardItem } from '@shared/today';
+import { TodayHeading, TodayPanel } from '@/components/today-panel';
+import { rowPad, rowTitle } from '@/components/ui/collection-styles';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -28,11 +30,9 @@ function Marker({ step }: { step: EquipmentProgress['steps'][number] }) {
   const label = stepLabels[step.key] + ' · ' + labels[step.state];
   const done = step.state === 'complete';
   const late = step.state === 'overdue' || step.state === 'due';
-  const Icon = done ? Check : late ? TriangleAlert : step.state === 'waiting' ? Clock3 : Minus;
-  return <span role="img" aria-label={label} title={label}
-    className={cn('inline-grid size-4 shrink-0 place-items-center rounded-pill',
-      done ? 'bg-ok text-surface' : late ? 'bg-danger text-surface' : cn('bg-surface', tone(step.state)))}>
-    <Icon aria-hidden className="size-3" strokeWidth={done ? 3 : 2.5} />
+  const Icon = done ? CircleCheck : late ? CircleAlert : step.state === 'waiting' ? Clock3 : CircleMinus;
+  return <span role="img" aria-label={label} title={label} className={cn('shrink-0', tone(step.state))}>
+    <Icon aria-hidden className="size-3.5" />
   </span>;
 }
 
@@ -128,39 +128,46 @@ export function UpcomingProjects({ card }: { card: TodayCard }) {
   const due = card.items.filter(i => i.equipment?.status === 'due').length;
   const attention = overdue && due ? (due + overdue) + ' urgent' : overdue ? overdue + ' overdue' : due ? due + ' due' : null;
   const shown = expanded ? card.items : card.items.slice(0, 3);
-  return <section className="col-span-full min-w-0" data-testid="card-today-upcoming-projects">
-    <LayoutStack space="tight">
-      <LayoutRow>
-        <h2 className="text-heading">Upcoming projects</h2>
-        {attention && <span className="text-small font-medium text-danger">{attention}</span>}
-        {card.items.length > 3 && <Button variant="ghost" size="sm" inset="flush" tone="brand" className="ml-auto"
-          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fewer' : 'All ' + card.items.length}</Button>}
-      </LayoutRow>
-      {card.summary && <p className="text-small text-ink-muted">{card.summary}</p>}
-      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-        {shown.map(item => {
-          const data = item.equipment!;
-          const danger = data.status === 'overdue' || data.status === 'due';
-          return <li key={item.id} className={cn('overflow-hidden rounded-surface', danger ? 'bg-danger-soft' : data.status === 'complete' ? 'bg-ok-soft' : 'bg-warn-soft')}>
-            <Button surface="detail-row" aria-haspopup="dialog" data-testid={'equipment-' + item.id} onClick={() => select(item)}>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="block text-control font-semibold text-ink">{item.title}</span>
-                <time dateTime={data.date} className="block text-small text-ink-muted">{day(data.date, true)}</time>
+  // Keep a single reading column on tablets. Pair four expanded projects
+  // instead of leaving the final project alone on a second desktop row.
+  const columns = shown.length === 2 || shown.length === 4 ? 2 : 3;
+  return <TodayPanel card={card} full>
+    <TodayHeading card={card} count={null}
+      context={attention && <span className="text-small font-medium tabular-nums text-danger">{attention}</span>}
+      summary={card.summary}
+      action={card.items.length > 3 && (
+        <Button variant="ghost" size="sm" inset="flush" tone="brand"
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Fewer' : 'All ' + card.items.length}
+          <ChevronDown aria-hidden className={expanded ? 'rotate-180' : undefined} />
+        </Button>
+      )} />
+    <ul className={cn('grid grid-cols-1 divide-y divide-line @5xl:divide-y-0',
+      shown.length > 1 && (columns === 2 ? '@5xl:grid-cols-2' : '@5xl:grid-cols-3'))}>
+      {shown.map((item, index) => {
+        const data = item.equipment!;
+        return <li key={item.id} className={cn('@container/project grid min-w-0 border-line',
+          index % columns !== 0 && '@5xl:border-l', index >= columns && '@5xl:border-t')}>
+          <Button surface="row" aria-haspopup="dialog" data-testid={'equipment-' + item.id} onClick={() => select(item)}>
+            <span className={cn(rowPad, 'flex min-h-control-row min-w-0 flex-1 items-center gap-2')}>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className={cn(rowTitle, 'min-w-0 basis-full @xl/project:flex-1')}>{item.title}</span>
+                <time dateTime={data.date} className="text-small tabular-nums text-ink-muted">{day(data.date, true)}</time>
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 @xl/project:w-52">
+                  <span className="inline-flex gap-1">{data.steps.map(step => <Marker key={step.key} step={step} />)}</span>
+                  <span className={cn('text-right text-label font-semibold tabular-nums @xs/project:min-w-28', tone(data.status))}>{item.badge}</span>
+                </span>
               </span>
-              <span className="flex min-w-0 flex-col items-end gap-1">
-                <span className="inline-flex gap-1">{data.steps.map(step => <Marker key={step.key} step={step} />)}</span>
-                <span className={cn('text-right text-label font-semibold', tone(data.status))}>{item.badge}</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
-            </Button>
-          </li>;
-        })}
-      </ul>
-    </LayoutStack>
+              <ChevronRight aria-hidden className="size-icon shrink-0 text-ink-muted" />
+            </span>
+          </Button>
+        </li>;
+      })}
+    </ul>
     <Dialog open={!!selected} onOpenChange={open => { if (!open) select(undefined); }}>
       <DialogContent viewport="compact" inset="compact">
         {selected && <Details item={selected} close={() => select(undefined)} />}
       </DialogContent>
     </Dialog>
-  </section>;
+  </TodayPanel>;
 }

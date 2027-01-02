@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import { TodayHeading, TodayPanel } from '@/components/today-panel';
+import { rowDividers, rowPad, rowTitle } from '@/components/ui/collection-styles';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -108,14 +110,16 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
   const close=()=>select(null);
   const rows=quality && !card.items.length ? [{id:'examples', title:'Review examples', subtitle:card.summary}] : card.items;
   const current=quality?examples:sales;
-  return <section className="min-w-0" data-testid={'card-today-'+card.id}>
-    <h2 className="mb-2 px-1 text-heading">{card.title} <span className="text-ink-muted">{card.count || ''}</span></h2>
-    <div className="divide-y divide-line rounded-xl border border-line bg-surface">
-      {rows.map(item=><Button surface="directory-row" type="button" key={item.id} onClick={()=>select(item.id)}>
-        <span className="min-w-0 flex-1 break-words"><span className="block text-body-strong">{item.title}</span>
-          <span className="block text-small text-ink-muted">{item.subtitle}</span></span>
-        {'badge' in item && item.badge && <span className="text-small text-warn">{item.badge}</span>}
-        <ChevronRight className="size-4 shrink-0 text-ink-muted"/>
+  return <TodayPanel card={card}>
+    <TodayHeading card={card} />
+    <div className={rowDividers}>
+      {rows.map(item=><Button surface="row" type="button" aria-haspopup="dialog" key={item.id} onClick={()=>select(item.id)}>
+        <span className={rowPad + ' flex min-h-control-row min-w-0 flex-1 items-center gap-2'}>
+          <span className="min-w-0 flex-1"><span className={rowTitle}>{item.title}</span>
+            <span className="block text-small text-ink-muted">{item.subtitle}</span></span>
+          {'badge' in item && item.badge && <span className="max-w-[40%] text-right text-small text-warn">{item.badge}</span>}
+          <ChevronRight aria-hidden className="size-icon shrink-0 text-ink-muted"/>
+        </span>
       </Button>)}
     </div>
     <Dialog open={!!selected} onOpenChange={open=>!open && close()}>
@@ -126,5 +130,5 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
           : quality ? <StandardForm data={examples.data!} close={close}/> : <ConversationForm row={record!} today={today} close={close}/>}
       </DialogContent>
     </Dialog>
-  </section>;
+  </TodayPanel>;
 }

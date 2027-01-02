@@ -1,3 +1,5 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { rowTitle } from '@/components/ui/collection-styles';
 import { Table } from '@/components/ui/table';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -36,13 +38,13 @@ function Metrics({ rows, close }: { rows: OperationsMetric[]; close: () => void 
           <Link
             href={row.href}
             onClick={close}
-            className="flex min-h-11 items-center gap-3 py-3 text-sm hover:bg-surface-sunk/60"
+            className="flex min-h-control-row items-center gap-2 py-2 text-sm hover:bg-surface-sunk/60 focus-visible:outline-2 focus-visible:outline-brand [overflow-wrap:anywhere]"
           >
             <div className="min-w-0 flex-1">
-              <div className="font-medium">{row.label}</div>
-              <div className="mt-0.5 break-words text-small text-ink-muted">{row.detail}</div>
+              <div className={rowTitle}>{row.label}</div>
+              <div className="text-small text-ink-muted">{row.detail}</div>
             </div>
-            <span className="font-semibold tabular-nums">{row.count ?? 'Unknown'}</span>
+            <span className="max-w-[40%] text-right text-heading tabular-nums">{row.count ?? 'Unknown'}</span>
             <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
           </Link>
         </li>
@@ -54,7 +56,7 @@ function Metrics({ rows, close }: { rows: OperationsMetric[]; close: () => void 
 function Counts({ title, rows, detail }: { title: string; rows: OperationsReview['decisions']; detail: string }) {
   return (
     <section className="space-y-2">
-      <h3 className="font-semibold">{title}</h3>
+      <h3 className="text-heading">{title}</h3>
       <p className="text-small text-ink-muted">{detail}</p>
       {!rows.length ? (
         <p className="text-sm">None recorded.</p>
@@ -78,7 +80,7 @@ function Usage({ usage }: { usage: AiUsage | null }) {
   const spend = t.metered ? formatCost(t.incurredMicros) : 'No metered amount';
   return (
     <section className="space-y-2">
-      <h3 className="font-semibold">AI usage</h3>
+      <h3 className="text-heading">AI usage</h3>
       <p className="text-small text-ink-muted">
         Estimated from saved receipts. Reservations and missing charges are shown separately.
       </p>
@@ -92,10 +94,10 @@ function Usage({ usage }: { usage: AiUsage | null }) {
         {usage.tasks
           .filter((x) => x.attempts > 0)
           .map((x) => (
-            <li key={x.id} className="space-y-1 py-3">
+            <li key={x.id} className="space-y-1 py-2">
               <div className="flex flex-wrap justify-between gap-2">
-                <span className="font-medium">{x.task}</span>
-                <span className="tabular-nums">{x.metered ? formatCost(x.incurredMicros) : 'Unknown'}</span>
+                <span className={rowTitle}>{x.task}</span>
+                <span className="text-right tabular-nums">{x.metered ? formatCost(x.incurredMicros) : 'Unknown'}</span>
               </div>
               <p className="text-small text-ink-muted">
                 {x.provider} · {x.attempts} attempts ·{' '}
@@ -109,9 +111,9 @@ function Usage({ usage }: { usage: AiUsage | null }) {
       </ul>
       {usage.gaps.length > 0 && (
         <details>
-          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand">
+          <DisclosureSummary density="row" className="text-brand">
             What the receipts cover
-          </summary>
+          </DisclosureSummary>
           <ul className="list-disc space-y-1 pl-4 text-small text-ink-muted">
             {usage.gaps.map((gap) => (
               <li key={gap}>{gap}</li>
@@ -126,9 +128,9 @@ function Usage({ usage }: { usage: AiUsage | null }) {
 function CallDecisions({ rows }: { rows: OperationsReview['callFit'] }) {
   return (
     <details>
-      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand">
+      <DisclosureSummary density="row" className="text-brand">
         Compare call decisions
-      </summary>
+      </DisclosureSummary>
       {!rows ? (
         <p className="text-small text-ink-muted">Call comparison unavailable.</p>
       ) : !rows.length ? (
@@ -204,18 +206,18 @@ export function ReviewOperations() {
         ) : !data || isFetching ? (
           <p role="status">Checking the source records…</p>
         ) : (
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
             <section>
-              <h3 className="font-semibold">Open today</h3>
+              <h3 className="text-heading">Open today</h3>
               <Metrics
                 rows={data.current.filter((r) => r.count !== 0 || r.key === 'review' || r.key === 'calls')}
                 close={close}
               />
               {data.current.some((r) => r.count === 0 && !['review', 'calls'].includes(r.key)) && (
                 <details>
-                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand">
+                  <DisclosureSummary density="row" className="text-brand">
                     Show checks with no open records
-                  </summary>
+                  </DisclosureSummary>
                   <Metrics
                     rows={data.current.filter((r) => r.count === 0 && !['review', 'calls'].includes(r.key))}
                     close={close}
@@ -225,7 +227,7 @@ export function ReviewOperations() {
             </section>
             <section>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                <h3 className="font-semibold">
+                <h3 className="text-heading">
                   {new Date(data.month + '-01T12:00Z').toLocaleDateString('en-US', {
                     month: 'long',
                     year: 'numeric',

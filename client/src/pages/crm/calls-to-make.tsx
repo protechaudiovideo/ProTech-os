@@ -8,6 +8,8 @@ import { Check, ChevronRight, ExternalLink, Phone } from 'lucide-react';
 import { CALL_LABELS, type CallDetails, type CallOutcome, type CallPage, type CallReceipt } from '@shared/calls';
 import { formatPhone } from '@shared/phone';
 import { easternDate, type TodayCard, type TodayCardItem } from '@shared/today';
+import { TodayHeading, TodayPanel } from '@/components/today-panel';
+import { rowDividers, rowPad, rowTitle } from '@/components/ui/collection-styles';
 import { StatusBadge } from '@/components/ds';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { FieldStack } from '@/components/ui/field-stack';
@@ -54,22 +56,22 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
     latest && !reason.startsWith(CALL_LABELS[latest.outcome]) && CALL_LABELS[latest.outcome],
     !c.owner && 'Unassigned'].filter(Boolean).join(' · ');
   return (
-    <li data-testid={`today-item-calls-to-make-${item.id}`} className="grid min-w-0 gap-x-3 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-      <div className="min-w-0 [overflow-wrap:anywhere] xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-center xl:gap-4">
+    <li data-testid={`today-item-calls-to-make-${item.id}`} className={cn(rowPad, 'grid min-w-0 gap-x-3 @2xl:col-span-full @2xl:grid-cols-subgrid @2xl:items-center')}>
+      <div className="min-w-0 [overflow-wrap:anywhere] @5xl:grid @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-center @5xl:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="text-[15px] font-semibold leading-[22px]">{item.title}</h3>
-            <StatusBadge tone={late ? 'danger' : c.dueOn || c.bookingReview ? 'warn' : 'neutral'} dot={false}>{due}</StatusBadge>
+            <h3 className={rowTitle}>{item.title}</h3>
+            <StatusBadge tone={late ? 'danger' : c.dueOn || c.bookingReview ? 'warn' : 'neutral'} dot={false} wrap className="tabular-nums">{due}</StatusBadge>
           </div>
-          {item.title !== c.title && <p className="text-sm leading-5">{c.title}</p>}
+          {item.title !== c.title && <p className="text-small">{c.title}</p>}
           {c.fit && c.fit.kind !== 'unknown' && <p className="text-small font-medium text-ink-muted">{c.fit.label}</p>}
         </div>
         <div className="min-w-0">
           {(reason || c.source) && <p className="line-clamp-2 text-small text-ink-muted">{[c.source, reason].filter(Boolean).join(' · ')}</p>}
-          <p className="mt-0.5 text-small text-ink-muted">{history}</p>
+          <p className="text-small text-ink-muted">{history}</p>
         </div>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
+      <div className="mt-1 flex flex-wrap items-center gap-2 @2xl:justify-end @2xl:col-start-2 @2xl:row-span-2 @2xl:row-start-1 @2xl:mt-0">
         {c.bookingReview ? null : c.phone ? <Button asChild variant="secondary" size="row">
           <a href={justCallHref(c.phone)} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
         </Button> : <span className="text-small text-ink-muted">No phone</span>}
@@ -256,34 +258,32 @@ export function CallsToMake({ card, date }: { card: TodayCard; date: string }) {
     void queryClient.invalidateQueries({ predicate: q => /^\/api\/(today|crm\/)/.test(String(q.queryKey[0])) });
   };
   return (
-    <section className="min-w-0 md:col-span-2 xl:col-span-3" data-testid="card-today-calls-to-make">
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-[15px] font-semibold">
-          Calls to make {!failed && <span className="ml-1 text-small tabular-nums text-ink-muted" data-testid="text-today-count-calls-to-make">{count}</span>}
-        </h2>
-        <Button asChild size="row" variant="ghost" tone="brand" inset="tight"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
-      </div>
-      <IntakeStatus />
-      {items.some(i => i.call.sourcesUnavailable) && <p className="pb-2 text-small text-danger" role="alert">
+    <TodayPanel card={card} full>
+      <TodayHeading card={card} count={failed ? null : count}
+        action={<Button asChild size="sm" variant="ghost" tone="brand" inset="flush">
+          <Link href="/pipeline">Pipeline <ChevronRight aria-hidden /></Link>
+        </Button>}
+        tools={<IntakeStatus />} />
+      {items.some(i => i.call.sourcesUnavailable) && <p className="px-3 py-2 text-small text-danger" role="alert">
         Original messages could not load. Refresh before recording an outcome.
       </p>}
-      {last && <div role="status" className="mb-2 text-small text-ok [overflow-wrap:anywhere]">
+      {last && <div role="status" className="px-3 py-2 text-small text-ok [overflow-wrap:anywhere]">
         {last.name} · {CALL_LABELS[last.result.outcome]}{last.result.retryOn && ` · Follow up ${shortDate(last.result.retryOn)}`}
         {last.result.opportunityId && <Link className="ml-1 inline-flex h-11 items-center text-brand" href={`/proposals/opportunities?focus=${last.result.opportunityId}`}>Open opportunity <ChevronRight className="size-4" /></Link>}
       </div>}
-      {failed ? <p role="alert" className="text-sm text-danger">Calls could not load.
+      {failed ? <p role="alert" className="px-3 text-sm text-danger">Calls could not load.
         <Button variant="ghost" size="row" tone="brand" onClick={() => offset ? void page.refetch() : void queryClient.invalidateQueries({ queryKey: ['/api/today'] })}>Retry</Button>
-      </p> : !data ? <p role="status" className="text-small text-ink-muted">Loading calls…</p> : items.length ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+      </p> : !data ? <p role="status" className="px-3 py-2 text-small text-ink-muted">Loading calls…</p> : items.length ? (
+        <ul className={cn(rowDividers, '@2xl:grid @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:gap-x-3')}>
           {items.map(item => <CallRow key={item.id} item={item} today={date} open={setSelection} />)}
         </ul>
-      ) : <p className="text-small text-ink-muted" data-testid="text-today-empty-calls-to-make">{offset ? 'No more calls on this page.' : card.empty}</p>}
-      {(offset > 0 || (count ?? 0) > items.length) && <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+      ) : <p className="px-3 py-2 text-small text-ink-muted" data-testid="text-today-empty-calls-to-make">{offset ? 'No more calls on this page.' : card.empty}</p>}
+      {(offset > 0 || (count ?? 0) > items.length) && <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-line px-3 tabular-nums">
         <Button variant="ghost" size="row" tone="brand" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 4))}>Previous</Button>
         {!!items.length && <span className="text-small text-ink-muted">{offset + 1}–{offset + items.length} of {count}</span>}
         <Button variant="ghost" size="row" tone="brand" disabled={!items.length || offset + items.length >= (count ?? 0)} onClick={() => setOffset(offset + 4)}>Next</Button>
       </div>}
       {selection && <CallDialog selection={selection} today={date} close={() => setSelection(null)} saved={saved} />}
-    </section>
+    </TodayPanel>
   );
 }

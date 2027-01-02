@@ -793,9 +793,6 @@
   "pages/today-decisions.tsx": [
     ["ConversationForm Textarea appearance #37bd581f4e8b","min-h-32"]
   ],
-  "pages/today.tsx": [
-    ["TodayCardView Button appearance #ed7cdfd851dd","border-line","border-t","rounded-none"]
-  ],
   "shell/AppBack.tsx": [
     ["local AppBackButton"]
   ],
@@ -821,7 +818,6 @@
     ["css .os-drawer","border-radius=0 28px 28px 0","box-shadow=inset -1px 0 0 var(--nav-rule), 12px 0 44px rgb(0 0 0 / .2)"],
     ["css .os-profile > :is(a,button)","color=var(--nav-glyph)"],
     ["css :is(.os-directory, .os-profile) :is(button,a):focus-visible, .os-drawer-close:focus-visible","box-shadow=none","outline-offset=-2px","outline=2px solid var(--nav-active)"],
-    ["css :is([data-slot=sidebar-inner], .os-drawer)","background=linear-gradient(155deg, var(--nav-light), transparent 32%), var(--nav-surface)","color=var(--nav-text)"],
     ["css @media (hover:hover) .os-directory .os-app-link:not([aria-current]):hover, .os-drawer-close:hover, .os-profile > :is(a,button):hover","background-color=var(--control-face)"],
     ["css @media (hover:hover) .os-section-button:hover","color=var(--nav-text)"]
   ],

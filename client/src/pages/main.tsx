@@ -1,3 +1,5 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { listSurface } from '@/components/ui/collection-styles';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
@@ -32,7 +34,7 @@ export { PageHeader } from '@/components/page-chrome';
 /** Home is "Today" (plan 5.2): the person's cards, then every app they can open in a compact grid. */
 export function HomePage() {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="@container min-w-0">
       <TodaySection />
       <AllApps />
     </div>
@@ -43,26 +45,27 @@ function AllApps() {
   const { data: allModules = [], isLoading, error, refetch } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & Amp Calculator" card
   return (
-    <details open className="mt-6">
-      <summary id="all-apps" className="min-h-11 cursor-pointer px-1 py-3 text-small font-semibold text-ink-muted">All Apps {modules.length > 0 && <span className="ml-1">{modules.length}</span>}</summary>
+    <details open className={listSurface + ' mt-3'}>
+      <DisclosureSummary id="all-apps" density="row" className="px-3 focus-visible:-outline-offset-2">
+        <span className="text-heading">All Apps</span>
+        {modules.length > 0 && <span className="ml-2 text-heading tabular-nums text-ink-muted">{modules.length}</span>}
+      </DisclosureSummary>
       {error ? <LoadError label="apps" error={error} retry={() => void refetch()} /> : isLoading ? null : modules.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
+        <p className="border-t border-line px-3 py-2 text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
       ) : (
-        <div data-glass-off="" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-4" data-testid="grid-modules">
+        <div data-glass-off="" className="grid grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4" data-testid="grid-modules">
           {modules.map((m) => (
             <Link
               key={m.key}
               href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`}
-              className="flex min-h-11 min-w-0 items-center gap-2.5 bg-surface px-3 py-2 hover:bg-surface-sunk/60 active:bg-surface-sunk"
+              className="flex min-h-control-row min-w-0 items-center gap-2 border-t border-line px-3 py-2 hover:bg-surface-sunk/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-sunk"
               title={`${m.description} (${LEVEL_LABEL[m.level]})`}
               data-testid={`card-module-${m.key}`}
             >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-ink"><ModuleIcon name={m.icon} className="size-4" /></span>
-              <span className="min-w-0 break-words text-[14px] font-medium leading-[18px] text-ink">{m.name}</span>
+              <ModuleIcon name={m.icon} className="size-icon shrink-0 text-brand-ink" />
+              <span className="min-w-0 text-control font-medium text-ink [overflow-wrap:anywhere]">{m.name}</span>
             </Link>
           ))}
-          {/* Fills the last row's gap so the hairline grid stays even. */}
-          {modules.length % 2 === 1 && <span aria-hidden className="bg-surface sm:hidden" />}
         </div>
       )}
     </details>

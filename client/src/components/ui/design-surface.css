@@ -85,7 +85,8 @@
         mask-image: linear-gradient(black calc(100% - 0.75rem), transparent);
       }
       .os-drawer > .top-row::before {
-        background: color-mix(in srgb, var(--nav-surface) 65%, transparent);
+        /* Keep scrolling text from showing through the logo in WebKit. */
+        background: hsl(var(--canvas) / .98);
       }
     }
   }
