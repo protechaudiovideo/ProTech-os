@@ -88,6 +88,8 @@ Finish continuous front openings from the top down with removable 2U vents and a
 
 In **Proposals → Rules & sharing → Job and racks**, review the current draft by room. Check the specified or suggested rack, expansion allowance and outstanding panels and supports. Credit matching frame bundles and proposal lines once. Confirm fit, missing models, real stock and site clearance before ordering. The preview leaves pricing, jobs and existing racks alone. Accepted jobs use the same planner.
 
+For imported equipment, check the manufacturer part number first. A product description in the model field can hide a switch or a custom panel. Deduct the vents and shelves supplied with the exact enclosure model. Reuse spare 1U panels in expansion space before requesting more 2U covers. Keep the WattBox vent pair intact. For example, a layout with six 1U and five 2U vents needs one more 1U when five 1U panels are already quoted and the [Strong 27U package](https://www.snapav.com/shop/en/snapav/sr-fs-system-dc-27u) supplies all five 2U panels. Check the saved rack again after manual placement changes.
+
 Use `proposals_pricing_check` for saved plans or pass `rackDraft` for the current draft. Use `rackbuilder_rack_get` to check vent counts. Preview `rackbuilder_rack_finish` before applying any reviewed moves to an unlocked rack. Read back the new version and wiring afterwards.
 
 - **Where:** `autoArrange` in `shared/rackbuilder-rules.ts`; Arrange dialog in `BuilderPage.tsx`; used by the bot tool `rackbuilder_rack_create_from_job`.

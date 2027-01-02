@@ -2,6 +2,7 @@ import { isLineIncluded } from '@shared/proposals/calc';
 import { quoteLineSchema } from '@shared/proposals/schemas';
 import { LIMITS } from '@shared/proposals/constants';
 import { z } from 'zod';
+import { isCover } from '@shared/rack-placement';
 import type { ProposalRack } from '@shared/proposal-racks';
 import { devices, db } from '../../rackbuilder/db';
 import { matchDevice, normalize, type JobEquipment } from '../../rackbuilder/lib/job-link';
@@ -33,7 +34,12 @@ export async function proposalRacks(input: Line[]): Promise<ProposalRack[]> {
   const plans: ProposalRack[] = [];
   const matched = lines.map(line => {
     const row = { name: line.name, brand: line.manufacturer, model: line.model || line.sku };
-    const device = matchDevice(row, library) ?? matchDevice(row, products);
+    // Imported proposals can put an entire marketing description in model.
+    // Try the manufacturer's part number before falling back to the display text.
+    const sku = line.sku.trim();
+    const exact = sku ? { name: '', brand: row.brand, model: sku } : null;
+    const device = (exact && matchDevice(exact, library)) ?? matchDevice(row, library)
+      ?? (exact && matchDevice(exact, products)) ?? matchDevice(row, products);
     return { line, device, location: line.location.trim().toLowerCase() };
   });
   for (const location of rooms) {
@@ -84,6 +90,14 @@ export async function proposalRacks(input: Line[]): Promise<ProposalRack[]> {
       if (qty > 0) parts.push(qty + ' × ' + name);
       if (qty < 0) review.add('Review ' + (-qty) + ' extra ' + name + '.');
     };
+    // The job uses supplied singles in open space first. Reuse them without
+    // sizing up for loose stock or splitting required WattBox ventilation.
+    const split = Math.max(0, Math.min(
+      Math.ceil((one - vents.one) / 2), vents.two - included - two,
+      plan.devices.filter(p => isCover(p) && p.name === 'Strong SR-VENT-2U').length,
+    ));
+    vents.one += 2 * split;
+    vents.two -= split;
     need(vents.one - one, '1U vent');
     need(Math.max(0, vents.two - included) - two, '2U vent');
     const supports = new Map<string, number>();
