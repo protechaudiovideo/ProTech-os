@@ -2,13 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import request from 'supertest';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { resetEnvCache } from '../../server/env';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { auditLog, feedbackBugs, feedbackDevelopment, staffFeedback } from '@shared/schema';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 beforeEach(async () => {
   vi.stubEnv('DATA_ENCRYPTION_KEY', Buffer.alloc(32, 21).toString('base64'));
+  resetEnvCache();
   await resetDb();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetEnvCache();
 });
 
 const base = '/api/feedback/bugs';
