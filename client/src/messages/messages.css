@@ -1,0 +1,10 @@
+[data-shell-main].messages-main {
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  min-width: 0;
+}
+.messages-page {
+  height: calc(var(--messages-height,100dvh) - var(--shell-header-height) - env(safe-area-inset-bottom));
+}
+.message-thread { width: min(40%, 26rem); }
+.message-columns[data-collapse] > :first-child { display:none; }
+.message-columns[data-collapse] .message-thread { width:100%; border:0; }

@@ -122,8 +122,7 @@ describe('design from consultation functions', () => {
         'AN-520-AP-O',
         'AN-220-RT',
         'AN-220-SW-R-16-POE',
-        'SR-WMS-12U',
-        'WB-800-FP',
+        'SR-WM-10U',
         'RP1U-BLANK-CE',
         'SR-LACEBAR-H-OFF2',
         'QC-PROA7PLUS-FA',
@@ -264,7 +263,7 @@ describe('company design preferences', () => {
     );
     expect(r.qty('UVC-G6-Entry')).toBe(1);
     expect(r.qty('AN-220-SW-R-24-POE')).toBe(1);
-    expect(r.qty('SR-WMS-12U')).toBe(1);
+    expect(r.qty('SR-WM-10U')).toBe(1);
     expect(r.plan.assumptions.join(' ')).toMatch(/12\/24 ports/);
     expect(r.plan.assumptions.join(' ')).toContain('10 TB drive');
     expect(r.plan.openQuestions.join(' ')).not.toMatch(/check at least|labor for|doorbell family|carrier coverage/i);

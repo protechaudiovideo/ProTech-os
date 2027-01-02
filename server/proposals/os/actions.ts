@@ -11,6 +11,7 @@ import { changeOrderItems, changeOrders, contacts, customers, products, properti
 import type { Principal as CorePrincipal } from '../../access/permissions';
 import type { Db } from '../../db';
 import { badRequest, conflict, notFound } from '../../lib/http';
+import { proposalRacks } from './rack-plans';
 import { getBusinessRules } from '../../rules/store';
 import { addTimeline } from '../../crm/timeline';
 import { changeOrderRateCents, currentChangeSite } from '../../lifecycle/change-orders';
@@ -115,14 +116,14 @@ export async function rulesFor(db: Db, quoteId?: string, source?: { ctx: AppCont
     /** The sections the editor's live check needs (Proposals users see money sections anyway). */
     rules: { laborRates: rules.laborRates, paymentTerms: rules.paymentTerms, proposalPricing: rules.proposalPricing },
   };
-  if (!quoteId) return { ...base, quoteStatus: null, issues: [] as RuleIssue[], minimumExpiry: null };
+  if (!quoteId) return { ...base, quoteStatus: null, rackPlans: [], issues: [] as RuleIssue[], minimumExpiry: null };
   const { ctx, tenantId } = source ?? await os();
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal not found.');
   const today = todayIn(ctx.config.timeZone, ctx.clock.now());
   const content = contentOf(quote);
   const issues = quote.status === 'open' ? checkPricingRules(content, rules, { today, expiresOn: quote.expiresOn, totals: calculateQuote(content) }) : [];
-  return { ...base, quoteStatus: quote.status, issues, minimumExpiry: minimumExpiry(rules, today) };
+  return { ...base, quoteStatus: quote.status, rackPlans: quote.status === 'open' ? await proposalRacks(content.lines) : [], issues, minimumExpiry: minimumExpiry(rules, today) };
 }
 
 /** Applies the pricing rules to an Open proposal and saves it (through Fieldline's own save, so every check holds). */

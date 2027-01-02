@@ -28,7 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  autoArrange, BUILTIN_ACCESSORIES, expansionIssue, isFiller, isHalf, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
+  autoArrange, BUILTIN_ACCESSORIES, expansionIssue, isHalf, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
@@ -37,7 +37,7 @@ import {
 import { DeviceHeightDialog, type HeightDevice, LockBadge, RackNav, RackSizeFields } from './common';
 import { RulesDialog } from './DevicesPage';
 import { Wiring } from './Wiring';
-import { canAddDisplay } from '@shared/rack-placement';
+import { canAddDisplay, finishFront, isCover, ventCounts } from '@shared/rack-placement';
 import { reconcileInventory } from '@shared/rack-inventory';
 import type { WiringLabelEdit, WiringSwap } from '@shared/rack-wiring';
 import { DRAG_TYPE, Elevation, type DragPayload } from './Elevation';
@@ -64,7 +64,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [labels, setLabels] = useState(false);
   const [printLabels,setPrintLabels] = useState(false);
   const [wiringEntry] = useState(()=>new URLSearchParams(window.location.search).get('wiring'));
-  const startView = wiringEntry==='list' || wiringEntry==='diagram';
+  const [flow,setFlow] = useState(wiringEntry==='flow');
+  const startView = wiringEntry==='list' || wiringEntry==='diagram' || flow;
   const [wiringId, setWiringId] = useState<string | null>(startView || wiringEntry==='1' ? '' : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -128,6 +129,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const readOnly = !canEdit || !!server?.locked;
   const change = (next: RackDoc) => {
     if (!doc || readOnly) return;
+    if (doc.devices.some(isCover)) next = { ...next, devices: finishFront(next, specs) };
     setUndo((u) => [...u.slice(-49), doc]);
     setDoc(next);
     pending.current = next;
@@ -296,13 +298,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     if (missed.length) toast({ title: 'Review remaining equipment', description: [...new Set(missed.map(p => p.name +
       (specs.get(p.modelId)?.ru ? ' needs more room' : ' needs a height')))].join(', ') });
   };
-  const blankPanel = devices.find((d) => isFiller(d) && placeableRu(d) === 1);
+  const vents = ventCounts(doc.devices, specs);
   const hasWattBoxDisplayOption = canAddDisplay(doc, specs);
   const display = doc.rack.wattBoxDisplay ?? settings.wattBoxDisplay ?? true;
-  const arrange = (fill: boolean, addDisplay: boolean) => {
+  const arrange = (addDisplay: boolean) => {
     const plan = hasWattBoxDisplayOption && addDisplay !== display
       ? { ...doc, rack: { ...doc.rack, wattBoxDisplay: addDisplay } } : doc;
-    const res = autoArrange(plan, specs, settings, { blank: fill ? blankPanel : undefined, newId: () => newId() });
+    const res = autoArrange(plan, specs, settings);
     if (res.unplaced.length) {
       const size = recommendRackSize(plan, specs, settings);
       toast({ title: 'Layout kept', description: res.unplaced[0]!.placement.name + ' · ' + res.unplaced[0]!.reason +
@@ -329,7 +331,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     !(armed?.kind === 'move' && fixedSide(doc.devices.find(p => p.id === armed.id)?.shelfId));
   const lockIssue = !checks[0]!.ok ? 'Fix what does not fit first' : shortage;
   const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length + Number(!!shortage);
-  const showWiring = (id = '') => { setWiringId(id); void flush(); };
+  const showWiring = (id = '') => { setFlow(false); setWiringId(id); void flush(); };
   const choose = (id: string) => {
     if (armed) { if (armed.kind === 'move' && armed.id === id) setArmed(null); return; }
     const item = doc.devices.find(p => p.id === id);
@@ -439,7 +441,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags className="@max-[17rem]:hidden" /> Labels</Button>
             <Button className="gap-1.5" data-testid="rack-wiring" onClick={() => showWiring()}><Cable className="@max-[17rem]:hidden" /> Wiring</Button>
           </div>
-          <Elevation doc={doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
+          <Elevation doc={armed ? { ...doc, devices: doc.devices.filter(p => !isCover(p)) } : doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
             armed={!!armed} halfArmed={chooseSide} readOnly={readOnly}
             onSlot={onSlot} onDrop={onDrop} onDevice={choose} />
           {selectedPlacement && (
@@ -474,13 +476,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <Sheet open={wiringId !== null} onOpenChange={open => { if (!open && !updateWiring.isPending) setWiringId(null); }}>
         <SheetContent side="bottom" centeredFromSm onEscapeKeyDown={e=>{
           if (e.target instanceof Element && e.target.closest('[data-wiring-path-draft]')) e.preventDefault();
-        }} className="max-h-[90dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        }} className={cn("max-h-[90dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]", flow && 'sm:max-w-6xl')}>
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
-            <SheetDescription>{doc.rack.name}</SheetDescription>
+            <SheetDescription>{flow ? server.job?.name || server.project.name : doc.rack.name}</SheetDescription>
           </SheetHeader>
-          {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
-          {saveState === 'saved' ? <Wiring plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined} initialSchematic={!wiringId && startView}
+          {!flow && server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-2" />}
+          {saveState === 'saved' ? <Wiring rackId={rackId} flow={flow} setFlow={setFlow} plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined} initialSchematic={!wiringId && startView}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
         </SheetContent>
@@ -519,7 +521,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           </DialogContent>
         </Dialog>
       )}
-      <ArrangeDialog open={dialog === 'arrange'} onOpenChange={(o) => setDialog(o ? 'arrange' : null)} blank={blankPanel}
+      <ArrangeDialog open={dialog === 'arrange'} onOpenChange={(o) => setDialog(o ? 'arrange' : null)} vents={vents}
         onArrange={arrange} ventGapU={settings.ventGapU} display={hasWattBoxDisplayOption ? display : undefined} />
       <SizeDialog open={dialog === 'size'} onOpenChange={(o) => setDialog(o ? 'size' : null)} doc={doc} onSave={(rack) => { change({ ...doc, rack }); setDialog(null); }} />
       <HistoryDialog open={dialog === 'history'} onOpenChange={(o) => setDialog(o ? 'history' : null)} rackId={rackId} canRestore={!readOnly}
@@ -719,10 +721,9 @@ function ChecksList({ checks, onPick }: { checks: ReturnType<typeof rackChecks>;
   );
 }
 
-function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU, display }: {
-  open: boolean; onOpenChange: (o: boolean) => void; blank?: Device; onArrange: (fill: boolean, addDisplay: boolean) => void; ventGapU: number; display?: boolean;
+function ArrangeDialog({ open, onOpenChange, vents, onArrange, ventGapU, display }: {
+  open: boolean; onOpenChange: (o: boolean) => void; vents: ReturnType<typeof ventCounts>; onArrange: (addDisplay: boolean) => void; ventGapU: number; display?: boolean;
 }) {
-  const [fill, setFill] = useState(false);
   const [addDisplay, setAddDisplay] = useState(!!display);
   useEffect(() => { if (open) setAddDisplay(!!display); }, [open, display]);
   return (
@@ -731,7 +732,7 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU, display
         <DialogHeader>
           <DialogTitle>Auto-arrange</DialogTitle>
           <DialogDescription>
-            Apply the current rack rules, including shelves, rear power, cooling panels and {ventGapU}U above amplifiers. You can undo this change.
+            Arrange shelves and rear power, keep {ventGapU}U of cooling above amps and cover open spaces with removable vents. You can undo this change.
           </DialogDescription>
         </DialogHeader>
         {display !== undefined && (
@@ -740,14 +741,10 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU, display
             Auto-add a WattBox faceplate
           </label>
         )}
-        <label className="flex items-start gap-2 text-sm">
-          <Checkbox checked={fill} disabled={!blank} onCheckedChange={(v) => setFill(v === true)} data-testid="checkbox-fill-blanks" />
-          <span>Add blank panels outside the expansion space{blank ? ` (${deviceName(blank)})` : ''}
-            {!blank && <span className="block text-xs text-muted-foreground">Add a 1U blank or vent panel to the device list to use this.</span>}</span>
-        </label>
+        <p className="text-sm text-muted-foreground">Current vents · {vents.one} × 1U · {vents.two} × 2U</p>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => onArrange(fill, addDisplay)} data-testid="button-arrange-confirm"><Sparkles /> Arrange</Button>
+          <Button onClick={() => onArrange(addDisplay)} data-testid="button-arrange-confirm"><Sparkles /> Arrange</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

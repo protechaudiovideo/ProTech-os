@@ -12,7 +12,7 @@ import { deliverLink, issueLink, revokeLinks } from './invitations';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { randomToken, sha256 } from '../lib/crypto';
 import { currentPrincipal, requireAdmin } from '../access/middleware';
-import { ESTIMATING_READ_SCOPE } from '../access/dedicated-scopes';
+import { ESTIMATING_READ_SCOPE, MESSAGE_SCOPES } from '../access/dedicated-scopes';
 import { loadPrincipal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { destroyUserSessions } from '../auth/sessions';
@@ -241,6 +241,10 @@ export function adminRoutes(db: Db) {
     const [user] = await db.select().from(users).where(eq(users.id, body.userId));
     if (!user) throw notFound('User not found.');
     if (!canSignIn(user)) throw badRequest('Only active users who have accepted can receive tokens.');
+    if (body.scopes.some(scope => MESSAGE_SCOPES.includes(scope))) {
+      if (body.scopes.length !== 1) throw badRequest('Use one Messages scope by itself.');
+      if (user.id !== currentPrincipal(req).userId) throw badRequest('Use your own account for a Messages token.');
+    }
     if (body.scopes.includes(ESTIMATING_READ_SCOPE)) {
       if (body.scopes.length !== 1) throw badRequest('Use the estimating report scope alone.');
       const recipient = await loadPrincipal(db, user.id, 'token');

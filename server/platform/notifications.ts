@@ -146,6 +146,29 @@ async function pushOne(db: Db, n: typeof notifications.$inferSelect, report?: Pu
     .from(notifications)
     .where(and(eq(notifications.userId, n.userId), notificationVisibility(p), isNull(notifications.readAt)))) as [{ unread: number }];
   const payload = JSON.stringify({ id: n.id, title: n.title, body: n.body ?? '', url: n.url ?? '/notifications', badge: unread });
+  if (await deliverPush(db, subs, payload, report)) {
+    await db.update(notifications).set({ pushedAt: new Date() }).where(eq(notifications.id, n.id));
+  }
+}
+
+// Messages has its own read positions. Avoid a second per-message inbox and never
+// put a name, room title, message text or attachment in a lock-screen alert.
+export async function pushMessage(db: Db, userId: string,
+  recheck: () => Promise<{ roomId: string; id: string; seq: number } | undefined>) {
+  if (!pushConfigured() || !(await mayDeliver(db, 'push', userId))) return;
+  const subs = await db.select().from(pushSubscriptions).where(and(
+    eq(pushSubscriptions.userId, userId), registeredHere(pushSubscriptions.createdAt)));
+  if (!subs.length) return;
+  const post = await recheck();
+  if (!post) return;
+  await deliverPush(db, subs, JSON.stringify({
+    id: `message:${post.roomId}:${post.seq}`,
+    title: 'ProTech OS', body: 'You have a new message.',
+    url: `/messages?room=${post.roomId}&post=${post.id}`,
+  }));
+}
+
+async function deliverPush(db: Db, subs: (typeof pushSubscriptions.$inferSelect)[], payload: string, report?: PushReport) {
   let delivered = false;
   for (const s of subs) {
     const result = await sender(s, payload).catch(() => {
@@ -154,16 +177,16 @@ async function pushOne(db: Db, n: typeof notifications.$inferSelect, report?: Pu
     });
     if (result.gone) {
       if (report) report.expired++;
-      await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
+      await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.id, s.id), eq(pushSubscriptions.userId, s.userId)));
     } else if ('failed' in result) {
       if (report) report.failed++;
     } else {
       if (report) report.accepted++;
       delivered = true;
-      await db.update(pushSubscriptions).set({ lastSuccessAt: new Date() }).where(eq(pushSubscriptions.id, s.id));
+      await db.update(pushSubscriptions).set({ lastSuccessAt: new Date() }).where(and(eq(pushSubscriptions.id, s.id), eq(pushSubscriptions.userId, s.userId)));
     }
   }
-  if (delivered) await db.update(notifications).set({ pushedAt: new Date() }).where(eq(notifications.id, n.id));
+  return delivered;
 }
 
 /** Only the authenticated core account receives this fixed sample. Callers enforce transport and scope. */

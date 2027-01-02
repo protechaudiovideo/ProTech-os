@@ -62,6 +62,7 @@ const TimeclockApp = loadApp(() => import('@/pages/timeclock-app/TimeclockApp'))
 const ProtrackApp = loadApp(() => import('@/pages/protrack-app/ProtrackApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = loadApp(() => import('@/pages/rackbuilder/RackBuilderApp'));
+const MessagesPage = loadApp(() => import('@/messages/Messages'));
 const LayoutApp = loadApp(() => import('@/pages/layout/LayoutApp'));
 const AutoSmsApp = loadApp(() => import('@/pages/autosms/AutoSmsApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
@@ -257,6 +258,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
         <Route path="/feedback"><FeedbackPage mine /></Route>
         <Route path="/feedback/:id">{p => <FeedbackThread key={p.id} id={p.id} admin={user.isAdmin} />}</Route>
+        <Route path="/messages"><Suspense fallback={<AppOpening />}><MessagesPage /></Suspense></Route>
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         <Route path="/activity/:app" component={ActivityPage} />

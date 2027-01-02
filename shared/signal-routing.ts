@@ -153,17 +153,26 @@ export function routeOptions(plan: SignalPlan, output: Terminal) {
     readOnly:!!(unit.peer || current?.owner || protectedRoute(plan,output,current))};
 }
 
+// Use the same fixed pass-through and verified matrix decisions in the
+// rack's signal runs and the project-wide graph. Keys are links in this plan.
+export function routePredecessors(plan: SignalPlan): Map<SignalLink,SignalLink> {
+  const graph = index(plan);
+  const prev = new Map<SignalLink,SignalLink>();
+  for (const link of plan.links) {
+    const incoming = graph.predecessor(link);
+    if (incoming) prev.set(link,incoming);
+  }
+  return prev;
+}
+
 // A confirmed route may feed several outputs. Emit each physical cable or
 // subscription once, including when branches overlap. A display search follows
 // its own ancestors without bringing unrelated sibling displays into the result.
 export function routedRuns(plan: SignalPlan, match?: (link: SignalLink)=>boolean): SignalLink[][] {
-  const graph = index(plan);
-  const next = new Map<SignalLink,SignalLink[]>(), prev = new Map<SignalLink,SignalLink>();
-  for (const l of plan.links) {
-    const incoming = graph.predecessor(l);
-    if (!incoming) continue;
-    prev.set(l,incoming);
-    next.set(incoming,[...next.get(incoming) ?? [],l]);
+  const prev = routePredecessors(plan);
+  const next = new Map<SignalLink,SignalLink[]>();
+  for (const [link,incoming] of prev) {
+    next.set(incoming,[...next.get(incoming) ?? [],link]);
   }
   const selected = new Set<SignalLink>();
   if (match) {

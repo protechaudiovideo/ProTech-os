@@ -26,7 +26,7 @@ import { audit } from '../../core/audit';
 import {
   autoArrange, expansionIssue, DEFAULT_SETTINGS, CAT6_COLORS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
-import { MIN_RESERVE_PERCENT, MIN_RESERVE_U, placementSettings } from '@shared/rack-placement';
+import { MIN_RESERVE_PERCENT, MIN_RESERVE_U, placementSettings, ventCounts } from '@shared/rack-placement';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
 import { WIRING_LABEL_MAX, editWiringLabel, planWiring, swapWiring, type WiringLabelEdit, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
 import { reconcileInventory } from '@shared/rack-inventory';
@@ -91,6 +91,7 @@ export const rackDocSchema = z.object({
     id: z.string().min(1).max(100),
     modelId: z.string().min(1).max(100),
     name: z.string().min(1).max(200),
+    spareVent: z.literal(true).optional(),
     uBottom: z.number().int().min(1).max(100),
     side: z.enum(['left', 'right']).optional(),
     face: z.enum(['front', 'rear']).optional(),
@@ -135,7 +136,7 @@ export async function saveSettings(input: RackSettings): Promise<RackSettings> {
 
 // ---------- specs ----------
 
-async function liveSnapshots(ids: string[]): Promise<Map<string, Snapshot>> {
+export async function liveSnapshots(ids: string[]): Promise<Map<string, Snapshot>> {
   const valid = [...new Set(ids)].filter((id) => z.string().guid().safeParse(id).success);
   const rows = valid.length ? await db.select().from(devices).where(inArray(devices.id, valid)) : [];
   const result = new Map(rows.map((d) => [d.id, toSnapshot(d)]));
@@ -331,7 +332,7 @@ function persistable(doc: RackDoc, specs: Snapshot[], settings: RackSettings) {
   };
 }
 
-function wiringInventory(doc: RackDoc, job?: JobEquipment) {
+export function wiringInventory(doc: RackDoc, job?: JobEquipment) {
   const lines = job?.lines ?? [];
   const { placements, remaining } = reconcileInventory(lines, doc.devices);
   const missing = new Set([...remaining.values()].flat());
@@ -394,7 +395,7 @@ async function assertPeers(tx: Pick<typeof db, 'select'>, id: string, jobId: str
     throw new InputError('Another rack on this job changed. Review the latest wiring before editing.', 409);
 }
 
-function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
+export function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
                    rackId = doc.rack.id, peers: PeerSignals[] = []) {
   const { lines, placements, remaining, endpoints } = wiringInventory(doc, job);
   const inventory = { ...doc, devices: placements };
@@ -426,6 +427,14 @@ function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, Devi
   const accessories = new Map<string, number>();
   for (const p of placements) if (!p.sourceKey && p.id.startsWith('accessory-'))
     accessories.set(p.name, (accessories.get(p.name) ?? 0) + 1);
+  const frame = job?.enclosures.length === 1 ? job.enclosures[0] : undefined;
+  if (frame?.included && frame.heightU === doc.rack.heightU && frame.type === doc.rack.type) {
+    for (const name of ['Strong SR-VENT-2U', 'Strong SR-SHELF-FIXED-2U']) {
+      const net = (accessories.get(name) ?? 0) - frame.included;
+      if (net > 0) accessories.set(name, net);
+      else accessories.delete(name);
+    }
+  }
   if (accessories.size) review.push('Confirm additional hardware — ' +
     [...accessories].map(([name, n]) => n + ' × ' + name).join(', '));
   if (lines.length) for (const l of lines) {
@@ -457,7 +466,7 @@ async function prepareRacks(coreProjectId: string, plans: RackPlan[]) {
   for (const { rack, devices, equipment } of plans) {
     const doc: RackDoc = {
       version: 1,
-      rack: { ...rack, id: randomUUID(), name: rack.name ?? `Rack ${existing.length + rows.length + 1}` },
+      rack: { wattBoxDisplay: false, ...rack, id: randomUUID(), name: rack.name ?? `Rack ${existing.length + rows.length + 1}` },
       devices,
     };
     const specs = await specsFor(doc, [], true);
@@ -510,7 +519,7 @@ async function lockedRow(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]
 }
 
 /** Autosave: a person's save within their 30-minute session updates their latest version; otherwise a new version. */
-export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | WiringPathEdit | SignalChange | NetworkEdit, expectedWiringRevision?: string) {
+export async function saveRack(id: string, expectedVersion: number, doc: RackDoc, actor: Actor, source: 'person' | 'ai' = 'person', change?: WiringSwap | WiringLabelEdit | WiringPathEdit | SignalChange | NetworkEdit, expectedWiringRevision?: string, reviewed?: RackView) {
   const settings = await getSettings();
   const current = await activeRack(id);
   if (!current) throw missing();
@@ -525,6 +534,8 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     if (current.project.coreProjectId !== project.coreProjectId) throw new InputError(STALE, 409);
     await assertPeers(tx, id, project.coreProjectId, peers);
+    if (reviewed && reviewed.lockRevision !== lockRevision(rack, project, v, reviewed.specs, reviewed.wiring, settings))
+      throw new InputError(STALE, 409);
     const generated = wiringFor(settings, doc, specMap(specs), equipment, v.wiring, id, peers);
     if (expectedWiringRevision !== undefined &&
         (JSON.stringify(rackDocSchema.parse(v.doc)) !== JSON.stringify(rackDocSchema.parse(doc)) ||
@@ -713,7 +724,7 @@ export async function draftForJob(coreProjectId: string, input?: z.infer<typeof 
   return planEquipment(await jobEquipment(coreProjectId), input);
 }
 
-async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof newRackSchema>) {
+export async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof newRackSchema>) {
   const settings = await getSettings();
   const live = await liveSnapshots(equipment.lines.map(l => l.device!.id));
   const specs = specMap([...live.values()]);
@@ -721,7 +732,7 @@ async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof new
   const items = equipment.lines.flatMap(line => (remaining.get(line.itemId) ?? []).map(sourceKey => ({
     id: randomUUID(), sourceKey, modelId: line.device!.id, name: (line.device!.manufacturer + ' ' + line.device!.model).trim().slice(0, 200), uBottom: 1,
   })));
-  const doc: RackDoc = { version: 1, rack: { id: 'new', name: input?.name ?? 'Main rack', heightU: 42, depthIn: 18.25, type: 'floor' }, devices: items };
+  const doc: RackDoc = { version: 1, rack: { id: 'new', wattBoxDisplay: false, name: input?.name ?? 'Main rack', heightU: 42, depthIn: 18.25, type: 'floor' }, devices: items };
   const specified = equipment.enclosures[0];
   const requested = specified && { type: specified.type, heightU: specified.heightU, depthIn: specified.type === 'wall' ? 14 : 18.25 };
   // Keep a specified enclosure as a reviewable draft, even when it needs a scope change.
@@ -731,7 +742,12 @@ async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof new
   const layout = { ...doc, rack: { ...doc.rack, ...rack } };
   const result = autoArrange(layout, specs, settings);
   const { expansion } = rackTotals({ ...layout, devices: result.devices }, specs, undefined, settings);
-  return { rack, devices: result.devices, equipment, expansion, notPlaced: result.unplaced.map(u => ({ name: u.placement.name, reason: u.reason })) };
+  const checks = rackChecks({ ...layout, devices: result.devices }, specs, settings);
+  const vents = ventCounts(result.devices, specs);
+  const generated = result.devices.filter(p => !p.sourceKey && p.id.startsWith('accessory-')).map(p => p.name);
+  const recommended = !expansion.ok || result.unplaced.length || checks.some(c => !c.ok)
+    ? recommendRackSize(doc, specs, settings)?.label : undefined;
+  return { rack, devices: result.devices, equipment, expansion, vents, generated, recommended, checks, notPlaced: result.unplaced.map(u => ({ name: u.placement.name, reason: u.reason })) };
 }
 
 export async function createRackFromJob(coreProjectId: string, input: z.infer<typeof newRackSchema>, actor: Actor) {

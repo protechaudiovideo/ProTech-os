@@ -119,6 +119,46 @@ export function shelfCapacity(d: DeviceSpec): number | null {
   return null;
 }
 
+// Removable front covers have stable IDs. Unlike required cooling vents, they
+// may be displaced by equipment and never consume the expansion allowance.
+export function isCover(p: Placement) {
+  return p.id.startsWith('accessory-cover-') && !p.sourceKey && !p.groupId && !p.shelfId &&
+    p.face !== 'rear' && (p.modelId === parts.vent1.id || p.modelId === parts.vent2.id);
+}
+
+export function finishFront(doc: RackDoc, specs: Map<string, DeviceSpec>): Placement[] {
+  const fixed = doc.devices.filter(p => !isCover(p));
+  if (!fixed.length) return fixed;
+  const occupied = new Set<number>();
+  const ids = new Set(fixed.map(p => p.id));
+  for (const p of fixed) {
+    const d = placementSpec(specs, p.modelId);
+    if (!d?.ru) return doc.devices; // Resolve unknown heights before covering any opening.
+    for (let i = 0; i < d.ru; i++) occupied.add(p.uBottom + i);
+  }
+  for (let u = doc.rack.heightU; u > 0;) {
+    if (occupied.has(u)) { u--; continue; }
+    const d = u > 1 && !occupied.has(u - 1) ? parts.vent2 : parts.vent1;
+    u -= d.ru!;
+    let id = 'accessory-cover-' + (u + 1);
+    while (ids.has(id)) id += '-';
+    fixed.push({ id, uBottom: u + 1, name: 'Strong ' + d.model, modelId: d.id });
+  }
+  return fixed.sort((a, b) => a.uBottom - b.uBottom || (a.side ?? '').localeCompare(b.side ?? '') || a.id.localeCompare(b.id));
+}
+
+export function ventCounts(devices: Placement[], specs: Map<string, DeviceSpec>) {
+  let one = 0, two = 0;
+  for (const p of devices) {
+    const d = placementSpec(specs, p.modelId);
+    if (!d || p.face === 'rear') continue;
+    const part = accessory(d);
+    if (part === 'vent1') one++;
+    if (part === 'vent2') two++;
+  }
+  return { one, two };
+}
+
 const generatedPart = (p: Placement) => !p.sourceKey && builtins.has(p.modelId) && p.id.startsWith('accessory-');
 
 export function canAddDisplay(doc: RackDoc, specs: Map<string, DeviceSpec>) {
@@ -193,7 +233,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
     (a.d.weightLb ?? 0) - (b.d.weightLb ?? 0) || identifier(a.p, b.p));
   stock.sort((a, b) => identifier(a.p, b.p));
   const clean = (p: Placement, offset = 0): Placement => {
-    const { side, face, groupId, shelfId, ...rest } = p;
+    const { side, face, groupId, shelfId, spareVent, ...rest } = p;
     return { ...rest, uBottom: offset };
   };
   let seq = 0;
@@ -283,8 +323,12 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   // Keep the UPS low. An assembly that does not fit stays entirely off the rack.
   let free = heightU;
   const kept: Block[] = [];
+  // Rear power is inset by 1U. Only that unobstructed bottom U can
+  // contribute to cooling, even on racks configured for a larger gap.
+  const cooling = (b: Block, above?: Block) =>
+    b.amp ? Math.max(0, settings.ventGapU - Number(!!above?.items.some(p => p.face === 'rear' && p.uBottom === 1))) : 0;
   for (const b of [...blocks].sort((a, b) => Number(b.ups) - Number(a.ups))) {
-    const required = b.height + (b.amp ? settings.ventGapU : 0);
+    const required = b.height + cooling(b, kept.at(-1));
     const tooDeep = b.items.some(p => (placementSpec(specs, p.modelId)?.depthIn ?? 0) > depthIn);
     if (tooDeep || required > free) {
       for (const p of b.items) reject(p, tooDeep ? 'Shelf or accessories too deep for this rack' : undefined);
@@ -303,7 +347,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   const stockHeight = stock.reduce((sum, item) => sum + (isFiller(item.d) || isFaceplate(item.d) ? 0 : item.ru), 0);
   // Required amp ventilation and the rear power assembly are already budgeted.
   // An ordinary spacing U can carry the logo without reserving a second hole.
-  const requiredGaps = kept.map(b => b.amp ? settings.ventGapU : 0);
+  const requiredGaps = kept.map((b, i) => cooling(b, kept[i - 1]));
   const gaps = kept.map((block, i) => {
     const desired = block.active && kept[i - 1]?.active ? settings.spacingU : 0;
     const extra = Math.min(Math.max(free - stockHeight, 0), Math.max(desired - requiredGaps[i], 0));
@@ -325,7 +369,8 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
     const offset = rear ? b.height - rear.uBottom - placementSpec(specs, rear.modelId)!.ru! : 0;
     const needed = Math.max(0, cursor - offset - gaps[i] - Math.ceil(heightU / 2));
     const heavy = b.items.some(p => (placementSpec(specs, p.modelId)?.weightLb ?? 0) >= settings.heavyThresholdLb);
-    const lower = b.ups ? free : b.low ? Math.min(heavy ? free : free - lowReserve, needed) : 0;
+    const sharedVent = b.amp && requiredGaps[i] < settings.ventGapU;
+    const lower = b.ups ? free : b.low && (!sharedVent || heavy) ? Math.min(heavy ? free : free - lowReserve, needed) : 0;
     lowReserve = Math.min(lowReserve, free - lower);
     free -= lower;
     cursor -= lower + gaps[i] + b.height;
@@ -348,6 +393,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
     let best = kept.at(-1)?.ups ? -Infinity : Math.min(Math.ceil(mid), cursor);
     let index = kept.length;
     for (let i = 0; i < kept.length; i++) {
+      if (kept[i].amp && requiredGaps[i] < settings.ventGapU) continue;
       const below = starts[i] + kept[i].height + gaps[i] - 1;
       const above = i === 0 ? heightU : starts[i - 1] - 1;
       const at = Math.max(below, Math.min(above, Math.ceil(mid)));
@@ -381,6 +427,7 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
       run = occupied.has(u) ? 0 : run + 1;
       if (run === ru) {
         const next = clean(p, u - ru + 1);
+        if (/^SR-VENT-[12]U$/i.test(d.model)) next.spareVent = true;
         devices.push(next);
         mark(next, ru);
         break;

@@ -40,3 +40,32 @@ test('estimator reports must be selected alone and never default on', async ({ p
   await expect(basics).toBeChecked();
   await expect(reports).not.toBeChecked();
 });
+
+test('Messages requires an explicit standalone choice for your own account', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/admin/tokens');
+  await page.getByTestId('button-new-token').click();
+  const dialog = page.getByRole('dialog', { name: 'New bot token' });
+  const messages = dialog.getByRole('group', { name: 'Messages', exact: true });
+  const read = messages.getByRole('checkbox', { name: 'Read public channel text' });
+  const write = messages.getByRole('checkbox', { name: 'Read and send public channel text' });
+  const create = dialog.getByRole('button', { name: 'Create token' });
+  await expect(read).not.toBeChecked();
+  await expect(write).not.toBeChecked();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Pat Manager' }).click();
+  await read.click();
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(1);
+  await expect(create).toBeDisabled();
+  await expect(dialog.getByRole('alert')).toContainText('your own account');
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Ada Admin' }).click();
+  await write.click();
+  await expect(read).not.toBeChecked();
+  await expect(write).toBeChecked();
+  await expect(create).toBeEnabled();
+  await dialog.getByRole('checkbox', { name: 'ProTech OS basics · read' }).click();
+  await expect(write).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});

@@ -23,6 +23,7 @@ export async function osFetch<T>(path: string, opts: { method?: string; body?: u
 export interface CustomerHit { id: string; name: string; email: string | null; phone: string | null; address: string | null }
 
 export interface RulesView {
+  rackPlans?: import('@shared/proposal-racks').ProposalRack[];
   crews: Array<{ key: 'standard' | 'with_alman'; label: string; rateCents: number }>;
   paymentTerms: Array<{ key: 'standard' | 'newConstruction'; name: string; milestones: Array<{ label: string; percent: number; due: string }> }>;
   proposalPricing: BusinessRules['proposalPricing'];

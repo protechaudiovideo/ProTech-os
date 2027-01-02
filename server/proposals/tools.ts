@@ -4,6 +4,7 @@
 // (no presenting, approving, sending, charging or price changes).
 import { z, type ZodObject, type ZodRawShape } from 'zod';
 import { billedTechnicians, changeOrderHourlyCents, changeOrderTechnicians } from '@shared/field-change';
+import { draftRackLines, proposalRacks } from './os/rack-plans';
 import { AppError } from './http/errors';
 import { conflict, HttpError } from '../lib/http';
 import { registerTool } from '../platform/mcp';
@@ -159,17 +160,18 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_pricing_check',
-  description: 'Check an Open proposal against current pricing rules, including unresolved pending equipment, crew labor, PM, mobilization, validity, discounts and payment terms. New change orders bill $125 per technician per hour, at most two billed ($250/hour). Supply actual technicians for a read-only hourly preview. Existing terms remain unchanged. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
+  description: 'Read rackPlans for draft rack sizing, expansion, included panels, net vent and shelf requirements by room. Check an Open proposal against current pricing rules, including unresolved pending equipment, crew labor, PM, mobilization, validity, discounts and payment terms. New change orders bill $125 per technician per hour, at most two billed ($250/hour). Supply actual technicians for a read-only hourly preview. Existing terms remain unchanged. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
   input: {
     quoteId: recordId.describe('Proposal id from proposals_workspace'),
+    rackDraft: draftRackLines.optional().describe('Optional unsaved equipment for rack planning only. Saved pricing remains unchanged.'),
     technicians: changeOrderTechnicians.optional().describe('Actual technicians on the change, 1–20. Omit if unknown. Do not cap the input.'),
   },
-  handler: ({ quoteId, technicians }, { db }) => readProposal(async () => {
+  handler: ({ quoteId, technicians, rackDraft }, { db }) => readProposal(async () => {
     const r = await rulesFor(db, quoteId, source());
     const checked = r.quoteStatus === 'open';
     return {
       quoteId, quoteStatus: r.quoteStatus, checked, blockingCount: checked ? r.issues.filter(i => i.blocking).length : null,
-      issues: r.issues, minimumExpiry: r.minimumExpiry,
+      issues: r.issues, minimumExpiry: r.minimumExpiry, rackPlans: checked && rackDraft ? await proposalRacks(rackDraft) : r.rackPlans,
       newChangeOrder: {
         rateCents: r.changeOrderRateCents, laborUnit: r.changeOrderLaborUnit, technicianCap: r.changeOrderTechnicianCap,
         technicians: technicians ?? null, billedTechnicians: technicians == null ? null : billedTechnicians(technicians),

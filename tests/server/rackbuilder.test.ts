@@ -722,6 +722,57 @@ describe('Rack Builder API', () => {
       expect(JSON.stringify(page)).not.toMatch(/123\.45|costPerUnit|priceCents/);
       expect(page.equipment.lines[1].device.id).toBe(amp.id);
     });
+    it('deducts bundled Strong vents and shelves only for the exact specified enclosure', async () => {
+      const j = await job({ lines: [{ name:'Strong FS 27U', brand:'Strong', model:'SR-FS-SYSTEM-DC-27U', qty:1 }] });
+      const r = (await pm.post(API + '/jobs/' + j.id + '/racks').send({ heightU:27, depthIn:18.25, type:'floor' })).body;
+      const docs = [1, 2, 2, 2, 2, 2, 2, 4].map((n, i) => ({
+        id: 'accessory-' + i, name: n === 4 ? 'Strong SR-SHELF-FIXED-2U' : 'Strong SR-VENT-' + n + 'U',
+        modelId: '7261636b-0000-4000-8000-00000000000' + n, uBottom: 1 + 2 * i,
+      }));
+      const warnings = async (heightU: number) => (await pm.put(API + '/racks/' + r.id).send({
+        expectedVersion: r.version, doc: { ...r.doc, rack: { ...r.doc.rack, heightU }, devices: docs },
+      }).expect(200)).body.wiring.warnings.join(' ');
+      expect(await warnings(27)).toContain('1 × Strong SR-VENT-1U, 1 × Strong SR-VENT-2U');
+      expect(await warnings(27)).not.toContain('SHELF');
+      expect(await warnings(24)).toContain('6 × Strong SR-VENT-2U, 1 × Strong SR-SHELF-FIXED-2U');
+    });
+    it('previews proposal equipment by room and credits included vents without changing the job', async () => {
+      await setup();
+      await device({ manufacturer: 'Strong', model: 'SR-VENT-1U', category: 'accessories', ru: 1, watts: 0 });
+      const preview = async (lines: object[]) => (await pm.post('/api/proposals/os/rack-preview').send({ lines }).expect(200)).body;
+      const part = (model: string, location: string, quantity = 1) =>
+        ({ model, name: model, sku: model, id: 'line_' + model.replaceAll('-', '') + location, location, quantity });
+      const room = (name: string) => [part('SR-FS-SYSTEM-DC-27U', name), part('AN-310-SW-R-16-POE', name),
+        part('WB-800-IPVM-12', name), part('EA-AMP-8D-70A', name, 2)];
+      const [a, b] = await preview([...room('A'), ...room('B'), part('SR-VENT-1U', 'B'),
+        { ...part('EA-AMP-8D-70A','Other', 12), optional: true, selected: false }]);
+      expect(a).toMatchObject({ room: 'A', size: 'Quoted 27U floor', included: 5 });
+      expect(a.vents).toEqual(b.vents);
+      expect(a.parts).toContain((a.vents.two - 5) + ' × 2U vent');
+      expect(a.parts).toContain(a.vents.one + ' × 1U vent');
+      expect(b.parts).not.toContain(a.vents.one + ' × 1U vent');
+      expect(await preview(room('A'))).toEqual([a]);
+    });
+    it('previews front covers, guards the reviewed version and keeps the prior layout', async () => {
+      const { j, amp } = await setup();
+      const bot = await createUser({ email: 'finish@e2e.test', role: 'project_manager', name: 'Layout' });
+      const { token } = (await admin.post('/api/admin/tokens').send({ name: 'Layout', userId: bot.id, scopes: ['rackbuilder:read','rackbuilder:write'] })).body;
+      const call = (args: object) => request(app).post('/api/agent/tools/rackbuilder_rack_finish').set('Authorization', 'Bearer ' + token).send(args);
+      const r = (await pm.post(API + '/jobs/' + j.id + '/racks').send({ heightU: 12, depthIn: 18, type:'floor' })).body;
+      const doc = { ...r.doc, devices: [{ id: 'amp', modelId: amp.id, name: 'Amp', uBottom: 3 }] };
+      const url = API + '/racks/' + r.id;
+      const original = (await pm.put(url).send({ expectedVersion: r.version, doc }).expect(200)).body;
+      const input = { rackId:r.id, expectedVersion:original.version, expectedLockRevision:original.lockRevision, moves:[{placementId:'amp',u:5}] };
+      const preview = (await call(input).expect(200)).body.result;
+      expect(preview.applied).toBe(false);
+      expect((await pm.get(url)).body.doc).toEqual(doc);
+      const applied = (await call({ ...input, apply:true }).expect(200)).body.result;
+      expect(applied.vents).toEqual({ one:0,two:5 });
+      expect(applied.devices.find((d:any) => d.placementId === 'amp').u).toBe(5);
+      expect(applied.totals.expansion.availableU).toBe(9);
+      await call({ ...input, apply:true }).expect(409);
+      expect((await pm.get(url + '?version=' + original.version)).body.doc).toEqual(doc);
+    });
     it('print: both elevations, wiring, job, lock, schedule and labels with QR; the technician copy has no prices', async () => {
       const { j } = await setup();
       // GrokBot makes the rack from the job; a person locks it.
@@ -736,9 +787,10 @@ describe('Rack Builder API', () => {
       expect(rear.face).toBe('rear');
       expect(rack.devices.map((d: any) => [d.u, d.name])).toEqual(expect.arrayContaining([
         [24, 'Araknis AN-310-SW-R-16-POE'], [rear.u - 1, 'Strong SR-VENT-2U'],
-        [rear.u + 1, 'Strong SR-VENT-2U'], [rear.u + 3, 'WattBox WB-800-FP']]));
+        [rear.u + 1, 'Strong SR-VENT-2U']]));
+      expect(rack.devices.some((d: any) => d.name === 'WattBox WB-800-FP')).toBe(false);
       expect(rack.checks.every((c: any) => c.ok)).toBe(true);
-      expect(rack.totals).toMatchObject({ ruUsed: 13, ruFree: 11, poeBudgetW: 150, outlets: 12 });
+      expect(rack.totals).toMatchObject({ ruUsed: 11, ruFree: 13, poeBudgetW: 150, outlets: 12 });
       // Both the lock revision and UUIDs can contain 899. Check the revision separately.
       expect(rack.lockRevision).toMatch(/^[0-9a-f]{64}$/);
       const response = JSON.stringify(created.body)
@@ -802,11 +854,12 @@ describe('Rack Builder API', () => {
       expect((await call('rackbuilder_list_devices', { q: 'episode' })).body.result.map((d: any) => d.model)).toEqual(['EA-AMP-8D-70A']);
       expect((await call('rackbuilder_rack_create_from_job', { job: 'P-2001', size: '6-wall' })).status).toBe(403);
       expect((await call('rackbuilder_rack_edit_wiring', {})).status).toBe(403);
+      expect((await call('rackbuilder_rack_finish', {})).status).toBe(403);
       const names = visibleTools({ userId: 'x', name: 'x', email: 'x', roleId: 'x', roleName: 'x', isAdmin: false, via: 'session', access: { rackbuilder: 'edit' } })
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
       expect(names.sort()).toEqual([
-        'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_network_plan', 'rackbuilder_rack_create_from_job',
-        'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job', 'rackbuilder_rack_lock',
+        'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_network_plan', 'rackbuilder_project_flow', 'rackbuilder_rack_create_from_job',
+        'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_finish', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job', 'rackbuilder_rack_lock',
         'rackbuilder_search', 'rackbuilder_settings', 'rackbuilder_signal_ports',
       ]);
     });

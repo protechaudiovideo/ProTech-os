@@ -1,4 +1,5 @@
 // Every signed-in module shares one global header and a page toolbar.
+import { MessageLauncher } from '@/messages/Launcher';
 import { AppBackProvider } from './AppBack';
 import { PageRow, PageSlots, usePageSlots } from './PageTools';
 import { ModuleTabs } from '@/components/page-chrome';
@@ -48,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const editor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
   const immersive = tablet && editor;
   const finance = /^\/(?:balances|accounting|payments|invoices)(?:\/|$)/.test(location);
-  const shared = !pilot && !editor && location !== '/design';
+  const shared = location !== '/messages' && !pilot && !editor && location !== '/design';
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;
@@ -102,7 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </span>
                 <div ref={slots.setSections} className="section-host" />
               </>}
-              <div data-has-activity={showActivity || undefined} className="ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
+              <div data-has-activity={showActivity || undefined} className="shell-actions ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
                 {user && (
                   <FeedbackComposer key={user.id} app={appLabel} canReview={user.isAdmin}>
                     <Button variant="ghost" size="icon" aria-label="Give feedback" title="Give feedback" data-testid="button-feedback">
@@ -116,6 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Button>
                 )}
                 <ThemeMenu />
+                {user && user.kind !== 'device' && <MessageLauncher key={user.id} userId={user.id} compact={drawer} />}
                 <NotificationBell />
               </div>
             </header>
@@ -128,7 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               { label: 'Account balances', href: '/balances', hidden: (user.access.balances ?? 'none') === 'none' },
             ]} />}
           {pilot && <div className="pilot-slot" ref={setPilotSlot} />}
-          <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
+          <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className={location === '/messages' ? 'messages-main' : 'flex-1 p-4 sm:p-6'}>
             <SectionChange.Provider value={changeSection}>
               <PilotSlot.Provider value={pilot ? pilotSlot : null}>{children}</PilotSlot.Provider>
             </SectionChange.Provider>
@@ -212,6 +214,7 @@ function UserMenu() {
   if (!user) return null;
   async function logout() {
     await post('/api/auth/logout');
+    window.dispatchEvent(new Event('protech:messages-logout'));
     qc.clear();
     navigate('/login');
   }

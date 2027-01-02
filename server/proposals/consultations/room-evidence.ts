@@ -1,3 +1,4 @@
+import { strongFrames as floorFrames } from '@shared/proposal-racks';
 import { hardwareFor } from '@shared/network-planner';
 
 // Interpret dimensional words only next to the corresponding unit below.
@@ -202,9 +203,7 @@ export function managedPower(text: string, model: string, loads: number) {
 // infer the larger floor unit from a wall-layout estimate or an occupied room.
 // The Strong FS kits supply the same count of 2U shelves and 2U vents.
 // https://www.snapav.com/shop/en/snapav/sr-fs-system-dc-42u
-export const floorFrames = [[15, 2], [21, 3], [27, 5], [42, 8]].map(([u, included]) => ({
-  u, included, sku: 'SR-FS-SYSTEM-DC-' + u + 'U',
-}));
+export { floorFrames };
 
 // A separate suggestion about wiring or another device doesn't make an
 // earlier rack installation in the same sentence optional. Keep the full

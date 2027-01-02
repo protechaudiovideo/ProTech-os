@@ -80,6 +80,12 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
     toast.show({ kind: 'success', message: r.linkUrl ? 'Shared. Copy the link and send it to the client yourself.' : 'Shared on the customer’s page.' });
   });
 
+  const preview = useQuery({
+    queryKey: ['rack-preview', quote.id, draft.lines], enabled: open && dirty,
+    queryFn: () => osFetch<NonNullable<RulesView['rackPlans']>>('/rack-preview', { body: { lines: draft.lines } }),
+    retry: false,
+  });
+  const plans = open ? (dirty ? preview.data : rules.data?.rackPlans) : undefined;
   const pendingProducts = !!draft.pendingProducts?.length;
   const latest = sharing.data?.shared[0] ?? null;
   const h = currentHandoff(handoff);
@@ -161,7 +167,18 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
 
       <section className="card card-pad stack" aria-labelledby="os-job-h">
         <h2 className="qe-h2" id="os-job-h">Job and racks</h2>
-        <p className="small muted">The rack design belongs to the job. Before acceptance the job waits at the Proposal stage; acceptance creates the equipment list from this proposal.</p>
+        {plans?.length ? plans.map(plan => (
+          <div className="small" key={plan.room} data-testid="proposal-rack">
+            <strong>{plan.room} · {plan.size}</strong>
+            <p>{plan.spare}</p>
+            {(plan.vents.one > 0 || plan.vents.two > 0) && <p>Vents · {plan.vents.one} × 1U · {plan.vents.two} × 2U</p>}
+            {plan.included > 0 && <p className="muted">Rack includes {plan.included} × 2U vents and {plan.included} × 2U shelves.</p>}
+            {plan.parts.length > 0 && <p>Still needed · {plan.parts.join(' · ')}</p>}
+            {plan.review.map(note => <p key={note} className="muted">{note}</p>)}
+          </div>
+        )) : <p className="small muted">{open && dirty && preview.isPending ? 'Checking rack space…' :
+          open && dirty && preview.isError ? 'Check the equipment lines to refresh the rack plan.' :
+          'Design racks on the job. Acceptance creates the equipment list from this proposal.'}</p>}
         <div className="row">
           <Button icon={<Server aria-hidden />} pending={busy === 'job'} onClick={() => void designRacks()} data-testid="button-design-racks">Design racks</Button>
           {h && handoff.data?.canOpenJob && <ButtonLink><a href={`/projects/${h.coreProjectId}`} data-testid="link-open-job"><ExternalLink aria-hidden /> Open job</a></ButtonLink>}

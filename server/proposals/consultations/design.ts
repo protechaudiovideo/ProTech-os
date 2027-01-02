@@ -2628,7 +2628,7 @@ export function compileDesign(
   }
   const wattBox = plan.lines.find((l) => same(l.room, rackRoom) && /^WB-800-IPVM-(6|12)$/i.test(l.sku));
   const faceplate = find('faceplate');
-  if (wattBox && (rack || existingRack || faceplate) && !blocked('faceplate', rackRoom) && !has(mapping.faceplate[0]))
+  if (wattBox && faceplate && !blocked('faceplate', rackRoom) && !has(mapping.faceplate[0]))
     add(mapping.faceplate[0], 1, rackRoom, 'Rack', faceplate?.quote ?? proofOf(wattBox));
   const panelRequest = find('customPanel');
   const withPanel = !!(rack || panelRequest) && !blocked('customPanel', rackRoom);

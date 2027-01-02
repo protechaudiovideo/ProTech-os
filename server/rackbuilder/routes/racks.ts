@@ -1,3 +1,4 @@
+import { projectFlow } from '../lib/project-flow';
 import { wiringPathSchema } from '../lib/path-schema';
 import { floorLinksFor } from '../lib/floor-links';
 // Racks and jobs (D-42, plan 5.10). Home: racks grouped by job. Job: its racks, "New rack" and the job's equipment.
@@ -48,6 +49,12 @@ router.put('/projects/:id/link', requireRole('edit'), async (req, res) => {
   res.json(await linkProject(id(req.params.id), coreProjectId));
 });
 
+// @mcp rackbuilder_project_flow
+router.get('/racks/:id/flow', requireRole('view'), async (req, res) => {
+  // The project view is current only. Never combine history with live peers.
+  parse(z.object({}).strict(), req.query);
+  res.set('Cache-Control', 'private, no-store').json(await projectFlow(id(req.params.id)));
+});
 // @mcp rackbuilder_rack_get
 router.get('/racks/:id', requireRole('view'), async (req, res) => {
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);

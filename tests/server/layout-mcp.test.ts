@@ -47,6 +47,7 @@ it('discovers a plan, pages through devices, edits one field through MCP, verifi
   expect(await names(view)).not.toContain('layout_edit_item');
   expect((await call(ro, 'layout_find_jobs', { q: 'Fixture theater' }).expect(200)).body.result[0].id).toBe(jobId);
   expect((await call(ro, 'layout_list_plans', { coreProjectId: jobId }).expect(200)).body.result.items[0].id).toBe(planId);
+  expect((await call(ro, 'layout_get_plan', { planId }).expect(200)).body.result.items[0].legendPlacement).toBe('manual');
   const devices = { planId, section: 'devices' };
   const first = (await call(ro, 'layout_get_plan', { ...devices, limit: 1 }).expect(200)).body.result;
   expect(first).toMatchObject({ version: 1, total: 2, nextOffset: 1, items: [{ id: 'a' }] });

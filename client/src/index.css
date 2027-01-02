@@ -581,6 +581,13 @@ html { background: hsl(var(--background)); }
 .top-row { padding-top: var(--top-row-start); min-height: var(--shell-header-height); flex-shrink: 0; align-items: center; }
 .top-row-divider { box-shadow: inset 0 -1px hsl(var(--border)); }
 [data-shell-header] { padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
+@media (width < 27rem) {
+  /* Five utility slots must leave space for the title at 125% text zoom. */
+  [data-shell-header], [data-shell-header] > .shell-actions { column-gap: 0; }
+  [data-shell-header] > .shell-actions {
+    --spacing-control-standard: min(2.25rem, 10vw);
+  }
+}
 @media (width < 23rem) {
   /* Leave room for two title lines beside Activity, even with wider system fonts. */
   [data-shell-header][data-has-activity] {

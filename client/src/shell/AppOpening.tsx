@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
 import {
-  Banknote, Bell, BookOpenCheck, CalendarCheck, CheckSquare, LayoutGrid, Palette, Receipt,
+  Banknote, Bell, MessagesSquare, BookOpenCheck, CalendarCheck, CheckSquare, LayoutGrid, Palette, Receipt,
   Settings, Speaker, Sunrise, UserCog, type LucideIcon,
 } from 'lucide-react';
 import { MODULES } from '@shared/modules';
@@ -11,7 +11,7 @@ import { ModuleIcon } from './ModuleIcon';
 const extras: Record<string, [string, LucideIcon]> = {
   '': ['Today', Sunrise], inbox: ['Inbox', CheckSquare], 'my-day': ['My Day', CalendarCheck],
   settings: ['Settings', Settings], admin: ['Settings', Settings], 'job-settings': ['Settings', Settings],
-  notifications: ['Notifications', Bell], account: ['My Profile', UserCog], calculator: ['Speaker & Amp Calculator', Speaker],
+  messages: ['Messages', MessagesSquare], notifications: ['Notifications', Bell], account: ['My Profile', UserCog], calculator: ['Speaker & Amp Calculator', Speaker],
   invoices: ['Invoices', Receipt], payments: ['Payments', Banknote], accounting: ['Accounting', BookOpenCheck],
   design: ['Design System', Palette], more: ['Apps', LayoutGrid],
 };

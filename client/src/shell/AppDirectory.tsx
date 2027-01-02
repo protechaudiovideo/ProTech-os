@@ -112,6 +112,7 @@ export function useSignOut() {
   const [, navigate] = useLocation();
   return async () => {
     await post('/api/auth/logout');
+    window.dispatchEvent(new Event('protech:messages-logout'));
     qc.clear();
     navigate('/login');
   };

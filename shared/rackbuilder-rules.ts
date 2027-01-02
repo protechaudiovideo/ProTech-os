@@ -1,6 +1,6 @@
 // Shared by the builder, version checks, printed plans and automated jobs.
 import {
-  arrangeRack, compactShelfDevice, isAmp, isFiller, isHalf, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate, requiredSpareU,
+  arrangeRack, finishFront, isCover, compactShelfDevice, isAmp, isFiller, isHalf, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate, requiredSpareU,
   isSonosAmp, isSonosAmpMulti, isSonosAmpMultiMount, sonosAmpMountCapacity,
 } from './rack-placement';
 export {
@@ -21,6 +21,7 @@ export interface Placement {
   /** Older saved racks omit face and remain visible on the front. */
   face?: 'front' | 'rear';
   sourceKey?: string;
+  spareVent?: true;
   /** The supporting shelf's placement id. Group members move as one unit. */
   shelfId?: string;
   groupId?: string;
@@ -144,7 +145,8 @@ export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?
     const d = placementSpec(specs, p.modelId);
     const ru = d ? placeableRu(d) : null;
     if (ru == null) t.unknown.ru++;
-    else for (let u = p.uBottom; u < p.uBottom + ru; u++) if (u >= 1 && u <= doc.rack.heightU) used.add(u);
+    else if (!isCover(p) && !(p.spareVent && d && !p.groupId && !p.shelfId && p.face !== 'rear' &&
+      /^SR-VENT-[12]U$/i.test(d.model))) for (let u = p.uBottom; u < p.uBottom + ru; u++) if (u >= 1 && u <= doc.rack.heightU) used.add(u);
     if (d && ru && (isAmp(d) || receiver(d))) {
       for (let gap = 0; gap < settings.ventGapU; gap++) {
         const u = p.uBottom + ru + gap;
@@ -323,6 +325,7 @@ export function isFree(doc: RackDoc, specs: Map<string, DeviceSpec>, uBottom: nu
 export function firstFree(doc: RackDoc, specs: Map<string, DeviceSpec>, d: DeviceSpec): { uBottom: number; side?: Side } | null {
   const ru = placeableRu(d);
   if (ru == null) return null;
+  doc = { ...doc, devices: doc.devices.filter(p => !isCover(p)) };
   for (let u = 1; u + ru - 1 <= doc.rack.heightU; u++) {
     if (isHalf(d)) {
       for (const side of ['left', 'right'] as const) if (isFree(doc, specs, u, ru, side)) return { uBottom: u, side };
@@ -335,8 +338,10 @@ export interface ArrangeResult { devices: Placement[]; unplaced: { placement: Pl
 
 /** A complete deterministic layout. Unknown height never defaults to one rack unit. */
 export function autoArrange(doc: RackDoc, specs: Map<string, DeviceSpec>, settings: RackSettings = DEFAULT_SETTINGS,
-  opts: { blank?: DeviceSpec; newId?: (n: number) => string } = {}): ArrangeResult {
-  return arrangeRack(doc, specs, settings, opts);
+  opts: { blank?: DeviceSpec; newId?: (n: number) => string; partial?: boolean } = {}): ArrangeResult {
+  const result = arrangeRack(doc, specs, settings, opts);
+  if (opts.partial || opts.blank || result.unplaced.length) return result;
+  return { ...result, devices: finishFront({ ...doc, devices: result.devices }, specs) };
 }
 
 /** Pick the smallest standard size with the requested breathing room and expansion space. */
@@ -344,7 +349,7 @@ export function recommendRackSize(doc: RackDoc, specs: Map<string, DeviceSpec>, 
   const rules = placementSettings(settings);
   for (const size of RACK_SIZES) {
     const rack = { ...doc.rack, heightU: size.heightU, depthIn: size.depthIn, type: size.type };
-    const result = autoArrange({ ...doc, rack }, specs, rules);
+    const result = autoArrange({ ...doc, rack }, specs, rules, { partial: true });
     if (result.unplaced.length) continue;
     const placed = { ...doc, rack, devices: result.devices };
     if (!rackTotals(placed, specs, undefined, rules).expansion.ok) continue;
@@ -356,13 +361,13 @@ export function recommendRackSize(doc: RackDoc, specs: Map<string, DeviceSpec>, 
 /** Tap/drop a new unit with its hardware, or translate a linked group without disturbing other placements. */
 export function placeGroup(doc: RackDoc, specs: Map<string, DeviceSpec>, placement: Placement, settings: RackSettings = DEFAULT_SETTINGS): Placement[] | null {
   const existing = doc.devices.find(p => p.id === placement.id);
-  const others = doc.devices.filter(p => p.id !== placement.id && (!existing?.groupId || p.groupId !== existing.groupId));
+  const others = doc.devices.filter(p => !isCover(p) && p.id !== placement.id && (!existing?.groupId || p.groupId !== existing.groupId));
   const ids = new Set(others.map(p => p.id));
   let group: Placement[];
   if (existing?.groupId) {
     group = doc.devices.filter(p => p.groupId === existing.groupId);
   } else {
-    const result = autoArrange({ ...doc, devices: [placement] }, specs, { ...settings, brandPanel: false, ventGapU: 0 });
+    const result = autoArrange({ ...doc, devices: [placement] }, specs, { ...settings, brandPanel: false, ventGapU: 0 }, { partial: true });
     if (result.unplaced.length) return null;
     const remap = new Map<string, string>();
     for (const p of result.devices) {
@@ -391,5 +396,6 @@ export function placeGroup(doc: RackDoc, specs: Map<string, DeviceSpec>, placeme
   const next = [...others, ...moved];
   const fits = rackChecks({ ...doc, devices: next }, specs, settings)[0];
   const moving = new Set(moved.map(p => p.id));
-  return fits.problems.some(issue => issue.placementIds.some(id => moving.has(id))) ? null : next;
+  if (fits.problems.some(issue => issue.placementIds.some(id => moving.has(id)))) return null;
+  return doc.devices.some(isCover) ? finishFront({ ...doc, devices: next }, specs) : next;
 }

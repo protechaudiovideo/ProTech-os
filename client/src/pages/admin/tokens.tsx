@@ -118,6 +118,7 @@ export function TokensPage() {
 }
 
 function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onClose: () => void; onCreated: (token: string) => void }) {
+  const { user } = useAuth();
   const { data: users = [] } = useQuery<Array<{ id: string; name: string; isActive: boolean }>>({ queryKey: ['/api/admin/users'] });
   const [name, setName] = useState('GrokBot');
   const [userId, setUserId] = useState('');
@@ -143,8 +144,11 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
   if (scopes.includes('estimating:read')) {
     groups.set('proposals', [...(groups.get('proposals') ?? []), 'estimating:read']);
   }
-  const exclusive = (s: string) => s === 'bridge:read' || s === 'operations:read' || s === 'dispatch:write' || s === 'estimating:read';
+  const forMessages = (s: string) => s.startsWith('messages:');
+  const exclusive = (s: string) => forMessages(s) || s === 'bridge:read' || s === 'operations:read' || s === 'dispatch:write' || s === 'estimating:read';
   const help = (s: string) => {
+    if (s === 'messages:read') return 'Read public channel text';
+    if (s === 'messages:write') return 'Read and send public channel text';
     if (s === 'estimating:read') return 'Counts only. No client details or edits.';
     if (s === 'dispatch:write') return 'Look up crew and jobs, update stops only';
     if (s === 'operations:read') return 'Package, stock and project status only';
@@ -152,6 +156,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
     return s.endsWith(':read') ? 'Read only' : 'Read and change';
   };
   const label = (s: string) => {
+    if (forMessages(s)) return help(s);
     if (s === 'estimating:read') return `Estimator reports only. ${help(s)}`;
     if (s === 'dispatch:write') return 'Timeclock crew schedules only';
     if (s === 'operations:read') return 'GrokBot package, stock and project status only';
@@ -182,7 +187,8 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
               <div className="grid gap-1.5">
                 {Array.from(groups, ([key, choices]) => (
                   <fieldset key={key} className="rounded-xl border p-2">
-                  <legend className="px-2 text-sm font-semibold">{key === 'core' ? 'ProTech OS basics' : key==='operations' ? 'GrokBot lookups' : key==='dispatch' ? 'Timeclock schedules' : key==='bridge' ? 'GrokBot bridge' : getModule(key)?.name ?? key}</legend>
+                  <legend className="px-2 text-sm font-semibold">{key === 'messages' ? 'Messages' : key === 'core' ? 'ProTech OS basics' : key==='operations' ? 'GrokBot lookups' : key==='dispatch' ? 'Timeclock schedules' : key==='bridge' ? 'GrokBot bridge' : getModule(key)?.name ?? key}</legend>
+                  {key === 'messages' && <p className="px-2 text-xs text-muted-foreground">Choose one scope on your own account. Private chats, projects and files stay hidden.</p>}
                   {choices.map((s) => (
                   <label key={s} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-muted">
                     <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? (exclusive(s) ? [s] : [...picked.filter(x=>!exclusive(x)), s]) : picked.filter((x) => x !== s))} />
@@ -197,7 +203,9 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
               </div>
             </FieldStack>
           </LayoutStack>
-          <DialogFooter><Button type="submit" disabled={!userId || !picked.length}>Create token</Button></DialogFooter>
+          {picked.some(forMessages) && userId && userId !== user?.id &&
+            <p role="alert" className="text-sm text-destructive">Select your own account under Acts as to use Messages.</p>}
+          <DialogFooter><Button type="submit" disabled={!userId || !picked.length || (picked.some(forMessages) && userId !== user?.id)}>Create token</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

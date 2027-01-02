@@ -1,3 +1,4 @@
+import { readProjectFlow } from './lib/project-flow';
 import { networkConnectors } from '@shared/network-connectors';
 import { panelSockets } from '@shared/rack-wiring';
 import { portDrawing } from '../../client/src/pages/rackbuilder/port-drawing';
@@ -19,7 +20,9 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { HttpError } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
-import { RACK_SIZES, expansionIssue, rackExpansion } from '@shared/rackbuilder-rules';
+import { finishFront, isCover, ventCounts } from '@shared/rack-placement';
+import { rackDocSchema, specMap } from './lib/racks';
+import { RACK_SIZES, expansionIssue, rackExpansion, rackChecks, rackTotals } from '@shared/rackbuilder-rules';
 import { db, devices, favorites } from './db';
 import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { addFavorite } from './lib/products';
@@ -63,7 +66,7 @@ const rackOut = (view: RackView, includeWiring = false) => {
     lockedForInstall: view.locked ? { at: view.locked.at, by: view.locked.byName } : null,
     devices: [...view.doc.devices].sort((a, b) => b.uBottom - a.uBottom).map((p) => {
       const s = specs.get(p.modelId);
-      return { placementId: p.id, u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
+      return { placementId: p.id, removableCover: isCover(p), groupId: p.groupId, u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
         deviceId: p.modelId, supportPlacementId: p.shelfId ?? null,
         rackArtwork: rackArtwork({ ...s, isRackItem: true }), ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, power: s?.power ?? null, weightLb: s?.weightLb ?? null };
     }),
@@ -91,7 +94,7 @@ const rackOut = (view: RackView, includeWiring = false) => {
       }))),
       wiringRevision: wiringRevision(view.doc, view.wiring),
     }),
-    totals: view.totals,
+    vents: ventCounts(view.doc.devices, specs), totals: view.totals,
     checks: view.checks.map((c) => ({ check: c.label, ok: c.ok, problems: c.problems.map((p) => p.message) })),
     illustratedPdf: `/api/rackbuilder/racks/${view.id}/print.pdf?version=${view.viewingVersion}&copy=illustrated`,
     technicianPdf: `/api/rackbuilder/racks/${view.id}/print.pdf?version=${view.viewingVersion}&copy=technician`,
@@ -116,10 +119,23 @@ registerTool({
 });
 
 registerTool({
+  name: 'rackbuilder_project_flow', module: 'rackbuilder', access: 'read', strictInput: true,
+  description: 'Read the current Project Flow diagram across the active racks of one linked job. Start with rackId alone. Use the returned device or cable ID as selected and the returned revision as expectedRevision to trace that connection. Check layer, endpoints, cable type, label and status before describing a run. Plans and suggested wiring do not verify installation. Unlinked and sample racks stay isolated. Use rackbuilder_rack_get for history or port edits.',
+  input: {
+    rackId: z.string().guid(),
+    selected: z.string().min(1).max(2048).optional().describe('Device or cable ID from this flow, not a model ID or a port label.'),
+    expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Required with selected. Read the flow again after any change.'),
+  },
+  async handler({ rackId, selected, expectedRevision }) {
+    return rackRequest(() => readProjectFlow(rackId, selected, expectedRevision));
+  },
+});
+
+registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Read wireLabel in runs and paths for installer text. Check cableType in runs, paths and networkCables, and poeRequired on paths. A speaker gauge can come from the only project wire type or a per-link speakerWire. Choose Speaker Cable means the specification is unresolved. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
+  description: 'For a job-wide diagram or trace, use rackbuilder_project_flow. Read one rack with vent totals (one and two U), removableCover flags, usable expansion, layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Read wireLabel in runs and paths for installer text. Check cableType in runs, paths and networkCables, and poeRequired on paths. A speaker gauge can come from the only project wire type or a per-link speakerWire. Choose Speaker Cable means the specification is unresolved. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -128,6 +144,46 @@ registerTool({
   async handler({ rackId, version, includeWiring },ctx) {
     const view = await rackRequest(() => getRack(rackId, version));
     return { ...rackOut(view,includeWiring), ...(includeWiring && {floorLinks:await floorLinksFor(view,ctx.principal)}) };
+  },
+});
+
+registerTool({
+  name: 'rackbuilder_rack_finish', module: 'rackbuilder', access: 'write', strictInput: true,
+  description: 'Preview or save removable 1U and 2U front vents on one unlocked rack. Optional moves translate whole assemblies by their anchor placementId and new bottom U. Other equipment stays put. Get the current version and lockRevision from rackbuilder_rack_get. Preview first, then use the same moves and revision with apply=true only for requested changes. No purchase or lock.',
+  input: {
+    rackId: z.string().guid(), expectedVersion: z.number().int().positive(),
+    expectedLockRevision: z.string().regex(/^[a-f0-9]{64}$/),
+    moves: z.array(z.object({ placementId: z.string().min(1).max(100), u: z.number().int().min(1).max(100) }).strict()).max(100).optional(),
+    apply: z.boolean().default(false),
+  },
+  async handler({ rackId, expectedVersion, expectedLockRevision, moves, apply }, ctx) {
+    return rackRequest(async () => {
+      const view = await getRack(rackId);
+      if (view.locked || view.version !== expectedVersion || view.lockRevision !== expectedLockRevision)
+        throw new InputError('Locked or changed rack. Read the current draft first.', 409);
+      const specs = specMap(view.specs);
+      const offsets = new Map<string, number>();
+      for (const move of moves ?? []) {
+        const anchor = view.doc.devices.find(p => p.id === move.placementId && !isCover(p));
+        if (!anchor) throw new InputError('Choose an existing device or support.', 400);
+        const key = anchor.groupId ?? anchor.shelfId ?? anchor.id;
+        const offset = move.u - anchor.uBottom;
+        if (offsets.has(key) && offsets.get(key) !== offset) throw new InputError('Move each assembly together.', 400);
+        offsets.set(key, offset);
+      }
+      const moved = view.doc.devices.map(p => ({
+        ...p, uBottom: p.uBottom + (offsets.get(p.groupId ?? p.shelfId ?? p.id) ?? 0),
+      }));
+      const doc = { ...view.doc, devices: finishFront({ ...view.doc, devices: moved }, specs) };
+      const checks = rackChecks(doc, specs, view.settings);
+      const totals = rackTotals(doc, specs, view.wiring, view.settings);
+      const issue = checks.flatMap(c => c.problems)[0]?.message ?? expansionIssue(totals.expansion);
+      if (issue || !rackDocSchema.safeParse(doc).success) throw new InputError(issue ?? 'Check the rail positions.', 409);
+      if (!apply) return { applied: false, vents: ventCounts(doc.devices, specs), expansion: totals.expansion,
+        devices: doc.devices.map(p => ({ placementId: p.id, name: p.name, u: p.uBottom, face: p.face ?? 'front', removableCover: isCover(p) })) };
+      const saved = await saveRack(rackId, expectedVersion, doc, await actorFor(ctx), 'ai', undefined, undefined, view);
+      return { applied: true, ...rackOut(saved) };
+    });
   },
 });
 
