@@ -423,8 +423,13 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     );
   const selected = issues.size ? null : frame;
   if (checkVents) issues.add('Check the requested vent panels (' + orderedU + 'U) against the planned spacing (' + ventU + 'U).');
+  // Removable front covers are a parts recommendation only. Never increase
+  // the enclosure or add unapproved hardware to a priced consultation.
+  const spare = selected ? selected[1] - occupied : 0;
+  const covers = selected && devices ? ' Removable covers · ' + (spare % 2) + ' × 1U and ' +
+    Math.floor(spare / 2) + ' × 2U. Check included and quoted stock first.' : '';
   const summary = selected
-    ? `Rack · ${occupied}/${selected[1]}U occupied including ${Math.max(ventU, orderedU)}U ${checkVents ? 'reserved for ventilation' : 'of vents'}. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
+    ? `Rack · ${occupied}/${selected[1]}U occupied including ${Math.max(ventU, orderedU)}U ${checkVents ? 'reserved for ventilation' : 'of vents'}. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).` + covers
     : `Rack · ${occupied}U known, including ventilation. At least ${minU}U required with 20% empty.`;
   return { sku: selected?.[0] ?? null, devices, occupied, shelves, sourceShelves, vents, vents2, summary, issues: [...issues] };
 }

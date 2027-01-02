@@ -1,4 +1,4 @@
-import { canAddDisplay } from '@shared/rack-placement';
+import { canAddDisplay, finishFront, isCover, ventCounts } from '@shared/rack-placement';
 import { describe, expect, it } from 'vitest';
 import {
   autoArrange, placeGroup, rackChecks, rackTotals, recommendRackSize, PROTECH_SETTINGS,
@@ -22,6 +22,29 @@ const power = item('WB-800-IPVM-12', 2, { manufacturer: 'WattBox', outletCount: 
 const receiver = item('AVR-X2800H', 4, { manufacturer: 'Denon', weightLb: 23 });
 
 describe('ProTech placement', () => {
+  it('covers fragmented openings and recovers the space when adding a device', () => {
+    const { doc, specs } = job(10, item('Router'), item('Switch'));
+    doc.devices[0].uBottom = 10;
+    doc.devices[1].uBottom = 6;
+    doc.devices = finishFront(doc, specs);
+    expect(ventCounts(doc.devices, specs)).toEqual({ one: 2, two: 3 });
+    expect(finishFront(doc, specs)).toEqual(doc.devices);
+    expect(rackTotals(doc, specs).expansion.availableU).toBe(8);
+    const next = placeGroup(doc, specs, placement('Switch', 'another'));
+    expect(next?.some(p => p.id === 'another')).toBe(true);
+    expect(ventCounts(next!, specs)).toEqual({ one: 1, two: 3 });
+  });
+
+  it('only credits the clear outer U of the power group and keeps cooling between amps', () => {
+    const { doc, specs } = job(14, power, item('Amp A', 2), item('Amp B', 2));
+    const settings = { ...PROTECH_SETTINGS, wattBoxDisplay: false, ventGapU: 2, brandPanel: false };
+    const result = autoArrange(doc, specs, settings);
+    const at = (id: string) => result.devices.find(p => p.id === id)!.uBottom;
+    expect(at('Amp A') + 4).toBe(at(power.id));
+    expect(at('Amp B') + 4).toBe(at('Amp A'));
+    expect(rackChecks({ ...doc, devices: result.devices }, specs, settings).every(c => c.ok)).toBe(true);
+  });
+
   it('rounds up reserve after accessories, never lets old settings lower it, and honors larger limits', () => {
     const { doc, specs } = job(21, ...Array.from({ length: 9 }, (_, i) => item('Studio source ' + i)));
     const legacy = { ...PROTECH_SETTINGS, reservePercent: 10, reserveMinU: 0 };
@@ -52,7 +75,7 @@ describe('ProTech placement', () => {
     const { doc, specs } = job(4, item('Router'), item('Switch'));
     const result = autoArrange(doc, specs);
     expect(result.devices.map(p => [p.uBottom, p.name])).toEqual([
-      [2, 'Switch'], [3, 'ProTech Branded panel'], [4, 'Router'],
+      [1, 'Strong SR-VENT-1U'], [2, 'Switch'], [3, 'ProTech Branded panel'], [4, 'Router'],
     ]);
     expect(autoArrange({ ...doc, devices: result.devices }, specs)).toEqual(result);
   });
@@ -74,15 +97,16 @@ describe('ProTech placement', () => {
     const { devices } = autoArrange(doc, specs, settings);
     expect(devices.find(p => p.name.includes('ProTech'))?.uBottom).toBe(8);
     expect(devices.filter(p => p.name.includes('VENT-2U')).map(p => p.uBottom)).toEqual([3, 5]);
-    expect(devices.find(p => p.name.includes('VENT-1U'))?.uBottom).toBe(2);
+    expect(devices.find(p => p.id === 'Amp')?.uBottom).toBe(2);
+    expect(devices.filter(isCover).map(p => p.uBottom)).toEqual([1]);
     expect(rackChecks({ ...doc, devices }, specs, settings).every(c => c.ok)).toBe(true);
   });
 
-  it('still includes one panel without adding vents when ordinary spacing is off', () => {
+  it('includes one panel without adding fixed spacers when ordinary spacing is off', () => {
     const { doc, specs } = job(4, item('Router'), item('Switch'));
     const { devices } = autoArrange(doc, specs, { ...PROTECH_SETTINGS, spacingU: 0 });
     expect(devices.filter(p => p.name.includes('ProTech'))).toHaveLength(1);
-    expect(devices.some(p => p.name.includes('VENT'))).toBe(false);
+    expect(devices.some(p => !isCover(p) && p.name.includes('VENT'))).toBe(false);
   });
 
   it('honors a rack display override during arrangement and checks without changing other racks', () => {

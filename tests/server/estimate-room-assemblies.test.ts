@@ -459,9 +459,10 @@ describe('rack, power and network assemblies', () => {
     ];
     const r = compile(speech, rows);
     expect(r.parts).toEqual(
-      expect.arrayContaining(['AN-220-SW-R-24-POE', 'SR-FS-SYSTEM-DC-21U', 'WB-800-IPVM-12', 'WB-800-FP']),
+      expect.arrayContaining(['AN-220-SW-R-24-POE', 'SR-FS-SYSTEM-DC-21U', 'WB-800-IPVM-12']),
     );
     expect(r.parts).not.toContain('WB-800-IPVM-6');
+    expect(r.parts).not.toContain('WB-800-FP');
     expect(r.plan.openQuestions.join(' ')).toContain('5U free');
     const out = compile(speech, rows, {}, /SR-FS-SYSTEM-DC-21U|WB-800-IPVM-12/);
     expect(out.parts.join(' ')).not.toMatch(/SR-WM|SR-FS|WB-800/);

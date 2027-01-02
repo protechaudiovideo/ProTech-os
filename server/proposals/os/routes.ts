@@ -3,6 +3,7 @@
 //   /api/public/customer-link/:token/proposals  the client's private page (no login; the link is the key)
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { draftRackLines, proposalRacks } from './rack-plans';
 import { engineeringRoutes } from '../../engineering/routes';
 import { CONSTRUCTION_TYPES, CREW_KEYS, PAYMENT_TERMS_KEYS } from '@shared/proposals/constants';
 import type { Db } from '../../db';
@@ -73,6 +74,12 @@ export function proposalsOsRoutes(db: Db) {
   // @mcp proposals_client_link_preview
   r.post('/clients/link-all', requireModule('proposals', 'manage'), wrap(async (_req, res) => {
     res.json(await linkAllClients(db));
+  }));
+
+  // @mcp proposals_pricing_check
+  r.post('/rack-preview', view, wrap(async (req, res) => {
+    const { lines } = parseBody(z.object({ lines: draftRackLines }), req);
+    res.json(await proposalRacks(lines));
   }));
 
   // @mcp proposals_pricing_check

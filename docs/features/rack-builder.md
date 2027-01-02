@@ -71,7 +71,7 @@ How the kept tables are used now:
 
 #### Expansion space
 
-Keep at least 20% of total height empty, rounding up to whole units, with a minimum of 2U. Use the larger requirement if a manager sets a higher percentage or minimum unit count. In a 21U rack, 17U occupied leaves 4U when at least 5U are needed. In **Totals**, **Spare** shows the minimum and the space available or missing. Allow for front and rear equipment, shelves, panels and cooling. A required open vent gap cannot double as expansion space.
+Keep at least 20% of total height available for expansion under removable vents, rounding up to whole units, with a minimum of 2U. Use the larger requirement if a manager sets a higher percentage or minimum unit count. In a 21U rack, 17U occupied leaves 4U when at least 5U are needed. In **Totals**, **Spare** shows the minimum and the space available or missing. Allow for front and rear equipment, shelves, panels and cooling. A required open vent gap cannot double as expansion space.
 
 Recommendations check the finished layout. Keep a specified model for review if it falls short. The draft remains editable. Check unplaced equipment, current approvals and signed scope before changing an enclosure. A shortfall or unknown device height prevents a new install lock. Earlier approvals and rack positions remain unchanged. [Read the equipment procedure](https://app.notion.com/p/443ef63881a681dc9937f4e28ea50e7b).
 
@@ -82,8 +82,14 @@ Recommendations check the finished layout. Keep a specified model for review if 
 - **Tests:** server "the three checks (RCK-115)", "lock for install…"; browser "job → …" (all three OK).
 
 #### RCK-116 Auto-arrange
-- **What:** Deterministic, no AI: power (UPS, PDU, surge) at the bottom; then heavy gear and amps, each amp with the vent gap left open above it; then everything else (sources), then control; network and patch at the top. Ties: heavier lower, then name. Optional "Add blank panels outside the expansion space" (when a 1U blank/vent panel is in the device list). Devices that do not fit are left out and listed; Undo brings them back.
-- **Why:** Plan 5.10 ("your standard"); the old proposal planner's order (power, heavy/amps, other, network/control) with network moved to the top and a vent gap.
+Place the router, switches, sources, recorder and audio gear from top to bottom. Use the ProTech panel for an ordinary spacer near the middle. Keep required cooling, heavy gear low and any UPS at the base. Center a 2U rear WattBox behind two front 2U vents. Its clear bottom U provides the first U of cooling above an adjacent amp. Keep the vent between amps. Include a matching display when supplied or explicitly selected.
+
+Finish continuous front openings from the top down with removable 2U vents and a final 1U where needed. Covers over expansion space move out of the way during placement. Required cooling and rear assemblies stay reserved. Locked and older versions retain their recorded layout.
+
+In **Proposals → Rules & sharing → Job and racks**, review the current draft by room. Check the specified or suggested rack, expansion allowance and outstanding panels and supports. Credit matching frame bundles and proposal lines once. Confirm fit, missing models, real stock and site clearance before ordering. The preview leaves pricing, jobs and existing racks alone. Accepted jobs use the same planner.
+
+Use `proposals_pricing_check` for saved plans or pass `rackDraft` for the current draft. Use `rackbuilder_rack_get` to check vent counts. Preview `rackbuilder_rack_finish` before applying any reviewed moves to an unlocked rack. Read back the new version and wiring afterwards.
+
 - **Where:** `autoArrange` in `shared/rackbuilder-rules.ts`; Arrange dialog in `BuilderPage.tsx`; used by the bot tool `rackbuilder_rack_create_from_job`.
 - **Tests:** server "auto-arrange (RCK-116)" (order, determinism, blanks, no room), bot tool test; browser (WattBox at U1, switch at U24).
 

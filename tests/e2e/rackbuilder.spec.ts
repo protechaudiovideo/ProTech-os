@@ -146,18 +146,18 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   taps++;
   await page.getByTestId('button-add-all').filter({ visible: true }).click();
   const placed = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
-  await expect(placed).toHaveCount(8);
+  await expect(placed).toHaveCount(14);
   await tap(phone() ? 'button-auto-arrange' : 'button-auto-arrange-desktop');
   await tap('button-arrange-confirm');
   // The rear power group sits behind two vents on the front.
   const devices = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
-  await expect(devices.filter({ hasText: 'SR-VENT-2U' })).toHaveCount(2);
+  await expect(devices.filter({ hasText: 'SR-VENT-2U' })).toHaveCount(8);
   await expect(devices.filter({ hasText: `WB-800-${t}` })).toHaveCount(0);
   await expect(devices.filter({ hasText: `SW-${t}` })).toHaveAttribute('data-u', '24');
   await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
   if (phone()) await page.getByTestId('button-summary').click();
   for (const c of ['fits', 'vent', 'heavy']) await expect(page.getByTestId(`check-${c}`).filter({ visible: true })).toHaveAttribute('data-ok', 'true');
-  await expect(page.getByTestId('total-ru').filter({ visible: true })).toHaveText('12U of 24U');
+  await expect(page.getByTestId('total-ru').filter({ visible: true })).toHaveText('11U of 24U');
 
   await tap('button-lock');
   await expect(page.getByTestId('badge-locked')).toContainText('Locked for install · Pat Manager');

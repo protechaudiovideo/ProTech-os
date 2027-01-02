@@ -51,7 +51,7 @@ it('keeps the room orders independent of rack sizing, existing gear and the rack
   const speech = [order,'Keep the WattBox in the library.',power,'Reuse the existing rack in the office.'].join(' ');
   for (const input of [[local,other,strip,rack],[rack,strip,local,other]]) {
     const run = design(speech,input);
-    expect(run.parts.sort(), JSON.stringify(run.review)).toEqual([['Loft',paired,1],['Office',large,1],['Office',faceplate,1]].sort());
+    expect(run.parts.sort(), JSON.stringify(run.review)).toEqual([['Loft',paired,1],['Office',large,1]].sort());
   }
 });
 
@@ -101,7 +101,7 @@ it('an explicitly ordered managed rack and a local protector can share the same 
   const text = order + ' Add one twelve outlet WattBox in the loft. Reuse the rack in the loft.';
   const rack: Requirement = {...request('Loft',3,'','existing'),role:'rack'};
   const run = design(text,[request(),request('Loft',2),rack]);
-  expect(run.parts.sort()).toEqual([['Loft',paired,1],['Loft',large,1],['Loft',faceplate,1]].sort());
+  expect(run.parts.sort()).toEqual([['Loft',paired,1],['Loft',large,1]].sort());
 });
 
 it('holds two different proposed protectors for the same location',()=>{

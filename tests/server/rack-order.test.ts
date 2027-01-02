@@ -77,9 +77,9 @@ it('requires a clear, available frame and does not change style, size or brand t
 it('uses a locking enclosure, including when the measured equipment needs a larger one', () => {
   expect(design('Install a wall-mounted rack that locks.').parts).toContain('SR-WMS-12U');
   expect(design('Supply an eighteen U lockable wall rack.').parts).toContain(wall);
-  const equipment = ['DEN-AVR-X2800H', 'C4-CORE3', 'AN-220-RT', 'AN-220-SW-R-16-POE'];
+  const equipment = ['DEN-AVR-X2800H', 'C4-CORE3', 'AN-220-RT', 'AN-220-SW-R-16-POE', 'C4-CORE5'];
   const result = design('Install a locking equipment rack.', equipment);
-  expect(result.parts).toContain(wall);
+  expect(result.parts, JSON.stringify(result)).toContain(wall);
   expect(result.parts.filter(s => s === shelf)).toHaveLength(1);
   expect(design('Install a 12U locking rack.', equipment).parts.join(' ')).not.toMatch(/SR-WM|SR-SHELF/);
 });
@@ -87,13 +87,13 @@ it('uses a locking enclosure, including when the measured equipment needs a larg
 it.each(['AVR-S980H', 'DEN-AVR-X2800H', 'DEN-AVR-S970H'])('fits %s on a receiver shelf and counts its bay only once', (sku) => {
   const equipment = [sku, 'C4-CORE3', 'AN-220-RT', 'AN-220-SW-R-16-POE', 'WB-800-IPVM-6', 'WB-800-FP', 'RP1U-BLANK-CE'];
   const size = (requested?: string) => rackCapacity(equipment.map(part), { requested });
-  expect(size()).toMatchObject({ sku: wall, shelves: 1, occupied: 14, issues: [] });
+  expect(size()).toMatchObject({ sku: wall, shelves: 1, occupied: 13, issues: [] });
   expect(size('SR-WMS-12U').sku).toBeNull();
   expect(size('SR-FS-SYSTEM-DC-15U').sku).toBeNull();
-  expect(size(rolling)).toMatchObject({ sku: rolling, occupied: 14, shelves: 0, vents2: 0 });
+  expect(size(rolling)).toMatchObject({ sku: rolling, occupied: 13, shelves: 0, vents2: 0 });
   expect(rackCapacity([...equipment, rolling].map(part))).toEqual(size(rolling));
   equipment.push(shelf);
-  expect(size()).toMatchObject({ sku: wall, shelves: 0, occupied: 14, issues: [] });
+  expect(size()).toMatchObject({ sku: wall, shelves: 0, occupied: 13, issues: [] });
 });
 
 it('keeps incomplete layouts out of both wall and rolling orders', () => {
