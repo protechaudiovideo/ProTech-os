@@ -72,7 +72,7 @@ test('Integrations → CompanyCam: paste a token, see the company, disconnect', 
   expect(errors).toEqual([]);
 });
 
-test('Data move → CompanyCam: dry run, matching, the review list and progress', async ({ page }) => {
+test('Data move → CompanyCam: dry run, matching, the review list and progress', async ({ page, isMobile }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await login(page, 'admin@e2e.test');
@@ -86,9 +86,14 @@ test('Data move → CompanyCam: dry run, matching, the review list and progress'
   await card.getByTestId('link-companycam-move').click();
   await expect(page).toHaveURL(/\/admin\/data-move\/companycam$/);
   await expect(page.getByTestId('text-page-title')).toHaveText('CompanyCam photo move');
-  await page.locator('[data-testid="section-picker"]:visible, [data-testid="tab-more"]:visible').click();
-  await expect(page.getByTestId('tab-datamove-companycam')).toHaveAttribute('aria-current', 'page');
-  await page.keyboard.press('Escape');
+  const settings = page.getByRole('navigation', { name: 'Settings categories' });
+  if (!isMobile) {
+    await expect(settings.getByRole('link', { name: 'Photo archive' })).toHaveAttribute('aria-current', 'page');
+  } else {
+    await page.getByTestId('section-picker').click();
+    await expect(page.getByTestId('tab-datamove-companycam')).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Escape');
+  }
   await expect(page.getByTestId('text-companycam-move-connection')).toContainText('Connected as ProTech Audio & Video (fake CompanyCam)');
   await expect(page.getByTestId('text-no-import')).toBeVisible();
 

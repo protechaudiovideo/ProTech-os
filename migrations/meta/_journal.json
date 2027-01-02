@@ -1037,6 +1037,13 @@
       "when": 1797541500147,
       "tag": "0147_team_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1797541500148,
+      "tag": "0148_team_channels",
+      "breakpoints": true
     }
   ]
 }

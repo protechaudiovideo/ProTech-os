@@ -4,7 +4,7 @@ import { AppBackProvider } from './AppBack';
 import { PageRow, PageSlots, usePageSlots } from './PageTools';
 import { ModuleTabs } from '@/components/page-chrome';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
+import { PilotUser, PilotSlot, pilotAppName, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
@@ -97,12 +97,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!immersive && (
             <header data-pilot={pilot ?? undefined} data-shell-header data-has-activity={showActivity || undefined} className="top-row top-row-divider sticky top-0 z-20 flex gap-2 bg-background px-3 sm:px-4 max-[23rem]:data-[has-activity]:gap-0">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
-              {pilot ? <PilotSections kind={pilot} /> : <>
-                <span className="pilot-app min-w-0 max-sm:line-clamp-2 max-sm:leading-tight sm:truncate" data-testid="text-app-title">
-                  {appLabel}
-                </span>
-                <div ref={slots.setSections} className="section-host" />
-              </>}
+              <span className="pilot-app min-w-0 max-sm:line-clamp-2 max-sm:leading-tight sm:truncate" data-testid="text-app-title">
+                {pilot ? pilotAppName(pilot) : appLabel}
+              </span>
               <div data-has-activity={showActivity || undefined} className="shell-actions ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
                 {user && (
                   <FeedbackComposer key={user.id} app={appLabel} canReview={user.isAdmin}>

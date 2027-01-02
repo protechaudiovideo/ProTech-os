@@ -100,7 +100,7 @@ test('channel drafts survive reload, mentions are searchable and replies stay in
       await expect(panel.getByLabel('Search messages', {exact:true})).toBeVisible();
       await panel.getByRole('link', {name:'Full page'}).click();
     }
-    const general = (await home(page)).rooms.find(r => r.kind === 'channel' && r.name === 'general' && !r.private)!;
+    const general = (await home(page)).rooms.find(r => r.kind === 'channel' && r.name === 'General' && !r.private)!;
     await page.getByTestId('messages-room-' + general.id).click();
     const draft = page.getByTestId('message-input');
     await draft.fill(line);
@@ -186,7 +186,7 @@ test('a group can favorite a conversation, react, pin, edit and delete with a vi
   await dialog.getByLabel('Group name (optional)').fill(name);
   await dialog.getByRole('button', {name:'Create group'}).click();
   await page.getByRole('button', {name:'Conversation settings'}).click();
-  await dialog.getByText('Show in Favorites').click();
+  await dialog.getByText('Mark as favorite').click();
   await dialog.getByRole('button', {name:'Save changes'}).click();
   await expect(dialog).toHaveCount(0);
   expect((await home(page)).rooms.find(r => r.name === name)).toMatchObject({favorite:true, private:true, kind:'group'});
@@ -212,4 +212,79 @@ test('a group can favorite a conversation, react, pin, edit and delete with a vi
   await dialog.getByRole('button', {name:'Delete message'}).click();
   await expect(row).toContainText('Message deleted');
   await expect(row).not.toContainText('Cable run checked');
+});
+
+test('Team has four named channels and admins can see staff receipts without sharing their own', async ({page, browser}) => {
+  test.setTimeout(60_000);
+  const staff = await browser.newPage();
+  try {
+    await login(page, 'admin@e2e.test');
+    await page.goto('/messages');
+    const directory = page.getByRole('navigation', { name: 'Conversations' });
+    const team = directory.getByRole('region', {name:'Team'});
+    const channels = team.locator('[data-testid^="messages-room-"]');
+    await expect(channels).toHaveCount(4);
+    expect(await channels.evaluateAll(rows => rows.map(row => row.getAttribute('title'))))
+      .toEqual(['General', 'Announcements', 'Weekly Meeting', 'App Ideas']);
+    await expect(team.locator('.lucide-hash')).toHaveCount(0);
+    for (const name of ['Projects', 'Direct Messages']) await expect(directory.getByRole('region', {name})).toBeVisible();
+
+    const filter = directory.getByLabel('Search messages', {exact:true});
+    await filter.fill('Inventory');
+    await expect(directory.getByRole('button', {name:'Inventory Archived'})).toBeVisible();
+    await filter.press('Escape');
+    await expect(team).toBeVisible();
+
+    const settings = directory.getByRole('button', {name:'Message settings'});
+    const dialog = page.getByRole('dialog');
+    const direct = dialog.getByRole('checkbox', {name:'Direct messages', exact:true});
+    await settings.click();
+    await expect(direct).not.toBeChecked();
+    await expect(dialog.getByRole('checkbox', {name:'Channels and groups'})).not.toBeChecked();
+    await direct.check();
+    await dialog.getByRole('button', {name:'Save changes'}).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await settings.click();
+    await expect(direct).toBeChecked();
+    await direct.uncheck();
+    await dialog.getByRole('button', {name:'Save changes'}).click();
+    await expect(dialog).toHaveCount(0);
+
+    await login(staff, 'tech@e2e.test');
+    const reader = await home(staff);
+    expect(reader.prefs).toMatchObject({receipts:true, channelReceipts:true});
+    const result = await page.request.post('/api/messages/action', {data:{
+      action:'create', kind:'direct', private:true, name:'', members:[reader.me],
+    }});
+    expect(result.ok()).toBeTruthy();
+    const {id:roomId} = await result.json();
+    const key = randomUUID().slice(0,8);
+    for (const [sender, text] of [[page, 'Ready? ' + key], [staff, 'Ready ' + key]] as const) {
+      const response = await sender.request.post('/api/messages/action', {data:{
+        action:'send', post:{roomId, requestId:randomUUID(), text},
+      }});
+      expect(response.ok()).toBeTruthy();
+    }
+    const url = '/messages?room=' + roomId;
+    await staff.goto(url);
+    await expect(staff.getByRole('article').filter({hasText:'Ready? ' + key})).toBeVisible();
+    await page.bringToFront();
+    await page.goto(url);
+    const outgoing = page.locator('article[data-side=outgoing]').filter({hasText:key});
+    const incoming = page.locator('article[data-side=incoming]').filter({hasText:key});
+    const receipt = outgoing.getByRole('button', {name:'Read by Terry Tech'});
+    await expect(receipt).toBeVisible({timeout:10_000});
+    const mine = await outgoing.locator('[data-message-body]').boundingBox();
+    const theirs = await incoming.locator('[data-message-body]').boundingBox();
+    expect(mine!.x).toBeGreaterThan(theirs!.x + theirs!.width);
+    await receipt.click();
+    await expect(page.getByRole('dialog', {name:'Read by'})).toContainText('Terry Tech');
+    await page.keyboard.press('Escape');
+    const [reply] = await search(staff, {q:'Ready ' + key,roomId});
+    await expect.poll(async () => (await home(page)).rooms.find(r => r.id === roomId)?.lastRead).toBeGreaterThanOrEqual(reply.seq);
+    expect((await search(staff, {q:'Ready ' + key,roomId}))[0].readBy).toEqual([]);
+  } finally {
+    await staff.close();
+  }
 });

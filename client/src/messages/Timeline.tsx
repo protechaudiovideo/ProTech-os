@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ArrowDown, Bookmark, Check, CheckCheck, ChevronUp, MessageCircle, MessageSquareReply, Pin } from 'lucide-react';
 import type { ChatHome, Post, Room, SearchInput } from '@shared/messages';
 import { EmptyState } from '@/components/ds/empty-state';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { ApiError } from '@/lib/api';
@@ -44,30 +44,41 @@ function MessageRow({ home, room, message, onThread, refresh, focused }: {
 }) {
   const { gestures, menu, react, busy } = useMessageActions({home, room, message, onThread, refresh});
   const mine = message.authorId === home.me;
-  const initials = message.author.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const time = new Date(message.createdAt);
   const people = (ids: string[]) => ids.map(id => home.people.find(person => person.id === id)?.name ?? 'Former employee').join(', ');
   const receipts = mine && !message.deleted && message.readBy.length > 0;
   const status = receipts ? 'Read by ' + people(message.readBy) : 'Sent';
-  return <article data-message-id={message.id} data-seq={message.seq}
-    className={cn('relative flex min-w-0 gap-3 px-4 py-2', focused ? 'bg-brand-soft' : 'hover:bg-surface-sunk/50')}
+  return <article data-message-id={message.id} data-seq={message.seq} data-side={mine ? 'outgoing' : 'incoming'}
+    className={cn('flex min-w-0 items-start gap-1 px-3 py-1', mine ? 'flex-row-reverse' : 'flex-row',
+      focused && 'bg-brand-soft/50')}
     {...(!message.deleted && gestures)}>
-    <Avatar aria-hidden className="size-8">
-      <AvatarFallback className={cn('text-label', mine ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}>{initials}</AvatarFallback>
-    </Avatar>
-    <LayoutStack space="tight" className="flex-1">
-      <LayoutRow className="pr-8">
-        <span className="text-row font-semibold [overflow-wrap:anywhere]">{message.author}</span>
-        <time className="text-label text-ink-muted" title={time.toLocaleString()} dateTime={message.createdAt}>{clock.format(time)}</time>
-        {mine && !message.deleted && <span role="img" className={receipts ? 'text-brand-ink' : 'text-ink-muted'} aria-label={status} title={status}>
-          {receipts ? <CheckCheck className="size-icon" /> : <Check className="size-icon" />}
-        </span>}
+    <LayoutStack space="tight" className={cn('message-block', mine ? 'items-end' : 'items-start')}>
+      <LayoutRow space="tight" className={cn('max-w-full px-1', mine && 'justify-end')}>
+        {!mine && <span className="mr-1 text-small font-semibold [overflow-wrap:anywhere]">{message.author}</span>}
         {message.pinned && <span role="img" aria-label="Pinned" title="Pinned"><Pin className="size-icon text-brand-ink" /></span>}
         {message.saved && <span role="img" aria-label="Saved" title="Saved"><Bookmark className="size-icon text-brand-ink" /></span>}
+        <time className="text-label text-ink-muted" title={time.toLocaleString()} dateTime={message.createdAt}>{clock.format(time)}</time>
+        {mine && !message.deleted && (receipts ? <Popover>
+          <PopoverTrigger asChild>
+            <Button size="inline" variant="link" aria-label={status} title={status}>
+              <CheckCheck />Read{message.readBy.length > 1 ? ' · ' + message.readBy.length : ''}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" inset="form" aria-label="Read by">
+            <div className="max-h-56 overflow-y-auto text-small [overflow-wrap:anywhere]">
+              <p className="font-semibold">Read by</p>
+              {message.readBy.map(id => <p key={id}>{people([id])}</p>)}
+            </div>
+          </PopoverContent>
+        </Popover> : <span role="img" className="text-ink-muted" aria-label="Sent" title="Sent"><Check className="size-icon" /></span>)}
       </LayoutRow>
       {message.deleted ? <p className="text-small italic text-ink-muted">Message deleted</p> : <>
-        {message.text && <MessageText post={message} people={home.people} />}
-        {message.files.length > 0 && <MessageFiles files={message.files} />}
+        {!!message.text && <div data-message-body className={cn('max-w-full rounded-surface px-3 py-1.5 text-ink',
+          mine ? 'rounded-tr-sm bg-brand-soft' : 'rounded-tl-sm bg-surface-sunk',
+          focused && 'ring-1 ring-brand')}>
+          <MessageText post={message} people={home.people} />
+        </div>}
+        {message.files.length > 0 && <div className="message-attachments"><MessageFiles files={message.files} /></div>}
         {Object.keys(message.reactions).length > 0 && <LayoutRow space="tight">
           {Object.entries(message.reactions).map(([emoji, ids]) => {
             const selected = ids.includes(home.me);
@@ -78,7 +89,6 @@ function MessageRow({ home, room, message, onThread, refresh, focused }: {
             </Button>;
           })}
         </LayoutRow>}
-        <div className="absolute right-3 top-1">{menu}</div>
       </>}
       {onThread && (message.parentId || message.replies > 0) && <div>
         <Button variant="link" size="inline" onClick={() => onThread(message.parentId ?? message.id)}>
@@ -87,6 +97,7 @@ function MessageRow({ home, room, message, onThread, refresh, focused }: {
         </Button>
       </div>}
     </LayoutStack>
+    {!message.deleted && <div className="mt-4 shrink-0">{menu}</div>}
   </article>;
 }
 

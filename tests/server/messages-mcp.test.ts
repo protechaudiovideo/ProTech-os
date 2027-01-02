@@ -80,7 +80,7 @@ it('keeps private text, project rooms, files, and personal state out of discover
   await db.execute(sql`insert into core.chat_files(room_id,owner_id,name,type,size,key,ready,post_id)
     values (${roomId},${staff.id},'PRIVATE attachment','image/jpeg',42,'PRIVATE KEY',true,${id})`);
   const channels = (await call(write,'messages_list')).channels;
-  expect(channels).toEqual([expect.objectContaining({id:roomId,name:'Public shop'})]);
+  expect(channels).toEqual([expect.objectContaining({id:roomId,name:'Public Shop'})]);
   const matches = await call(read,'messages_search',{q:'marker'});
   expect(matches.messages).toEqual([expect.objectContaining({id, text:'Public marker'})]);
   const timeline = await call(write,'messages_read',{roomId, around:id});
@@ -88,6 +88,16 @@ it('keeps private text, project rooms, files, and personal state out of discover
   expect(JSON.stringify([channels, timeline])).not.toMatch(/PRIVATE|members|readBy|saved|files|reactions|mentions|preview/);
   expect((await db.execute(sql`select * from core.chat_prefs`)).rows).toHaveLength(0);
   expect((await db.execute(sql`select * from core.chat_members where room_id=${roomId}`)).rows).toHaveLength(0);
+});
+
+it('lists active titles by default and provides archived history only on request in the directory', async () => {
+  const { p, roomId, write } = await fixture();
+  await roomAction(db,p,{action:'manage',roomId,archived:true});
+  expect((await call(write,'messages_list')).channels).toEqual([]);
+  expect((await call(write,'messages_list',{includeArchived:true})).channels).toEqual([
+    expect.objectContaining({id:roomId, name:'Public Shop', archived:true, canPost:false}),
+  ]);
+  await denied(write,'messages_list',{includeArchived:'yes'});
 });
 
 it('previews without writing, checks exact approval, and makes identical retries safe with a content-free audit', async () => {
@@ -108,7 +118,9 @@ it('previews without writing, checks exact approval, and makes identical retries
   await roomAction(db,p,{action:'manage',roomId,name:'New room name'});
   await denied(write,'messages_send',confirmed);
   expect(await sent()).toHaveLength(0);
-  const approved = {...(await preview(write)).sendInput, confirmSend:true};
+  const updated = await preview(write);
+  expect(updated.channel.name).toBe('New Room Name');
+  const approved = {...updated.sendInput, confirmSend:true};
   const saved = await call(write,'messages_send',approved);
   expect(await call(write,'messages_send',approved)).toEqual(saved);
   expect(await sent()).toEqual([{id:saved.id, body:draft.text}]);

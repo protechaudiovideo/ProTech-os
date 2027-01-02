@@ -8,3 +8,15 @@
 .message-thread { width: min(40%, 26rem); }
 .message-columns[data-collapse] > :first-child { display:none; }
 .message-columns[data-collapse] .message-thread { width:100%; border:0; }
+
+/* Allow long links and originals to shrink in a split thread or quick panel. */
+.message-block {
+  max-width: min(38rem, 86%, calc(100% - var(--spacing-control-prominent)));
+}
+.message-attachments {
+  width: min(18rem, 100%);
+  max-width: 100%;
+}
+.message-block:has(.message-attachments) {
+  width: min(18rem, 100%);
+}

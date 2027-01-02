@@ -158,7 +158,7 @@ async function decide(db: Db, req: Request, input: z.infer<typeof decision>) {
       : null;
     const approvedReplies = messages.map(r => r.message);
     if (workerTokenId && JSON.stringify(approvedReplies).length > 100_000) {
-      throw badRequest('This conversation is too long for a single run. Use Create feature to summarize the change.');
+      throw badRequest('This conversation is too long for a single run. Use New request to summarize the change.');
     }
     const [job] = await tx.insert(jobs).values({
       feedbackId, ownerId, kind: action, clientId: input.clientId, revision: input.revision, instructions,

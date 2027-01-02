@@ -85,9 +85,50 @@ it('syncs read position without regression and isolates preferences, mentions an
   expect(home.rooms[0]).toMatchObject({unread:2,mentions:1,favorite:true,notify:'mute',preview:'Admin: News'});
   expect(home.rooms[0].latest).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
   expect(home.prefs.receipts).toBe(false);
-  expect((await chatHome(db,admin)).prefs).toEqual(defaultPrefs);
+  expect((await chatHome(db,admin)).prefs).toEqual({...defaultPrefs,receipts:false,channelReceipts:false});
   expect((await chatHome(db,admin)).people.find(u=>u.id===tech.userId)?.online).toBe(true);
   for (const seq of [2,1]) await roomAction(db,tech,{action:'read',roomId,seq});
   await expect(roomAction(db,tech,{action:'read',roomId,seq:999})).rejects.toMatchObject({status:400});
   expect(await requireRoom(db,tech,roomId)).toMatchObject({lastRead:2,unread:0,mentions:0,favorite:true,notify:'mute'});
+});
+
+it('uses readable team and project titles without changing participant names or acronyms', async () => {
+  const manager = await staff('Lead','project_manager'), tech = await staff('eBay');
+  const roomId = await channel(manager,'#weekly-meeting');
+  expect((await requireRoom(db,tech,roomId)).name).toBe('Weekly Meeting');
+  await expect(channel(manager,'WEEKLY MEETING')).rejects.toMatchObject({status:409});
+  await expect(channel(manager,'# #')).rejects.toMatchObject({status:400});
+  await roomAction(db,manager,{action:'manage',roomId,name:'ProTech HDMI and iPad'});
+  expect((await requireRoom(db,tech,roomId)).name).toBe('ProTech HDMI And iPad');
+  const project = await roomAction(db,manager,{action:'create',kind:'project',name:'Smith-Jones rack #2',private:true,members:[tech.userId]});
+  expect((await requireRoom(db,tech,project.id)).name).toBe('Smith-Jones Rack #2');
+  const direct = await roomAction(db,manager,{action:'create',kind:'direct',name:'',private:true,members:[tech.userId]});
+  expect((await requireRoom(db,manager,direct.id)).name).toBe('eBay');
+});
+
+it('reads older slugs without changing stored history and rejects colliding titles', async () => {
+  const admin = await staff('Owner','admin');
+  const {rows:[{id}]} = await db.execute<{id:string}>(sql`insert into core.chat_rooms(kind,name) values ('channel','team-news') returning id`);
+  expect((await chatHome(db,admin)).rooms[0].name).toBe('Team News');
+  await expect(channel(admin,'Team News')).rejects.toMatchObject({status:409});
+  const other = await channel(admin,'Quick Notes');
+  await expect(roomAction(db,admin,{action:'manage',roomId:other,name:'Team News'})).rejects.toMatchObject({status:409});
+  await roomAction(db,admin,{action:'manage',roomId:id,archived:true});
+  expect((await db.execute(sql`select name from core.chat_rooms where id=${id}`)).rows[0].name).toBe('team-news');
+  await channel(admin,'Team News');
+  await expect(roomAction(db,admin,{action:'manage',roomId:id,archived:false})).rejects.toMatchObject({status:409});
+});
+
+it('defaults to sharing receipts for staff only and respects each saved choice',async () => {
+  const admin = await staff('Admin','admin'), tech = await staff('Field');
+  expect((await chatHome(db,admin)).prefs).toMatchObject({receipts:false,channelReceipts:false});
+  expect((await chatHome(db,tech)).prefs).toMatchObject({receipts:true,channelReceipts:true});
+  // An older account or a promoted employee may have saved both flags already.
+  await db.execute(sql`update core.chat_prefs set prefs='{"receipts":true,"channelReceipts":true,"notifyDM":false}'
+    where user_id=${admin.userId}`);
+  expect((await chatHome(db,admin)).prefs).toMatchObject({receipts:false,channelReceipts:false,notifyDM:false});
+  await roomAction(db,admin,{action:'prefs',prefs:{...defaultPrefs,receipts:true,channelReceipts:false}});
+  await roomAction(db,tech,{action:'prefs',prefs:{...defaultPrefs,receipts:false,channelReceipts:true}});
+  expect((await chatHome(db,admin)).prefs).toMatchObject({receipts:true,channelReceipts:false});
+  expect((await chatHome(db,tech)).prefs).toMatchObject({receipts:false,channelReceipts:true});
 });

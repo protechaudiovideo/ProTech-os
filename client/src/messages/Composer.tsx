@@ -207,7 +207,7 @@ function Editor({ home, room, parentId, onSent, draftKey }: Props & { draftKey: 
   const picker = useRef<HTMLInputElement>(null);
   const inFlight = useRef<AbortController | null>(null);
   const menu = useId();
-  const target = parentId ? 'Reply in thread' : 'Message ' + (['channel', 'project'].includes(room.kind) ? '#' : '') + room.name;
+  const target = parentId ? 'Reply in thread' : 'Message ' + room.name;
   const missing = files.some(item => !item.source && !item.uploaded);
   const ready = !busy && !missing && !recording && !!(text.trim() || files.length);
   const people = home.people.filter(p => p.id !== home.me && room.members.includes(p.id));

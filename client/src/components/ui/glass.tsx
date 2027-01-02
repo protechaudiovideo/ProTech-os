@@ -16,6 +16,36 @@ export function NoGlass({ children }: { children: React.ReactNode }) {
   return <GlassAllowedContext.Provider value={false}>{children}</GlassAllowedContext.Provider>;
 }
 
+const glassKey = 'protech-glass';
+const glassChanged = 'protech-glass-change';
+function subscribeGlass(onChange: () => void) {
+  window.addEventListener(glassChanged, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(glassChanged, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+function readGlassPreference() {
+  try { return localStorage.getItem(glassKey); }
+  catch { return null; }
+}
+
+export function useSolidSurfaces() {
+  return React.useSyncExternalStore(subscribeGlass, readGlassPreference) === 'off';
+}
+
+export function setSolidSurfaces(solid: boolean) {
+  if (solid) localStorage.setItem(glassKey, 'off');
+  else localStorage.removeItem(glassKey); // Resume automatic hardware and accessibility checks.
+  window.dispatchEvent(new Event(glassChanged));
+}
+
+export function GlassPreference({ solid, children }: { solid: boolean; children: React.ReactNode }) {
+  return <GlassAllowedContext.Provider value={!solid}>{children}</GlassAllowedContext.Provider>;
+}
+
 let capable: boolean | undefined;
 /**
  * Whether this device draws glass: WebGL2 on a real GPU. A software renderer (SwiftShader, llvmpipe: a browser with
@@ -24,13 +54,9 @@ let capable: boolean | undefined;
  * a device, 'on' forces it (for checks of the kit's own fallback and of speed).
  */
 export function glassCapable(): boolean {
+  const pref = readGlassPreference();
+  if (pref === 'off' || pref === 'on') return pref === 'on';
   if (capable !== undefined) return capable;
-  try {
-    const pref = localStorage.getItem('protech-glass');
-    if (pref === 'off' || pref === 'on') return (capable = pref === 'on');
-  } catch {
-    // No storage: decide from the device.
-  }
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return (capable = false);

@@ -118,6 +118,7 @@ export function SearchResults({ home, input, onSelect, clear }: {
       {matches.map(room => <Button key={room.id} surface="index-row" onClick={() => onSelect(room.id)}>
         {room.private && <LockKeyhole aria-label="Private" className="size-icon shrink-0" />}
         <span className="truncate">{room.name}</span>
+        {room.archived && <span className="shrink-0 text-label text-ink-muted">Archived</span>}
       </Button>)}
     </section>}
     {waiting || results.isPending ? <p className="p-2 text-small text-ink-muted" role="status">Searching…</p>
@@ -132,7 +133,7 @@ export function SearchResults({ home, input, onSelect, clear }: {
               <span className="min-w-0 flex-1 truncate text-row">{post.author}</span>
               <time className="shrink-0 text-label text-ink-muted" dateTime={post.createdAt}>{dateLabel.format(new Date(post.createdAt))}</time>
             </span>
-            <span className="block truncate text-small text-ink-muted">{rooms.get(post.roomId)?.name}</span>
+            <span className="block truncate text-small text-ink-muted">{rooms.get(post.roomId)?.name}{rooms.get(post.roomId)?.archived && ' · Archived'}</span>
             {post.text && <span className="line-clamp-3 font-normal [overflow-wrap:anywhere]">{post.text}</span>}
             {post.files.length > 0 && <span className="block truncate text-small text-ink-muted">
               <Paperclip className="inline size-icon" aria-label="Attachments" /> {post.files.map(f => f.name).join(', ')}

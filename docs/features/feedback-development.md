@@ -1,8 +1,10 @@
 # Development from Feedback
 
-Ben can open **Give feedback → View feedback** and choose a request, or tap **Create feature** to save a new one. Dictation works in the description and optional instructions. Leave out credentials, customer records and payment details.
+Ben can open **Give feedback → View feedback** and choose a request, or tap **New request** to save a new one. Dictation works in the description and optional instructions. Leave out credentials, customer records and payment details.
 
-- **Plan** asks Codex to inspect a clean copy of the application and return a private plan. It cannot publish changes.
+The inbox opens on **Needs review**. Search by message, app or sender. Each tab counts matching requests across all pages. The group date and time reflect the latest activity. Select the request to open the conversation. **Mark reviewed** moves it to **Reviewed** and **Reopen** brings it back. Neither sends a reply. Sender follow-ups return to review. A finished plan or a request for input also returns to the owner’s review queue.
+
+- **Request plan** asks Codex to inspect a clean copy of the application and return a private plan. It cannot publish changes.
 - **Approve & build** is available directly on eligible rows in the owner’s Feedback list. Review the request, replies and any current plan in the confirmation window. Add optional instructions or cancel without starting work. Confirming starts a separate Codex thread on the development Mac. Eligible changes that pass testing can go live automatically.
 - **Decline** records a private decision. **Reply** remains a separate message to the author.
 

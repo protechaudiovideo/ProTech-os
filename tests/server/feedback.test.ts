@@ -32,7 +32,7 @@ it('attributes feedback to the signed-in staff member and keeps the inbox privat
   expect(recent.headers['cache-control']).toContain('no-store');
   expect(recent.body.items.map((item: { id: string }) => item.id)).toEqual([second.id]);
   expect((await admin.get(inbox + '?limit=1&offset=1').expect(200)).body).toEqual({
-    items: [{ ...body, id: first.id, createdAt: first.createdAt, authorName: author.name, reviewed: false, replyCount: 0 }],
+    items: [{ ...body, id: first.id, createdAt: first.createdAt, activityAt: first.createdAt, latestReplyByAuthor: false, authorName: author.name, reviewed: false, replyCount: 0 }],
     total: 2, unreviewed: 2,
   });
   for (const query of ['limit=0', 'limit=101', 'offset=-1', 'offset=1&offset=2']) {
@@ -52,6 +52,35 @@ it('attributes feedback to the signed-in staff member and keeps the inbox privat
   expect(rows).toHaveLength(3);
   expect(rows).toContainEqual(expect.objectContaining({ actorUserId: author.id, action: 'feedback.submitted' }));
   expect(JSON.stringify(rows)).not.toContain(body.message);
+});
+
+it('filters the admin inbox before paging and counts both tabs within a literal search', async () => {
+  const staff = await loggedIn((await createUser({ email: 'field@example.test', role: 'technician', name: 'Alex Fox' })).email);
+  const admin = await loggedIn((await createUser({ email: 'review@example.test', role: 'admin' })).email);
+  const first = (await staff.post('/api/feedback').send(body).expect(201)).body;
+  const second = (await staff.post('/api/feedback').send({ app: 'Inventory', message: 'Add 12% to project _labels.' }).expect(201)).body;
+  await admin.post('/api/feedback').send({ app: 'Photos', message: 'Upload' }).expect(201);
+  await admin.patch(inbox + '/' + first.id).send({ reviewed: true }).expect(200);
+  const list = async (query: object) => (await admin.get(inbox).query(query).expect(200)).body;
+  expect(await list({ search: ' PROJECT ', reviewed: true, limit: 1 })).toMatchObject({
+    total: 2, unreviewed: 1, items: [{ id: first.id, reviewed: true }],
+  });
+  expect(await list({ search: 'Alex Fox', reviewed: false })).toMatchObject({
+    total: 2, unreviewed: 1, items: [{ id: second.id, reviewed: false }],
+  });
+  expect(await list({ search: 'project', reviewed: true, offset: 1 })).toEqual({ total: 2, unreviewed: 1, items: [] });
+  for (const search of ['12', '%', '_', 'invENTory']) {
+    expect(await list({ search })).toMatchObject({ total: 1, items: [{ id: second.id }] });
+  }
+  for (const query of [{ reviewed: 'yes' }, { reviewed: 1 }, { search: 'x'.repeat(201) }]) {
+    await admin.get(inbox).query(query).expect(400);
+  }
+  await staff.get(inbox).query({ search: 'Photos' }).expect(403);
+  await staff.get('/api/feedback').query({ reviewed: true }).expect(400);
+  const response = (await admin.post('/api/feedback/' + first.id + '/replies').send({ message: 'Which phone?', clientId: randomUUID() }).expect(201)).body;
+  expect(await list({ limit: 1 })).toMatchObject({ items: [{ id: first.id, activityAt: response.createdAt, latestReplyByAuthor: false }] });
+  const answer = (await staff.post('/api/feedback/' + first.id + '/replies').send({ message: 'iPhone', clientId: randomUUID() }).expect(201)).body;
+  expect(await list({ reviewed: false, limit: 1 })).toMatchObject({ items: [{ id: first.id, activityAt: answer.createdAt, latestReplyByAuthor: true }] });
 });
 
 it('requires explicit feedback scopes for tools and admin access to read or change review state', async () => {
@@ -81,6 +110,11 @@ it('requires explicit feedback scopes for tools and admin access to read or chan
   expect((await use(reader, 'list').send({}).expect(200)).body.result.items)
     .toMatchObject([{ id, ...body, authorName: 'Contributor', reviewed: false }]);
   await use(editor, 'set_reviewed').send({ id, reviewed: true }).expect(200);
+  expect((await use(reader, 'list').send({ reviewed: false, search: 'Contri' }).expect(200)).body.result)
+    .toEqual({ total: 1, unreviewed: 0, items: [] });
+  expect((await use(reader, 'list').send({ reviewed: true, search: 'ROOM' }).expect(200)).body.result.items)
+    .toMatchObject([{ id, reviewed: true, activityAt: expect.any(String), latestReplyByAuthor: false }]);
+  await use(reader, 'list').send({ reviewed: 'true' }).expect(400);
   expect(await db.select().from(staffFeedback)).toMatchObject([{ id, authorId: field.bot.id, reviewed: true }]);
   const question = { id, clientId: randomUUID(), message: 'Which phone did you use?' };
   await request(app).post('/api/feedback/' + id + '/replies').set('Authorization', 'Bearer ' + editor)

@@ -1,6 +1,9 @@
+@reference "tailwindcss/theme.css";
+
 :root { --page-tools-height: 56px; }
 [data-slot="sidebar-inset"]:has(> .pilot-slot) { container: pilot / inline-size; }
 .pilot-app { font-size: 15px; font-weight: 600; }
+.page-context { display: contents; }
 .pilot-sections { display: none; }
 .pilot-trigger, .pilot-sections a { display: inline-flex; align-items: center; gap: 5px; }
 .pilot-trigger[data-state="open"] svg { transform: rotate(180deg); }
@@ -84,19 +87,39 @@
     .pilot-action > :is(button,a) span span { display: none; }
   }
   @container pilot (min-width: 790px) {
-    .pilot-row:not(.universal-row) h1 > span { display: inline; }
-    .pilot-row h1 .pilot-trigger { display: none; }
-    .pilot-sections {
+    /* Measure the remaining room after back, search and actions. Long detail
+       titles can put the links just below them without moving the tools. */
+    .page-context:has(.pilot-sections) {
       display: flex;
-      gap: 2px;
+      container: page-context / inline-size;
+      flex: 1 1 30%;
+      min-width: 0;
+      flex-wrap: wrap;
       align-items: center;
-      margin-left: 12px;
-      color: hsl(var(--ink-muted));
-      font-size: 13px;
-      font-weight: 500;
+      column-gap: calc(4 * var(--spacing));
     }
     .pilot-sections :is(a,button) { height: 30px; border-radius: 999px; padding-inline: 10px; }
     .pilot-sections :is(a,button):hover { color: hsl(var(--ink)); background: hsl(var(--ink) / .05); }
     .pilot-sections [aria-current] { color: hsl(var(--brand)); background: hsl(var(--brand) / .13); }
+    @container pilot (max-width: theme(--container-6xl)) {
+      .pilot-row:has(.pilot-sections) { column-gap: calc(2 * var(--spacing)); }
+      .pilot-row:has(.pilot-sections) .pilot-search {
+        flex-basis: clamp(13rem, 100cqi - 51rem, 15.75rem);
+      }
+    }
+  }
+  @container page-context (min-width: 30rem) { /* design-exception: Documents wraps with 463px left, while Staging fits with 499px. */
+    .pilot-row:not(.universal-row) h1 > span { display: inline; }
+    .pilot-row h1 .pilot-trigger, .pilot-row.universal-row .section-picker { display: none; }
+    .page-context > :is(h1, .universal-heading) { margin-right: 0; }
+    .pilot-sections {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      align-items: center;
+      color: hsl(var(--ink-muted));
+      font-size: 13px;
+      font-weight: 500;
+    }
   }
 }

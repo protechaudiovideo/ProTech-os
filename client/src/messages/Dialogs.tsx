@@ -176,7 +176,7 @@ export function RoomDialog({ home, room, ...props }: Props & { room: Room }) {
       {archive && <p className="text-small text-ink-muted">{room.archived ? 'People can post here again.' : 'Keep the history and stop new messages for everyone.'}</p>}
     </> : <>
       <label className="flex items-center gap-2 text-control">
-        <Checkbox checked={favorite} onCheckedChange={setFavorite} />Show in Favorites
+        <Checkbox checked={favorite} onCheckedChange={setFavorite} />Mark as favorite
       </label>
       <FieldStack>
         <Label htmlFor={id}>Notifications</Label>
@@ -196,8 +196,11 @@ export function RoomDialog({ home, room, ...props }: Props & { room: Room }) {
 
 const notices = [
   ['notifyDM', 'Direct and group messages'], ['notifyMentions', 'Mentions'],
-  ['notifyReplies', 'Thread replies'], ['notifyReactions', 'Reactions in the app'], ['receipts', 'Read receipts in direct messages'],
-  ['channelReceipts', 'Read receipts in channels and groups'],
+  ['notifyReplies', 'Thread replies'], ['notifyReactions', 'Reactions in the app'],
+] as const;
+const sharing = [
+  ['receipts', 'Direct messages'],
+  ['channelReceipts', 'Channels and groups'],
 ] as const;
 
 export function MessagePreferences({ home, ...props }: Props) {
@@ -205,7 +208,7 @@ export function MessagePreferences({ home, ...props }: Props) {
   const [prefs, set] = useState<ChatPrefs>(home.prefs);
   const [quiet, setQuiet] = useState(!!prefs.quietStart);
   const invalid = quiet && (!prefs.quietStart || !prefs.quietEnd || prefs.quietStart === prefs.quietEnd);
-  return <ConversationForm {...props} me={home.me} title="Message settings" description="Choose your alerts and when to pause them."
+  return <ConversationForm {...props} me={home.me} title="Message settings" description="Choose your alerts and who can see read receipts."
     problem={invalid ? 'Choose different start and end times.' : undefined}
     action={{ action: 'prefs', prefs: quiet ? prefs : { ...prefs, quietStart: null, quietEnd: null } }} submit="Save changes">
     {notices.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-control">
@@ -220,6 +223,13 @@ export function MessagePreferences({ home, ...props }: Props) {
         <Input type="time" id={id + key} value={prefs[key] ?? ''} required onChange={e => set({ ...prefs, [key]: e.target.value })} />
       </FieldStack>)}
     </div>}
+    <fieldset className="space-y-2 border-t border-line">
+      <legend className="pr-2 text-control font-semibold">Share read receipts</legend>
+      <p className="text-small text-ink-muted">Only the sender can see that you read a message. You can still see others’ receipts when yours are off.</p>
+      {sharing.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-control">
+        <Checkbox checked={!!prefs[key]} onCheckedChange={value => set({ ...prefs, [key]: value })} />{label}
+      </label>)}
+    </fieldset>
     <p className="text-small text-ink-muted">For phone alerts, also enable push in <Button asChild variant="link" size="inline"><a href="/settings/notifications">Notification settings</a></Button>.</p>
   </ConversationForm>;
 }

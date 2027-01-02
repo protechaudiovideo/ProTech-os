@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { ChatAction, ChatHome, ChatPerson, ChatPrefs, Room } from '@shared/messages';
+import { receiptDefaults, receiptSettings, savedPreferences } from '@shared/message-receipts';
 import { auditLog } from '@shared/schema';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
@@ -8,7 +9,7 @@ import { readReactionAlerts } from './alerts';
 
 export const defaultPrefs: ChatPrefs = {
   quietStart: null, quietEnd: null, notifyDM: true, notifyMentions: true,
-  notifyReplies: true, notifyReactions: false, receipts: true, channelReceipts: false,
+  notifyReplies: true, notifyReactions: false, ...receiptDefaults(false),
 };
 
 type RoomAction = Extract<ChatAction, { action: 'create'|'manage'|'room'|'prefs'|'read' }>;
@@ -85,7 +86,9 @@ async function rooms(db: Db, p: Principal, id?: string): Promise<Room[]> {
       ${id === undefined ? sql`` : sql`and r.id=${id}`}
     order by recent.created_at desc nulls last, lower(r.name),r.id`);
   return rows.map(({owner,latest,...room}) => ({
-    ...room, latest:latest ? new Date(latest).toISOString() : null,
+    ...room,
+    name: room.kind === 'channel' || room.kind === 'project' ? channelTitle(room.name) : room.name,
+    latest:latest ? new Date(latest).toISOString() : null,
     canManage: (room.kind === 'channel' || room.kind === 'project') && manager(p) && (p.isAdmin || p.userId === owner),
     canPost: !room.archived && (!room.announcement || manager(p)) &&
       (room.kind !== 'direct' || room.members.length === 2) &&
@@ -130,16 +133,34 @@ export async function chatHome(db: Db, p: Principal, activeRoom?: string): Promi
   const self = rows.find(row => row.id === p.userId);
   if (!self) throw forbidden();
   return {
-    me:p.userId, manager:manager(p), admin:p.isAdmin, rooms:list, prefs:{ ...defaultPrefs,...self.prefs },
+    me:p.userId, manager:manager(p), admin:p.isAdmin, rooms:list, prefs:{ ...defaultPrefs, ...receiptSettings(p.isAdmin,self.prefs) },
     people:rows.map(({id,name,online}) => ({id,name,online})),
   };
 }
 
-function roomName(raw: string, optional = false) {
-  const name = raw.trim().replace(/^#+/,'').trim();
-  if (!name && !optional) throw badRequest('Enter a conversation name.');
+// Keep deliberate casing (ProTech, iPad, HDMI) and hyphenated names. Only
+// lowercase slugs use hyphens as spaces. A suffix like "Rack #2" is meaningful.
+function channelTitle(raw: string) {
+  const value = raw.replace(/^[ #]+/, '').trim();
+  const words = /^[\p{Ll}\d]+(?:-[\p{Ll}\d]+)+$/u.test(value) ? value.replaceAll('-', ' ') : value;
+  return words.replace(/\S+/gu, word => /\p{Lu}/u.test(word) ? word : word.replace(/^\p{Ll}/u, first => first.toUpperCase()));
+}
+
+function roomName(raw: string, group = false) {
+  const name = group ? raw.trim().replace(/^#+/,'').trim() : channelTitle(raw);
+  if (!name && !group) throw badRequest('Enter a conversation name.');
   if (name.length > 80 || /[\0-\x1F\x7F]/.test(name)) throw badRequest('Use a single line of up to 80 characters.');
   return name;
+}
+
+// Older custom rooms can still have a slug in storage. Compare their displayed
+// titles too. The unique index handles concurrent inserts of the same name.
+async function checkPublicTitle(db: Db, name: string, except?: string) {
+  const {rows} = await db.execute<{name:string}>(sql`select name from core.chat_rooms
+    where kind='channel' and not private and not archived ${except ? sql`and id<>${except}` : sql``}`);
+  if (rows.some(r => channelTitle(r.name).toLowerCase() === name.toLowerCase())) {
+    throw conflict('A public channel with this name already exists.');
+  }
 }
 
 async function participants(db: Db, p: Principal, ids: string[]) {
@@ -165,6 +186,7 @@ async function createRoom(db: Db, p: Principal, a: Extract<RoomAction,{action:'c
   if (a.announcement && kind !== 'channel') throw badRequest('Only channels can be announcement channels.');
   const restricted = kind !== 'channel' || a.private;
   const name = kind === 'direct' ? '' : roomName(a.name,kind === 'group');
+  if (!restricted) await checkPublicTitle(db,name);
   const members = restricted ? await participants(db,p,a.members) : [];
   if (kind === 'direct' && members.length !== 2) throw badRequest('Choose one employee.');
   if (kind === 'group' && members.length < 3) throw badRequest('Choose at least two other employees.');
@@ -190,6 +212,8 @@ async function createRoom(db: Db, p: Principal, a: Extract<RoomAction,{action:'c
 async function manageRoom(db: Db, p: Principal, room: Room, a: Extract<RoomAction,{action:'manage'}>) {
   if (!room.canManage) throw forbidden();
   if (a.announcement && room.kind !== 'channel') throw badRequest('Only channels can be announcement channels.');
+  const name = a.name === undefined ? undefined : roomName(a.name);
+  if (!room.private && !(a.archived ?? room.archived)) await checkPublicTitle(db,name ?? room.name,room.id);
   if (a.members) {
     if (!room.private) throw badRequest('Public channels include all employees.');
     const ids = await participants(db,p,a.members);
@@ -199,7 +223,7 @@ async function manageRoom(db: Db, p: Principal, room: Room, a: Extract<RoomActio
     await replaceMembers(db,room.id,ids);
   }
   await db.execute(sql`update core.chat_rooms set
-    name=${a.name === undefined ? room.name : roomName(a.name)},
+    name=coalesce(${name ?? null},name),
     archived=${a.archived ?? room.archived}, announcement=${a.announcement ?? room.announcement}
     where id=${room.id}`);
   await chatAudit(db,p,'manage',room.id);
@@ -216,7 +240,7 @@ export async function roomAction(db: Db, p: Principal, a: RoomAction): Promise<{
         (!time.test(quietStart ?? '') || !time.test(quietEnd ?? '') || quietStart === quietEnd)) {
         throw badRequest('Choose a start and end time for quiet hours.');
       }
-      await tx.execute(sql`insert into core.chat_prefs(user_id,prefs) values (${p.userId},${JSON.stringify(a.prefs)}::jsonb)
+      await tx.execute(sql`insert into core.chat_prefs(user_id,prefs) values (${p.userId},${JSON.stringify(savedPreferences(p.isAdmin,a.prefs))}::jsonb)
         on conflict (user_id) do update set prefs=excluded.prefs`);
       await chatAudit(tx,p,'prefs',p.userId);
       return {id:p.userId};

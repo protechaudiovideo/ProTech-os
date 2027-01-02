@@ -202,7 +202,7 @@ function Invoices() {
   );
 }
 
-function ReminderSettings({ admin }: { admin: boolean }) {
+export function ReminderSettings({ admin }: { admin: boolean }) {
   const act = useAct();
   const { data, error, refetch } = useQuery<MoneySettings>({ queryKey: ['/api/money/settings'] });
   const [draft, setDraft] = useState<MoneySettings | null>(null);

@@ -45,6 +45,7 @@ export function backTarget(path: string): string | null {
   const url = path.split('#', 1)[0];
   const search = url.indexOf('?');
   const query = new URLSearchParams(search < 0 ? '' : url.slice(search));
+  if (page === '/settings/finance' && ['payments', 'reminders'].includes(query.get('section') ?? '')) return page;
   if (page === '/messages' && query.has('room')) {
     return query.has('thread') ? '/messages?room=' + encodeURIComponent(query.get('room')!) : '/messages';
   }
