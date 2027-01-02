@@ -9,7 +9,10 @@ import { UpcomingProjects } from '@/components/upcoming-projects';
 import { TodayDecisions } from './today-decisions';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronRight, CircleCheck, ExternalLink, TriangleAlert } from 'lucide-react';
+import { TodayHeading, TodayPanel } from '@/components/today-panel';
+import { groupedRows, listSurface, rowDividers, rowPad, rowTitle } from '@/components/ui/collection-styles';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,16 +20,10 @@ import { PageHeader } from '@/components/page-chrome';
 import { cn } from '@/lib/utils';
 import { directionsUrl } from '@/lib/directions';
 import { CallsToMake } from './crm/calls-to-make';
-import type { TodayCard, TodayCardItem, TodayTone, TodayView } from '@shared/today';
+import type { TodayCard, TodayCardItem, TodayView } from '@shared/today';
 
 const longDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
 const external = (href: string) => /^https?:\/\//i.test(href);
-
-const toneText: Record<TodayTone, string> = {
-  default: 'text-ink-muted',
-  attention: 'text-warn',
-  good: 'text-ok',
-};
 
 /** A ProTech OS link, or an outside one (maps) in a new tab. */
 function SmartLink({ href, children, ...rest }: { href: string; className?: string; children: ReactNode } & Record<string, unknown>) {
@@ -40,103 +37,143 @@ function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
     ? directionsUrl(item.subtitle) : null;
   const body = (
     <>
-      <span aria-hidden className={cn('mt-[7px] size-2 shrink-0 rounded-full', item.tone === 'attention' ? 'bg-warn' : item.tone === 'good' ? 'bg-ok' : 'bg-ink-muted/40')} />
       <span className="min-w-0 flex-1">
-        <span className={cn('block break-words text-[15px] font-medium leading-[22px]', directions ? 'text-brand' : 'text-ink')}>{item.title}</span>
-        {item.subtitle && <span className={cn('block break-words text-small', directions ? 'text-brand' : 'text-ink-muted')}>{item.subtitle}</span>}
+        <span className={cn('block', rowTitle, directions && 'text-brand')}>{item.title}</span>
+        {item.subtitle && <span className={cn('block text-small tabular-nums', directions ? 'text-brand' : 'text-ink-muted')}>{item.subtitle}</span>}
       </span>
-      {item.badge && <StatusBadge tone={item.tone === 'attention' ? 'warn' : item.tone === 'good' ? 'ok' : 'neutral'} dot={false} className="mt-0.5">{item.badge}</StatusBadge>}
-      {item.href && (external(item.href) ? <ExternalLink className="mt-1 size-3.5 shrink-0 text-ink-muted" /> : <ChevronRight className="mt-1 size-4 shrink-0 text-ink-muted/70" />)}
+      {item.badge ? (
+        <StatusBadge tone={item.tone === 'attention' ? 'warn' : item.tone === 'good' ? 'ok' : 'neutral'}
+          dot={false} wrap className="max-w-[40%] text-right tabular-nums">{item.badge}</StatusBadge>
+      ) : item.tone === 'attention' ? <TriangleAlert aria-label="Needs attention" className="size-icon shrink-0 text-warn" />
+        : item.tone === 'good' ? <CircleCheck aria-label="Complete" className="size-icon shrink-0 text-ok" /> : null}
+      {item.href && (external(item.href) ? <ExternalLink aria-hidden className="size-icon shrink-0 text-ink-muted" /> : <ChevronRight aria-hidden className="size-icon shrink-0 text-ink-muted" />)}
     </>
   );
-  const cls = 'flex min-h-11 items-start gap-3 px-4 py-2.5';
+  const cls = cn(rowPad, 'flex min-h-control-row items-center gap-2');
   return (
     <li data-testid={`today-item-${cardId}-${item.id}`}>
-      {item.href ? <SmartLink href={directions ?? item.href} title={directions ? 'Directions in Google Maps' : undefined} className={cn(cls, 'hover:bg-surface-sunk/60 active:bg-surface-sunk')}>{body}</SmartLink> : <div className={cls}>{body}</div>}
+      {item.href ? <SmartLink href={directions ?? item.href} title={directions ? 'Directions in Google Maps' : undefined}
+        className={cn(cls, 'hover:bg-surface-sunk/60 active:bg-surface-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand')}>{body}</SmartLink>
+        : <div className={cls}>{body}</div>}
     </li>
   );
 }
 
-/** One card from the server, drawn as a grouped section: a small header (title, count, link), then plain rows. */
+function CardLink({ card }: { card: TodayCard }) {
+  if (!card.href) return null;
+  return (
+    <Button asChild size="sm" variant="ghost" tone="brand" inset="flush" className="max-w-full whitespace-normal"
+      data-testid={`link-today-${card.id}`}>
+      <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight aria-hidden /></SmartLink>
+    </Button>
+  );
+}
+
+// Only generic empty cards can share a list. Interactive providers have
+// controls of their own even when they return no items.
+function groupCards(cards: TodayCard[]) {
+  const groups: (TodayCard | TodayCard[])[] = [];
+  const empty: TodayCard[] = [];
+  function flush() {
+    // Balance the final four checks as two pairs to avoid an isolated row.
+    while (empty.length) groups.push(empty.splice(0, empty.length === 4 ? 2 : 3));
+  }
+  for (const card of cards) {
+    const interactive = ['calls-to-make', 'proposal-calls', 'quality-examples'].includes(card.id);
+    if (!interactive && !card.error && !card.items.length && card.empty && !card.summary && !card.action && !card.count) {
+      empty.push(card);
+    } else {
+      flush();
+      groups.push(card);
+    }
+  }
+  flush();
+  return groups;
+}
+
+function QuietChecks({ cards }: { cards: TodayCard[] }) {
+  return (
+    <div data-glass-off="" className={cn(groupedRows, 'min-w-0 grow basis-xs rounded-surface')}>
+      {cards.map(card => (
+        <section key={card.id} data-testid={`card-today-${card.id}`}
+          className="flex min-w-0 items-start gap-2 px-3 [overflow-wrap:anywhere]">
+          <details className="min-w-0 flex-1">
+            <DisclosureSummary density="row" className="focus-visible:-outline-offset-2" contentClassName="flex-initial">
+              {card.title}
+              {card.count != null && <span className="ml-2 tabular-nums text-ink-muted" data-testid={`text-today-count-${card.id}`}>{card.count}</span>}
+            </DisclosureSummary>
+            <p className="pb-2 text-small text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
+          </details>
+          {card.href && <div className="flex min-h-control-row max-w-1/2 items-center"><CardLink card={card} /></div>}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function TodayCardView({ card, crew }: { card: TodayCard; crew?: ReactNode }) {
-  const tone = card.tone ?? 'default';
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? card.items : card.items.slice(0, 6);
-  // A card that is only a status and one action (the clock card: "Not clocked in" · Clock in) is one clean row: the
-  // title and its line on the left, a small button on the right, with no box inside the section (D-51).
-  if (!card.items.length && !card.empty && card.action && !card.href && card.count == null) {
+  if (card.error) {
     return (
-      <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
-        <div data-glass-off="" className={cn('flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5', crew && 'max-md:gap-2 max-md:px-3')}>
-          <div className="min-w-0 flex-1">
-            <h2 className={cn('break-words text-[15px] font-semibold leading-[22px]', tone === 'default' ? 'text-ink' : toneText[tone])}>{card.title}</h2>
-            {crew}
-            {card.summary && !(crew && tone === 'default') && <p className="break-words text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
+      <TodayPanel card={card}>
+        <div role="alert" className="flex items-start gap-2 px-3 py-2">
+          <TriangleAlert aria-hidden className="mt-1 size-icon shrink-0 text-danger" />
+          <div>
+            <h2 className="text-body-strong">{card.title}</h2>
+            <p data-testid={`text-today-empty-${card.id}`} className="text-small text-ink-muted">{card.empty}</p>
           </div>
-          <Button asChild size="sm" className="shrink-0" data-testid={`button-today-action-${card.id}`}>
-            <SmartLink href={card.action.href}>{card.action.label}</SmartLink>
-          </Button>
         </div>
-      </section>
+      </TodayPanel>
     );
   }
-  if (!card.items.length && card.empty && !card.summary && !card.action && !card.count) {
+  const action = card.action && (
+    <Button asChild variant={card.id === 'clock' ? 'default' : 'secondary'} size="sm" className="max-w-full whitespace-normal"
+      data-testid={`button-today-action-${card.id}`}>
+      <SmartLink href={card.action.href}>{card.action.label}</SmartLink>
+    </Button>
+  );
+  if (!card.items.length && !card.empty && card.action && !card.href && card.count == null) {
     return (
-      <section data-testid={`card-today-${card.id}`} className={cn('flex min-w-0 items-start gap-1 border-b border-line', card.wide && 'md:col-span-2')}>
-        <details className="min-w-0 flex-1">
-          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
-            {card.title} <span className="ml-1 tabular-nums text-ink-muted" data-testid={`text-today-count-${card.id}`}>{card.count ?? 0}</span>
-          </summary>
-          <p className="pb-3 text-sm text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
-        </details>
-        {card.href && <Button asChild variant="ghost" tone="brand" className="max-w-[52%] whitespace-normal" data-testid={`link-today-${card.id}`}>
-          <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight /></SmartLink>
-        </Button>}
-      </section>
+      <TodayPanel card={card}>
+        <div className="flex min-h-14 items-center gap-2 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <h2 className={cn('text-heading', card.tone === 'good' && 'text-ok', card.tone === 'attention' && 'text-warn')}>{card.title}</h2>
+            {crew}
+            {card.summary && !(crew && (!card.tone || card.tone === 'default')) &&
+              <p className="text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
+          </div>
+          {action}
+        </div>
+      </TodayPanel>
     );
   }
   return (
-    <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
-      <div className="flex min-h-8 items-center justify-between gap-3 px-1 pb-1">
-        <h2 className={cn('flex min-w-0 items-baseline gap-2 text-[15px] font-semibold leading-[22px]', tone === 'default' ? 'text-ink' : toneText[tone])}>
-          <span className="min-w-0">{card.title}</span>
-          {card.count != null && (
-            <span className={cn('text-small font-semibold tabular-nums', card.count ? toneText[tone] : 'text-ink-muted')} data-testid={`text-today-count-${card.id}`}>
-              {card.count}
-            </span>
-          )}
-        </h2>
-        {card.href && (
-          <Button asChild size="sm" variant="ghost" tone="brand" className="-mr-2 shrink-0" data-testid={`link-today-${card.id}`}>
-            <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight /></SmartLink>
-          </Button>
-        )}
-      </div>
-      {card.summary && <p className="-mt-1 px-1 pb-1.5 text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
-      <div data-glass-off="" className="flex-1 overflow-hidden rounded-xl border border-line bg-surface">
-        {card.items.length ? (
-          <>
-            <ul className="divide-y divide-line">{shown.map((i) => <ItemRow key={i.id} item={i} cardId={card.id} />)}</ul>
-            {card.items.length > 6 && (
+    <TodayPanel card={card}>
+      <TodayHeading card={card} action={card.href && <CardLink card={card} />}
+        summary={card.summary && <span data-testid={`text-today-summary-${card.id}`}>{card.summary}</span>} />
+      {card.items.length > 0 && (
+        <>
+          <ul className={rowDividers}>{shown.map(i => <ItemRow key={i.id} item={i} cardId={card.id} />)}</ul>
+          {card.items.length > 6 && (
+            <div className="border-t border-line">
               <Button type="button" variant="ghost" aria-expanded={expanded}
-                tone="brand" className="w-full rounded-none border-t border-line"
-                onClick={() => setExpanded(value => !value)}>
+                tone="brand" className="w-full" onClick={() => setExpanded(value => !value)}>
                 {expanded ? 'Show fewer' : 'Show ' + (card.items.length - 6) + ' more'}
               </Button>
-            )}
-          </>
-        ) : card.empty ? (
-          <p className="px-4 py-3 text-small text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
-        ) : null}
-        {card.action && (
-          <div className={cn('px-4 py-2', (card.items.length > 0 || !!card.empty) && 'border-t border-line')}>
-            <Button asChild size="sm" data-testid={`button-today-action-${card.id}`}>
-              <SmartLink href={card.action.href}>{card.action.label}</SmartLink>
-            </Button>
-          </div>
-        )}
-      </div>
-    </section>
+            </div>
+          )}
+        </>
+      )}
+      {(!card.items.length || action) && (
+        <div className={cn('flex flex-wrap items-center gap-2 px-3 py-2', card.items.length > 0 && 'border-t border-line')}>
+          {!card.items.length && card.empty && (
+            <p className="min-w-0 grow basis-40 text-small text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
+          )}
+          {action}
+        </div>
+      )}
+    </TodayPanel>
   );
 }
 
@@ -153,36 +190,41 @@ export function TodaySection() {
     onChange: open => setExpandedCrewDay(open ? crewDay : null),
   }} />;
   const { data, isLoading, error } = useQuery<TodayView>({ queryKey: ['/api/today'], refetchInterval: 120_000 });
+  const cards = data?.cards.map(card => hasPlan && card.id === 'jobs-today' && !card.error
+    ? { ...card, title: 'Project schedule', empty: 'No project visits on the calendar.' }
+    : card) ?? [];
   return (
     <>
       <PageHeader
-        className="mb-4"
+        className="mb-3 [overflow-wrap:anywhere]"
         title="Today"
         actions={data?.canReviewOperations ? <ReviewOperations /> : undefined}
-        description={data ? `${data.greeting} · ${longDate(data.date)}` : ' '}
+        description={data ? <><span className="text-body-strong text-ink">{data.greeting}</span> · <time dateTime={data.date}>{longDate(data.date)}</time></> : ' '}
       />
       {(error || !data) && crew}
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+        <div role="status" aria-label="Loading Today" className="grid gap-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-surface" />)}
         </div>
       ) : error || !data ? (
-        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted">Today’s cards could not load. Try again in a minute.</p>
+        <p role="alert" className={cn(listSurface, 'px-3 py-3 text-small text-ink-muted')}>Today’s cards could not load. Try again in a minute.</p>
       ) : data.cards.length === 0 ? crew || (
-        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted" data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</p>
+        <p className={cn(listSurface, 'px-3 py-3 text-small text-ink-muted')} data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</p>
       ) : (
-        <div className={cn("grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3", hasPlan && "max-md:gap-y-4")} data-testid="grid-today" data-role={data.role}>
-          {!data.cards.some(c => c.id === 'clock' && !c.error) && crew}
-          {data.cards.map((c) => !c.error && c.id === 'upcoming-projects' && c.items.length > 0
-            ? <UpcomingProjects key={c.id} card={c} />
-            : !c.error && c.id === 'calls-to-make'
-            ? <CallsToMake key={c.id} card={c} date={data.date} />
-            : !c.error && (c.id === 'proposal-calls' || c.id === 'quality-examples')
-              ? <TodayDecisions key={c.id} card={c} today={data.date} />
-            : <TodayCardView key={c.id} crew={c.id === 'clock' && !c.error ? crew : undefined}
-                card={hasPlan && c.id === 'jobs-today' && !c.error
-                  ? { ...c, title: 'Project schedule', empty: 'No project visits on the calendar.' }
-                  : c} />)}
+        <div className="flex flex-wrap items-start gap-3" data-testid="grid-today" data-role={data.role}>
+          {!cards.some(c => c.id === 'clock' && !c.error) && crew &&
+            <div className="min-w-0 basis-full empty:hidden">{crew}</div>}
+          {groupCards(cards).map(card => {
+            if (Array.isArray(card)) return <QuietChecks key={'quiet-' + card[0].id} cards={card} />;
+            if (!card.error) {
+              if (card.id === 'upcoming-projects' && card.items.length) return <UpcomingProjects key={card.id} card={card} />;
+              if (card.id === 'calls-to-make') return <CallsToMake key={card.id} card={card} date={data.date} />;
+              if (card.id === 'proposal-calls' || card.id === 'quality-examples') {
+                return <TodayDecisions key={card.id} card={card} today={data.date} />;
+              }
+            }
+            return <TodayCardView key={card.id} card={card} crew={card.id === 'clock' && !card.error ? crew : undefined} />;
+          })}
         </div>
       )}
     </>

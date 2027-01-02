@@ -9,9 +9,8 @@
 :root:has([data-slot=sidebar][data-side=left][data-collapsible=icon]) { --os-pane-start: var(--os-sidebar-rail); }
 
 /* One navigation surface for the phone drawer, wide sidebar and compact icon rail.
-   Only the selection and the account strip are raised. Rows and icons stay unboxed. */
+   Selection uses the theme tint. Keep glyphs unboxed and the account strip separate. */
 :is([data-slot=sidebar-inner], .os-drawer) {
-  --nav-surface: #f6f6f9;
   --nav-light: rgb(255 255 255 / .95);
   --nav-text: hsl(var(--foreground));
   --nav-rule: hsl(var(--foreground) / .11);
@@ -22,11 +21,8 @@
   --nav-active: hsl(var(--brand-ink));
   --nav-count: hsl(var(--brand-ink));
   --nav-icon-size: 17px;
-  background: linear-gradient(155deg, var(--nav-light), transparent 32%), var(--nav-surface);
-  color: var(--nav-text);
 }
 .dark :is([data-slot=sidebar-inner], .os-drawer) {
-  --nav-surface: #161618;
   --nav-light: rgb(255 255 255 / .08);
   --nav-rule: rgb(255 255 255 / .115);
   --nav-raised: rgb(255 255 255 / .10);
@@ -92,7 +88,7 @@
   height: var(--nav-height);
   gap: 10px;
   padding: 0 var(--nav-inset);
-  border-radius: var(--control-pill);
+  border-radius: var(--radius-menu-item);
   color: var(--nav-text);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -134,9 +130,13 @@
   justify-content: center;
   margin-inline: auto;
 }
-.os-directory .os-app-link[aria-current=page],
+.os-directory .os-app-link[aria-current=page] {
+  background: hsl(var(--brand-soft));
+  border-radius: var(--radius-menu-item);
+  box-shadow: inset 3px 0 0 var(--nav-active);
+}
 .os-profile {
-  background: linear-gradient(165deg, var(--nav-light), transparent 80%), var(--nav-raised);
+  background: var(--nav-raised);
   box-shadow: var(--nav-edge), var(--nav-shadow);
   color: var(--nav-text);
   border-radius: var(--control-pill);
