@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 // Gallery and elevation share the same renderer and SKU lookup. See rack-art.md for sources.
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
@@ -30,7 +31,7 @@ export function EquipmentGallery({ devices = [] }: { devices?: ArtDevice[] }) {
   const half = (device.width ?? rackArtModel(device)?.width) === 'half' && art.artKey !== 'core-3' && art.artKey !== 'sonos-amp-multi';
   const face = /\bWB-800-IPVM/i.test(name) ? 'rear' : 'front';
   return <details className="min-w-0 border-t pt-2">
-    <summary className="cursor-pointer py-2 text-sm font-medium">Equipment gallery</summary>
+    <DisclosureSummary density="row">Equipment gallery</DisclosureSummary>
     <ChoiceField className="mb-2 block w-full truncate"
       aria-label="Preview equipment" value={name} onChange={e => setSelection(e.target.value)}>
       {[...options.keys()].map(item => <option key={item}>{item}</option>)}

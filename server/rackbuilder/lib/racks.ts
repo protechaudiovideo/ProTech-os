@@ -24,7 +24,7 @@ import { users } from '@shared/schema';
 import type { Request } from 'express';
 import { audit } from '../../core/audit';
 import {
-  autoArrange, expansionIssue, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
+  autoArrange, expansionIssue, DEFAULT_SETTINGS, CAT6_COLORS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
 import { MIN_RESERVE_PERCENT, MIN_RESERVE_U, placementSettings } from '@shared/rack-placement';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
@@ -71,7 +71,7 @@ export const wiringLabelSchema = z.object({
 // A human autosave can change the document and connections without advancing the version.
 // Compare the reviewed wiring and rack under the same row lock used by the editor.
 export function wiringRevision(doc: RackDoc, wiring: WiringPlan) {
-  return createHash('sha256').update(JSON.stringify([doc, wiring.panels, wiring.signals, wiring.network, wiring.networkClients])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([doc, wiring.panels, wiring.signals, wiring.network, wiring.networkClients, wiring.cat6Colors])).digest('hex');
 }
 
 export const rackDocSchema = z.object({
@@ -117,6 +117,8 @@ export const settingsSchema = z.object({
   heavyThresholdLb: z.number().min(1).max(500),
   reservePercent: z.number().int().min(MIN_RESERVE_PERCENT).max(30).optional(),
   reserveMinU: z.number().int().min(MIN_RESERVE_U).max(12).optional(),
+  cameraCat6Color: z.enum(CAT6_COLORS).optional(),
+  accessPointCat6Color: z.enum(CAT6_COLORS).optional(),
   spacingU: z.number().int().min(0).max(2).optional(),
   receiverShelfU: z.number().int().min(1).max(2).optional(),
   brandPanel: z.boolean().optional(),
@@ -265,7 +267,7 @@ export async function getRack(id: string, version?: number): Promise<RackView> {
   const equipment = job && equipmentInRoom(job, doc.rack);
   const frozen = shown !== current || locked;
   const wiring = frozen ? shown.wiring ?? planWiring(doc, map, []) :
-    wiringFor(doc, map, equipment, shown.wiring, id, await peerSignals(id, project.coreProjectId, job));
+    wiringFor(settings, doc, map, equipment, shown.wiring, id, await peerSignals(id, project.coreProjectId, job));
   return {
     id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment, wiringRevision:wiringRevision(doc,wiring),
     totals: rackTotals(doc, map, wiring, settings), checks: rackChecks(doc, map, settings), settings,
@@ -392,7 +394,7 @@ async function assertPeers(tx: Pick<typeof db, 'select'>, id: string, jobId: str
     throw new InputError('Another rack on this job changed. Review the latest wiring before editing.', 409);
 }
 
-function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
+function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
                    rackId = doc.rack.id, peers: PeerSignals[] = []) {
   const { lines, placements, remaining, endpoints } = wiringInventory(doc, job);
   const inventory = { ...doc, devices: placements };
@@ -401,6 +403,13 @@ function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipm
   const review = [...(job?.review ?? [])];
   plan.signals = projectSignals(localSignals(rackId, placements, specs, endpoints, previous?.signals), peers, review);
   const signals = plan.signals;
+  if (job?.speakerWires?.length) signals.speakerWires = job.speakerWires;
+  if (settings.cameraCat6Color || settings.accessPointCat6Color) {
+    plan.cat6Colors = {
+      ...(settings.cameraCat6Color && {camera:settings.cameraCat6Color}),
+      ...(settings.accessPointCat6Color && {accessPoint:settings.accessPointCat6Color}),
+    };
+  }
   const broken = signals.links.filter(l => l.issue || l.inspection?.state === 'review' || circuitIssue(signals,l)).length;
   const stale = signals.routes?.filter(r => routeIssue(signals,r)).length;
   if (stale) review.push('Check video routing in Schematic before installation.');
@@ -452,7 +461,7 @@ async function prepareRacks(coreProjectId: string, plans: RackPlan[]) {
       devices,
     };
     const specs = await specsFor(doc, [], true);
-    const wiring = wiringFor(doc, specMap(specs), equipment);
+    const wiring = wiringFor(settings, doc, specMap(specs), equipment);
     rows.push({ doc, deviceSnapshots: specs, ...persistable(doc, specs, settings), wiring });
   }
   return rows;
@@ -516,7 +525,7 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     if (current.project.coreProjectId !== project.coreProjectId) throw new InputError(STALE, 409);
     await assertPeers(tx, id, project.coreProjectId, peers);
-    const generated = wiringFor(doc, specMap(specs), equipment, v.wiring, id, peers);
+    const generated = wiringFor(settings, doc, specMap(specs), equipment, v.wiring, id, peers);
     if (expectedWiringRevision !== undefined &&
         (JSON.stringify(rackDocSchema.parse(v.doc)) !== JSON.stringify(rackDocSchema.parse(doc)) ||
           wiringRevision(v.doc as RackDoc, generated) !== expectedWiringRevision)) {
@@ -527,7 +536,7 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
       if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
       const edited = editNetwork(generated,change);
       if (!edited) throw new InputError('Check port availability, cable type and PoE requirements.',409);
-      wiring = wiringFor(doc,specMap(specs),equipment,edited,id,peers);
+      wiring = wiringFor(settings, doc,specMap(specs),equipment,edited,id,peers);
       const peer = networkPeer(wiring,change.network);
       if (peer?.unit!==change.target?.unit || peer?.port!==change.target?.port)
         throw new InputError('This cable conflicts with the current plan. Review both ends.',409);
@@ -541,14 +550,14 @@ export async function saveRack(id: string, expectedVersion: number, doc: RackDoc
       if (!expectedWiringRevision) throw new InputError('Reopen wiring before editing.',409);
       const signals = generated.signals && changeSignals(generated.signals, change, actor);
       if (!signals) throw new InputError('Check the port label, direction, available channels and existing connections.',409);
-      wiring = wiringFor(doc, specMap(specs), equipment, { ...generated, signals }, id, peers);
+      wiring = wiringFor(settings, doc, specMap(specs), equipment, { ...generated, signals }, id, peers);
     } else if (change) wiring = 'label' in change ? editWiringLabel(generated, change) : swapWiring(generated, change);
     if (!wiring) throw new InputError(change && 'label' in change
       ? 'That outlet or port is no longer available.'
       : 'That connection cannot be moved to the selected socket.', 409);
     if (peers.some(p => p.rack.locked)) {
       const before = v.doc as RackDoc;
-      const previous = wiringFor(before, specMap(v.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), v.wiring, id, peers);
+      const previous = wiringFor(settings, before, specMap(v.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), v.wiring, id, peers);
       protectConnections(previous.signals!, wiring.signals!);
     }
     const sameSession = source === 'person' && v.source === 'person' && v.actorId === actor.id && !v.approvedAt &&
@@ -584,11 +593,11 @@ export async function restoreRack(id: string, version: number, expectedVersion: 
     if (expectedVersion !== rack.currentVersion) throw new InputError(STALE, 409);
     if (jobId !== project.coreProjectId) throw new InputError(STALE, 409);
     await assertPeers(tx, id, project.coreProjectId, peers);
-    const wiring = wiringFor(doc, specMap(specs), job && equipmentInRoom(job, doc.rack), old.wiring, id, peers);
+    const wiring = wiringFor(settings, doc, specMap(specs), job && equipmentInRoom(job, doc.rack), old.wiring, id, peers);
     if (peers.length) {
       checkRuns(peers, wiring);
       const before = current.doc as RackDoc;
-      const previous = wiringFor(before, specMap(current.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), current.wiring, id, peers);
+      const previous = wiringFor(settings, before, specMap(current.deviceSnapshots as Snapshot[]), job && equipmentInRoom(job, before.rack), current.wiring, id, peers);
       protectConnections(previous.signals!, wiring.signals!);
     }
     await tx.insert(rackVersions).values({ rackId: rack.id, version: rack.currentVersion + 1, doc, deviceSnapshots: specs, ...saved,
@@ -623,7 +632,7 @@ async function changeLock(id: string, expectedVersion: number | undefined, actor
     if (!actor && !isLocked(rack)) throw new InputError('This rack is not locked.', 409);
     if (view) {
       if (actor) await assertPeers(tx, id, project.coreProjectId, peers);
-      const wiring = actor ? wiringFor(view.doc, specMap(view.specs), job && equipmentInRoom(job, view.doc.rack),
+      const wiring = actor ? wiringFor(view.settings, view.doc, specMap(view.specs), job && equipmentInRoom(job, view.doc.rack),
         v.wiring, id, peers) : view.wiring;
       const revision = lockRevision(rack, project, v, view.specs, wiring, view.settings);
       if (view.lockRevision !== revision || (review && review.expectedLockRevision !== revision)) {

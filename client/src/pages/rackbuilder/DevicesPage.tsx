@@ -13,6 +13,8 @@ import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ChoiceField } from '@/components/ui/choice-field';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,7 +27,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, get, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/pages/main';
-import { PROTECH_SETTINGS, placementSettings, type RackSettings } from '@shared/rackbuilder-rules';
+import { CAT6_COLORS, PROTECH_SETTINGS, placementSettings, type RackSettings } from '@shared/rackbuilder-rules';
 import { MIN_RESERVE_PERCENT, MIN_RESERVE_U } from '@shared/rack-placement';
 import { EquipmentGallery } from './EquipmentArt';
 import { API, CATEGORIES, categoryLabel, categoryTone, deviceName, powerLabel, useRackAccess, type Device } from './api';
@@ -301,6 +303,15 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
     [order[i], order[i + direction]] = [order[i + direction], order[i]];
     setDraft({ ...rules, groupOrder: order });
   };
+  const colorField = (key: 'cameraCat6Color' | 'accessPointCat6Color', label: string) => (
+    <FieldStack className="min-w-0">
+      <Label htmlFor={`rb-rule-${key}`}>{label}</Label>
+      <ChoiceField id={`rb-rule-${key}`} value={rules[key]} className="w-full"
+        onChange={e => setDraft({ ...rules, [key]: e.target.value })}>
+        {CAT6_COLORS.map(color => <option key={color} value={color}>{color || 'No color'}</option>)}
+      </ChoiceField>
+    </FieldStack>
+  );
   const numberField = (key: 'spacingU' | 'ventGapU' | 'heavyThresholdLb' | 'reservePercent' | 'reserveMinU' | 'receiverShelfU',
     label: string, min: number, max: number, testId: string) => (
     <div className="flex min-h-12 items-center justify-between gap-2">
@@ -316,7 +327,7 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Rack settings</DialogTitle>
-          <DialogDescription>Company defaults for new layouts and Auto-arrange. Saved racks stay in place.</DialogDescription>
+          <DialogDescription>Layout rules apply when arranging racks. Wire colors apply to unlocked diagrams.</DialogDescription>
         </DialogHeader>
         {error && <LoadError label="rack rules" error={error} retry={() => void refetch()} />}
         <form id="rack-rules" onSubmit={e => { e.preventDefault(); if (data && !error && !save.isPending) save.mutate(); }}>
@@ -330,7 +341,7 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               </label>
             </div>
             <details>
-              <summary className="cursor-pointer py-3.5 font-medium">Order from the top</summary>
+              <DisclosureSummary density="row">Order from the top</DisclosureSummary>
               <ol>
                 {rules.groupOrder.map((g, i) => (
                   <li key={g} className="flex items-center gap-1">
@@ -346,7 +357,7 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               <p className="mb-3 mt-1 text-xs text-muted-foreground">The UPS stays at the base. Spare space goes above it.</p>
             </details>
             <details>
-              <summary className="cursor-pointer py-3.5 font-medium">WattBox and shelves</summary>
+              <DisclosureSummary density="row">WattBox and shelves</DisclosureSummary>
               <p className="text-muted-foreground">Power units mount on the rear. A 2U WattBox sits behind two 2U vent plates.</p>
               <label className="flex min-h-12 items-center justify-between gap-2 font-medium">
                 Add a compatible display above the vents
@@ -356,11 +367,18 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
               <p className="mb-3 mt-1 text-xs text-muted-foreground">Use the receiver’s full height. Equipment without a rack height stays unplaced. Confirm shelf load and depth before installation.</p>
             </details>
             <details>
-              <summary className="cursor-pointer py-3.5 font-medium">Rack size and weight</summary>
+              <DisclosureSummary density="row">Rack size and weight</DisclosureSummary>
               {numberField('heavyThresholdLb', 'Keep low from (lb)', 1, 500, 'input-heavy')}
               {numberField('reservePercent', 'Spare space (%)', MIN_RESERVE_PERCENT, 30, 'input-reserve-percent')}
               {numberField('reserveMinU', 'Minimum spare space (U)', MIN_RESERVE_U, 12, 'input-reserve-min')}
               <p className="mb-2 text-xs text-muted-foreground">Round up and keep the larger amount free.</p>
+            </details>
+            <details>
+              <DisclosureSummary density="row">Wire labels</DisclosureSummary>
+              <div className="grid grid-cols-2 gap-3">
+                {colorField('cameraCat6Color', 'Camera Cat6')}
+                {colorField('accessPointCat6Color', 'Access point Cat6')}
+              </div>
             </details>
           </fieldset>
         </form>

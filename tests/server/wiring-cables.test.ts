@@ -1,3 +1,4 @@
+import { schematicSelection } from '@shared/schematic-search';
 import { expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { PDFParse } from 'pdf-parse';
@@ -24,12 +25,19 @@ it('keeps the physical speaker run across multiple drops, and checks removed ter
   const plan=signal('speaker');
   plan.units.push({...plan.units[1],id:'c'});
   plan.links[0].circuit={mode:'parallel',drops:[{terminal:end('b','jack')},{terminal:end('c','jack')}]};
-  expect(signalType(plan)).toBe('Speaker cable');
+  expect(signalType(plan)).toBe('Choose Speaker Cable');
+  plan.speakerWires=['16/2'];
+  expect(signalType(plan)).toBe('16/2 Speaker Cable');
+  plan.speakerWires.push('14/2');
+  expect(signalType(plan)).toBe('Choose Speaker Cable');
+  plan.links[0].speakerWire='14/4';
+  expect(signalType(plan)).toBe('14/4 Speaker Cable');
   plan.units.pop();
   expect(signalType(plan)).toBe('Verify cable');
   const distributed=signal('distributed');
   distributed.links[0].circuit={mode:'70V',drops:[{terminal:end('b','jack')}]};
-  expect(signalType(distributed)).toBe('Speaker cable · 70V');
+  distributed.links[0].speakerWire='14/2';
+  expect(signalType(distributed)).toBe('14/2 Speaker Cable · 70V');
 });
 
 it('reports return audio only where both HDMI ports support it',()=>{
@@ -85,20 +93,20 @@ it('uses the actual SFP peer and distinguishes injector paths from ordinary PoE 
   plan.panels.pop();
   expect(networkCable(plan,first,second)).toBe('Verify cable');
   plan.panels.push(panel('b',{number:1,label:'Parent',sourceKey:'a'}));
-  expect(networkCable(plan,second,first)).toBe('Ethernet cable · check SFP+ module');
+  expect(networkCable(plan,second,first)).toBe('Cat6 · check SFP+ module');
   const c=panel('c',{number:1,label:'Custom port',poeMaxW:30});
   expect(panelCable(plan,c,c.sockets[0])).toBe('');
   const socket={...c.sockets[0],sourceKey:'camera'};
-  expect(panelCable(plan,c,socket)).toBe('Ethernet cable');
-  expect(panelCable(plan,c,{...socket,poeRequired:true})).toBe('Ethernet cable · PoE');
-  expect(panelCable(plan,c,{...socket,path:{injector:'Desk'}})).toBe('Ethernet cable · PoE injector');
+  expect(panelCable(plan,c,socket)).toBe('Cat6');
+  expect(panelCable(plan,c,{...socket,poeRequired:true})).toBe('Cat6');
+  expect(panelCable(plan,c,{...socket,path:{injector:'Desk'}})).toBe('Cat6 · PoE injector');
   expect(panelCable(plan,{...c,kind:'power'},socket)).toBe('Power cord');
 });
 
 it('lists one direct sticker per cable and keeps WattBox control and UPS leads off Ethernet',()=>{
   const plan=network();
   const links:[NetworkEnd,NetworkEnd,string][]=[
-    [end('amp','network-2'),end('player','network-1'),'Ethernet cable'],
+    [end('amp','network-2'),end('player','network-1'),'Cat6'],
     [end('pdu','ups-1'),end('ups','interface-1'),'UPS link cable'],
     [end('pdu','accessory-1'),end('face','pdu-1'),'Faceplate control cable'],
   ];
@@ -123,11 +131,35 @@ it('prints the cable alongside long custom names, with a type for both signal an
   const parse=new PDFParse({data:await pdf.save()});
   try {
     const text=(await parse.getText()).text;
-    expect(text).toContain('End cap');
-    expect(text).toContain('Ethernet cable');
+    expect(text).toContain('End Cap');
+    expect(text).toContain('Cat6');
     expect(text).toContain('UPS link cable');
     expect(text).toContain('HDMI cable');
-    expect(text).toContain('Custom run A');
-    expect(text.replace(/\s/g,'')).toContain('W'.repeat(112)+'Endcap');
+    expect(text).toContain('Custom Run A');
+    expect(text.replace(/\s/g,'')).toContain('W'.repeat(112)+'EndCap');
   } finally {await parse.destroy();}
+});
+
+it('filters individual branches, not upstream rack locations, and colors by device role',()=>{
+  const plan=network();
+  const sw=panel('switch',{number:1,label:'Access Point – Basement 1',sourceKey:'ap'});
+  sw.sockets.push({number:4,label:'Back Door',autoLabel:'Camera – Front Yard',sourceKey:'camera'},
+    {number:25,label:'Uplink · Router – Basement',sourceKey:'router',interconnect:'gateway'});
+  plan.panels=[sw];
+  plan.networkClients=[{sourceKey:'camera',label:'Camera',camera:true},{sourceKey:'ap',label:'AP',accessPoint:true}];
+  plan.signals=signal('speaker');
+  plan.signals.units[0].name='U7 · Sonos Amp Multi – Basement';
+  plan.signals.units[1].name='Origin Acoustics Director D85 – Dining room 1';
+  plan.signals.speakerWires=['16/2'];
+  const search=(q:string)=>schematicSelection(plan,q);
+  expect(search(' basement ').panels[0].sockets.map(s=>s.number)).toEqual([1,25]);
+  expect(search('basement').selected).toHaveLength(0);
+  expect(search('dining 16/2').selected).toHaveLength(1);
+  expect(search('in-ceiling').selected).toHaveLength(1);
+  expect(search('Cat6').panels[0].sockets).toHaveLength(3);
+  plan.cat6Colors={camera:'Green',accessPoint:'Blue'};
+  expect(wiringLabels(plan)[0].lines).toContain('Cat6 · Blue');
+  expect(search('blue cat6').panels[0].sockets.map(s=>s.number)).toEqual([1]);
+  expect(search('green').panels[0].sockets.map(s=>s.number)).toEqual([4]);
+  expect(search('cat6 yellow').panels).toEqual([]);
 });

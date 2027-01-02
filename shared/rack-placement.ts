@@ -9,6 +9,7 @@ export const PROTECH_SETTINGS: Required<RackSettings> = {
   ventGapU: 1, heavyThresholdLb: 30, spacingU: 1,
   reservePercent: MIN_RESERVE_PERCENT, reserveMinU: MIN_RESERVE_U, receiverShelfU: 2,
   brandPanel: true, wattBoxDisplay: true, groupOrder: [...RACK_GROUPS],
+  cameraCat6Color: '', accessPointCat6Color: '',
 };
 
 export function placementSettings(input: RackSettings) {

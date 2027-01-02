@@ -12,6 +12,8 @@ import { attachNetwork } from './network-handoff';
 import { rackArtModel } from '@shared/rack-art';
 import { unitKey } from '@shared/rack-inventory';
 import type { RackEndpoint } from '@shared/rack-wiring';
+import { projectSpeakerWires } from '@shared/speaker-wire-evidence';
+import type { SpeakerWire } from '@shared/signal-types';
 import type { DeviceSpec, RackType } from '@shared/rackbuilder-rules';
 import { catalogProducts } from './products';
 import { db, devices } from '../db';
@@ -131,6 +133,7 @@ export function matchDevice(line: { name: string | null; brand: string | null; m
 
 
 export interface JobEquipment {
+  speakerWires?: SpeakerWire[];
   lines: JobLine[];
   unmatched: number;
   endpoints: RackEndpoint[];
@@ -146,14 +149,19 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
   const fallback = or(job.dtoolsId ? eq(fieldJobs.dtoolsProjectId, job.dtoolsId) : undefined,
     job.number ? eq(fieldJobs.dtoolsProjectNumber, job.number) : undefined);
   const lists = await db.select({ id: fieldJobs.id, linked: fieldJobs.coreProjectId }).from(fieldJobs)
-    .where(or(eq(fieldJobs.coreProjectId, coreProjectId), fallback && and(isNull(fieldJobs.coreProjectId), fallback)));
+    .where(and(isNull(fieldJobs.historyOfId),
+      or(eq(fieldJobs.coreProjectId, coreProjectId), fallback && and(isNull(fieldJobs.coreProjectId), fallback))));
   const fieldJobIds = lists.filter(l => l.linked || !lists.some(x => x.linked)).map(l => l.id);
   if (!fieldJobIds.length) return result;
   const rows = await db.select({ id: jobItems.id, name: jobItems.itemName, brand: jobItems.brand, model: jobItems.modelPartSku, qty: jobItems.qtyRequired,
+    description: jobItems.itemDescription, group: jobItems.group,
     category: jobItems.category, location: jobItems.location, system: jobItems.system, kind: jobItems.itemType })
     .from(jobItems).where(inArray(jobItems.projectId, fieldJobIds)).orderBy(jobItems.itemName, jobItems.location, jobItems.id);
   result.lineCount = rows.length;
   if (!rows.length) return result;
+  // Resolve cable stock before excluding consumables and splitting racks by room.
+  const speakerWires = projectSpeakerWires(rows);
+  if (speakerWires.length) result.speakerWires = speakerWires;
   const catalog = await db.select({ id: devices.id, manufacturer: devices.manufacturer, model: devices.model, aliases: devices.aliases,
     category: devices.category, ru: devices.ru, archived: devices.archived, rackMountable: devices.rackMountable, poeDrawW: devices.poeDrawW }).from(devices);
   // Read only the technical columns from the Origin speaker library. The rack

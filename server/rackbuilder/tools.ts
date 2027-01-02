@@ -2,6 +2,7 @@ import { networkConnectors } from '@shared/network-connectors';
 import { panelSockets } from '@shared/rack-wiring';
 import { portDrawing } from '../../client/src/pages/rackbuilder/port-drawing';
 import { signalCable, panelCable, networkCable } from '@shared/wiring-cables';
+import { signalWireLabel, wireName, wireTitle } from '@shared/wire-labels';
 import { signalRuns, streamLink } from '@shared/signal-wiring';
 import { wiringPathSchema } from './lib/path-schema';
 import { floorLinksFor } from './lib/floor-links';
@@ -71,7 +72,8 @@ const rackOut = (view: RackView, includeWiring = false) => {
       ...(view.wiring.signals && {
         ...(!view.locked && view.viewingVersion===view.version && {wiringReview:wiringReview(view.wiring)}),
         runs:signalRuns(view.wiring.signals).map(run=>run.map(l=>({
-          from:l.from, to:l.to, cableType:signalCable(view.wiring.signals!,l), label:l.label, description:l.description, issue:l.issue, stream:streamLink(view.wiring.signals!,l),
+          from:l.from, to:l.to, cableType:signalCable(view.wiring.signals!,l), wireLabel:signalWireLabel(view.wiring.signals!,l),
+          label:l.label, description:l.description, issue:l.issue, stream:streamLink(view.wiring.signals!,l),
         }))),
         circuits:view.wiring.signals.links.filter(l=>l.circuit).map(l=>({
           output:l.from,summary:circuitSummary(view.wiring.signals!,l),issue:circuitIssue(view.wiring.signals!,l)
@@ -82,7 +84,10 @@ const rackOut = (view: RackView, includeWiring = false) => {
       }),
       networkCables:view.wiring.network?.links.map(({a,b})=>({a,b,cableType:networkCable(view.wiring,a,b)})),
       paths:view.wiring.panels.flatMap(panel=>panelSockets(panel).filter(s=>s.sourceKey).map(s=>({
-        deviceId:panel.deviceId,number:s.number,cableType:panelCable(view.wiring,panel,s),...traceSocket(view.wiring,panel,s)
+        deviceId:panel.deviceId,number:s.number,cableType:panelCable(view.wiring,panel,s),
+        wireLabel:s.autoLabel != null ? wireTitle(s.label) : wireName(s.label),
+        ...(panel.kind==='network' && (s.poeRequired || (s.watts ?? 0)>0) && {poeRequired:true}),
+        ...traceSocket(view.wiring,panel,s)
       }))),
       wiringRevision: wiringRevision(view.doc, view.wiring),
     }),
@@ -114,7 +119,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Check cableType in runs, paths and networkCables separately from custom labels. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
+  description: 'Read one rack and its layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Read wireLabel in runs and paths for installer text. Check cableType in runs, paths and networkCables, and poeRequired on paths. A speaker gauge can come from the only project wire type or a per-link speakerWire. Choose Speaker Cable means the specification is unresolved. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -179,7 +184,7 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_rack_edit_wiring', module: 'rackbuilder', access: 'write', strictInput: true,
-  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For Ethernet, WAN, faceplate or UPS Link use {network:{unit,port},target:{unit,port}} with wiring.network device key and port ID, or switch panel sourceKey and socket-N (including SFP). Choose a free target. A wired Sonos Amp can use its spare Ethernet jack for a compatible player, up to four players without a loop. Use target:null to disconnect. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?}. Replaces only that terminal’s link. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Use {deviceId,number,path} for a patch, run, jack, injector, adapter or feed. Use {route:output,input} to confirm a video route, {terminal:output,circuit:{mode,drops,limit?,zone?,role?}} for speakers. Include the first input and every additional drop as {terminal,value?}. Null removes a path, route input or circuit. Use {terminal,inspection:{state,note?}} for planned, landed, tested or review only on actual field evidence. Never guess a route, tap or verification. A replacement clears cable verification. Respect owner and frozenBy. Re-read after conflicts. Returns updated wiring.',
+  description: 'Edit one unlocked rack connection. First call rackbuilder_rack_get with includeWiring=true and no version. Use the panel deviceId from wiring.panels, not the catalog model ID. Supply change as {deviceId, number, label} to rename a port or outlet (null restores its generated label), or {deviceId, from, to} to move or swap assignments on that panel. For Ethernet, WAN, faceplate or UPS Link use {network:{unit,port},target:{unit,port}} with wiring.network device key and port ID, or switch panel sourceKey and socket-N (including SFP). Choose a free target. A wired Sonos Amp can use its spare Ethernet jack for a compatible player, up to four players without a loop. Use target:null to disconnect. For AV and control, use wiring.signals.units IDs and port IDs with change {terminal:{unit,port},connect:{unit,port},label?,speakerWire?}. Replaces only that terminal’s link. Set a speaker cable on an existing run with {terminal,speakerWire} using its main terminal and AWG/conductor count such as 16/2 or 14/4. Null removes the override. Changing the specification clears the field check. Use connect:null to disconnect. Add a physically confirmed terminal with {unit,fieldPort:{label,kind,direction,face,arc?}} or remove an unused manual port with {unit,fieldPort:null,remove:portId}. Use {deviceId,number,path} for a patch, run, jack, injector, adapter or feed. Use {route:output,input} to confirm a video route, {terminal:output,circuit:{mode,drops,limit?,zone?,role?}} for speakers. Include the first input and every additional drop as {terminal,value?}. Null removes a path, route input or circuit. Use {terminal,inspection:{state,note?}} for planned, landed, tested or review only on actual field evidence. Never guess a route, tap or verification. A replacement clears cable verification. Respect owner and frozenBy. Re-read after conflicts. Returns updated wiring.',
   input: {
     rackId: z.string().guid(),
     expectedVersion: z.number().int().positive(),
@@ -285,7 +290,7 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_settings', module: 'rackbuilder', access: 'read', strictInput: true,
-  description: 'Read effective Rack Builder settings and available sizes. Optional preview checks spare space only. Reserve at least 20% of total U rounded up and at least 2U. Stricter settings apply. Check the actual layout, ventilation and physical fit separately.',
+  description: 'Read effective Rack Builder settings including cameraCat6Color, accessPointCat6Color and available sizes. Empty or absent colors mean plain Cat6. Optional preview checks spare space only. Reserve at least 20% of total U rounded up and at least 2U. Stricter settings apply. Check the actual layout, ventilation and physical fit separately.',
   input: {
     preview: z.strictObject({
       heightU: z.number().int().min(1).max(100).describe('Total rack height in U'),
