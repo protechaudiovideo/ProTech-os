@@ -1,7 +1,7 @@
 import { Link } from 'wouter';
 import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, Inbox as InboxIcon, MessageSquarePlus, Reply } from 'lucide-react';
+import { Check, CircleCheck, ChevronLeft, ChevronRight, Inbox as InboxIcon, MessageSquarePlus, Reply } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { GroupSection } from '@/components/ds/list';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { get, patch, post, ApiError } from '@/lib/api';
 import { AdminNav } from './nav';
-import { CreateFeature, DevelopmentPanel, DevelopmentStatus, developmentEndpoint, useDevelopment } from './feedback-development';
+import { canDecide, InboxBuild, CreateFeature, DevelopmentPanel, DevelopmentStatus, developmentEndpoint, useDevelopment } from './feedback-development';
 
 type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number };
 type Inbox = { items: Note[]; total: number; unreviewed: number };
@@ -75,7 +75,9 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
         : <>
           <GroupSection bodyAs="ul" divided>
             {data.items.map(note => {
-              const job = owner && development.data?.items[note.id]?.latest;
+              const entry = owner ? development.data?.items[note.id] : undefined;
+              const job = entry?.latest;
+              const build = entry && canDecide(job) && job?.status !== 'declined';
               return <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
                 <LayoutStack space="related">
                   <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere] ${mine ? '' : 'max-[360px]:grid-cols-1'}`}>
@@ -83,22 +85,25 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
                       <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
                       {job && <DevelopmentStatus job={job} />}
                     </LayoutRow>
-                    <LayoutRow space="tight" wrap={false} className={`row-span-2 self-center ${mine ? '' : 'max-[360px]:order-last max-[360px]:row-span-1 max-[360px]:justify-between'}`}>
+                    <LayoutRow space="tight" wrap={false} className={`${build ? 'sm:row-span-2' : 'row-span-2'} self-center ${mine ? '' : 'max-[360px]:order-last max-[360px]:row-span-1 max-[360px]:justify-between'}`}>
                       <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
                         <Link href={'/feedback/' + note.id} data-testid="feedback-open">
                           <Reply aria-hidden className="max-sm:hidden" />
                           {note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : owner ? 'Open' : mine ? 'View' : 'Reply'}
                         </Link>
                       </Button>
-                      {!mine && <Button size="sm" variant={note.reviewed ? 'ghost' : 'secondary'} inset="compact"
+                      {!mine && <Button size="sm" iconOnly={build ? 'below-sm' : undefined}
+                        variant={note.reviewed ? 'ghost' : 'secondary'} inset="compact"
                         data-testid={'button-review-feedback-' + note.id}
                         aria-label={(note.reviewed ? 'Reopen feedback from ' : 'Mark reviewed for ') + note.authorName}
                         title={note.reviewed ? 'Reopen feedback' : 'Mark reviewed'}
                         disabled={review.isPending} onClick={() => review.mutate(note)}>
-                        {note.reviewed ? <><Check aria-hidden /> Reviewed</> : 'Mark reviewed'}
+                        {note.reviewed ? <Check aria-hidden /> : build && <CircleCheck aria-hidden className="sm:hidden" />}
+                        <span className={build ? 'max-sm:hidden' : undefined}>{note.reviewed ? 'Reviewed' : 'Mark reviewed'}</span>
                       </Button>}
+                      {build && <InboxBuild note={note} entry={entry} connected={!!development.data?.connected} />}
                     </LayoutRow>
-                    <span className="text-small text-ink-muted">{!mine && note.app + ' · '}<SentTime iso={note.createdAt} /></span>
+                    <span className={`text-small text-ink-muted ${build ? 'max-sm:col-span-full' : ''}`}>{!mine && note.app + ' · '}<SentTime iso={note.createdAt} /></span>
                   </div>
                   <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{note.message}</p>
                 </LayoutStack>

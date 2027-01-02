@@ -100,17 +100,30 @@ test('owner creates one feature, reviews the plan and explicitly authorizes a bu
       await expect(dialog.getByRole('textbox')).toHaveValue('codex://threads/' + threadId);
       await dialog.getByRole('button', { name: 'Done' }).click();
     }
-    await build.click();
+    await page.getByRole('link', { name: 'All feedback' }).click();
+    const row = page.getByTestId('row-feedback-' + id);
+    const quick = row.getByRole('button', { name: 'Approve & build' });
+    await expect(quick).toBeInViewport();
+    await quick.focus();
+    await quick.press('Enter');
+    await expect(dialog).toContainText(idea);
+    await expect(dialog).toContainText(summary);
     await expect(dialog).toContainText('latest plan is included');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await worker.claim()).toBeNull();
+    await quick.click();
     await dialog.getByLabel('Instructions for Codex').fill('Keep this per project.');
     await confirm.click();
-    await expect(status).toHaveText('Queued');
+    await expect(row.getByTestId('development-status')).toHaveText('Queued');
+    await expect(quick).toHaveCount(0);
+    await expect(page).toHaveURL(/\/admin\/feedback$/);
     const implementation = await worker.claim();
     expect(implementation.kind).toBe('build');
     expect(implementation.plan).toBe(summary);
     expect(implementation.instructions).toBe('Keep this per project.');
     await worker.report(implementation, { status: 'testing', threadId: randomUUID() });
-    await page.reload();
+    await page.goto('/feedback/' + id);
     await expect(status).toHaveText('Testing');
     await expect(build).toHaveCount(0);
     await worker.report(implementation, { status: 'blocked', summary: 'Which projects should save this setting?' });
@@ -122,7 +135,8 @@ test('owner creates one feature, reviews the plan and explicitly authorizes a bu
     await confirm.click();
     await expect(status).toHaveText('Declined');
     await page.getByRole('link', { name: 'All feedback' }).click();
-    await expect(page.getByTestId('row-feedback-' + id).getByTestId('development-status')).toHaveText('Declined');
+    await expect(row.getByTestId('development-status')).toHaveText('Declined');
+    await expect(quick).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   } finally {
     await worker.revoke();
@@ -163,20 +177,24 @@ test('only the owner sees decisions and a new reply stops an outdated approval',
     await expect(page.getByText('Check the new reply.', { exact: true })).toBeVisible();
     expect(await worker.claim()).toBeNull();
     await expect(build).toBeEnabled();
-    await build.click();
+    await page.getByRole('link', { name: 'All feedback' }).click();
+    const row = page.getByTestId('row-feedback-' + id);
+    await row.getByTestId('development-build').click();
+    await expect(dialog).toContainText('Check the new reply.');
     await confirm.click();
-    await expect(page.getByTestId('development-status')).toHaveText('Queued');
+    await expect(row.getByTestId('development-status')).toHaveText('Queued');
     const job = await worker.claim();
     expect(job.replies).toEqual(['Check the new reply.']);
     await worker.report(job, { status: 'blocked', summary: 'Private owner details.' });
     // Another administrator can reply but cannot read a plan or approve.
     await page.route('**' + endpoint + '**', route => route.fulfill({ json: { owner: false, connected: false, items: {} } }));
-    await page.reload();
+    await page.goto('/feedback/' + id);
     await expect(page.getByTestId('input-reply')).toBeVisible();
     await expect(page.getByTestId('development-panel')).toHaveCount(0);
     await page.goto('/admin/feedback');
     await expect(page.getByTestId('row-feedback-' + id)).toBeVisible();
     await expect(page.getByTestId('development-create')).toHaveCount(0);
+    await expect(build).toHaveCount(0);
     await expect(page.getByText('Private owner details.')).toHaveCount(0);
   } finally {
     await worker.revoke();
