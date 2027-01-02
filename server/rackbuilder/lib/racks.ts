@@ -427,6 +427,14 @@ function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, Devi
   const accessories = new Map<string, number>();
   for (const p of placements) if (!p.sourceKey && p.id.startsWith('accessory-'))
     accessories.set(p.name, (accessories.get(p.name) ?? 0) + 1);
+  const frame = job?.enclosures.length === 1 ? job.enclosures[0] : undefined;
+  if (frame?.included && frame.heightU === doc.rack.heightU && frame.type === doc.rack.type) {
+    for (const name of ['Strong SR-VENT-2U', 'Strong SR-SHELF-FIXED-2U']) {
+      const net = (accessories.get(name) ?? 0) - frame.included;
+      if (net > 0) accessories.set(name, net);
+      else accessories.delete(name);
+    }
+  }
   if (accessories.size) review.push('Confirm additional hardware — ' +
     [...accessories].map(([name, n]) => n + ' × ' + name).join(', '));
   if (lines.length) for (const l of lines) {

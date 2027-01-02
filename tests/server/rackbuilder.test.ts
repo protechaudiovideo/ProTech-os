@@ -722,6 +722,20 @@ describe('Rack Builder API', () => {
       expect(JSON.stringify(page)).not.toMatch(/123\.45|costPerUnit|priceCents/);
       expect(page.equipment.lines[1].device.id).toBe(amp.id);
     });
+    it('deducts bundled Strong vents and shelves only for the exact specified enclosure', async () => {
+      const j = await job({ lines: [{ name:'Strong FS 27U', brand:'Strong', model:'SR-FS-SYSTEM-DC-27U', qty:1 }] });
+      const r = (await pm.post(API + '/jobs/' + j.id + '/racks').send({ heightU:27, depthIn:18.25, type:'floor' })).body;
+      const docs = [1, 2, 2, 2, 2, 2, 2, 4].map((n, i) => ({
+        id: 'accessory-' + i, name: n === 4 ? 'Strong SR-SHELF-FIXED-2U' : 'Strong SR-VENT-' + n + 'U',
+        modelId: '7261636b-0000-4000-8000-00000000000' + n, uBottom: 1 + 2 * i,
+      }));
+      const warnings = async (heightU: number) => (await pm.put(API + '/racks/' + r.id).send({
+        expectedVersion: r.version, doc: { ...r.doc, rack: { ...r.doc.rack, heightU }, devices: docs },
+      }).expect(200)).body.wiring.warnings.join(' ');
+      expect(await warnings(27)).toContain('1 × Strong SR-VENT-1U, 1 × Strong SR-VENT-2U');
+      expect(await warnings(27)).not.toContain('SHELF');
+      expect(await warnings(24)).toContain('6 × Strong SR-VENT-2U, 1 × Strong SR-SHELF-FIXED-2U');
+    });
     it('previews proposal equipment by room and credits included vents without changing the job', async () => {
       await setup();
       await device({ manufacturer: 'Strong', model: 'SR-VENT-1U', category: 'accessories', ru: 1, watts: 0 });

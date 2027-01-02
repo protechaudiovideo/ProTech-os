@@ -1,3 +1,4 @@
+import { strongFrames } from '@shared/proposal-racks';
 import { roomPortEvidence } from './signal-evidence';
 // A rack belongs to a job (D-42, plan 5.10). "Job" here is the ProTech OS job record (core.projects, the D-Tools
 // project). Reads never link legacy racks. An editor chooses the exact job.
@@ -137,7 +138,7 @@ export interface JobEquipment {
   lines: JobLine[];
   unmatched: number;
   endpoints: RackEndpoint[];
-  enclosures: { heightU: number; type: RackType; location: string | null }[];
+  enclosures: { heightU: number; type: RackType; location: string | null; included?: number }[];
   review: string[];
   lineCount: number;
 }
@@ -179,7 +180,8 @@ export async function jobEquipment(coreProjectId: string): Promise<JobEquipment>
     const size = text.match(/\b(\d{1,2})\s*U\b/i);
     if (size && /\b(?:floor|cabinet|wall|slide.out|freestanding|standing)\b.*\brack\b|SR-(?:FS|WM[S]?|CAB-SLIDE|CS-RACK)-/i.test(text)
       && !/patch panel|bracket|shelf|vent|blank|rack kit/i.test(text) && Number(size[1]) <= 60 && Number(size[1]) > 0) {
-      for (let i=0; i<Math.min(r.qty, 20); i++) result.enclosures.push({ heightU: Number(size[1]), type: /wall|SR-WM/i.test(text) ? 'wall' : 'floor', location: r.location });
+      const included = strongFrames.find(f => f.sku === r.model?.trim().toUpperCase() && f.u === Number(size[1]))?.included;
+      for (let i=0; i<Math.min(r.qty, 20); i++) result.enclosures.push({ ...(included && { included }), heightU: Number(size[1]), type: /wall|SR-WM/i.test(text) ? 'wall' : 'floor', location: r.location });
       continue;
     }
     const library = matchDevice(r, catalog);
