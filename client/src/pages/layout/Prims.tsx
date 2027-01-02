@@ -1,5 +1,6 @@
 // Draws Layout's icon and legend primitives as SVG (the same primitives the PDF export draws).
-import { iconPrims, type Prim } from '@shared/layout/geometry';
+import { deviceDimensions, iconPrims, type Prim } from '@shared/layout/geometry';
+import type { Device } from '@shared/layout/types';
 import { shapeSize, type DeviceDef } from '@shared/layout/devices';
 
 export function PrimsSvg({ prims, hiddenTypes }: { prims: Prim[]; hiddenTypes?: string[] }) {
@@ -58,4 +59,23 @@ export function IconPreview({ def, size = 22, className }: { def: DeviceDef; siz
       <PrimsSvg prims={iconPrims(def)} />
     </svg>
   );
+}
+
+/** The editor, Engineering and Connect share the same local axes and rotation.
+ * The review outline follows the symbol without distorting its stroke. */
+export function DeviceMark({ device, def, unit, padding }: {
+  device: Pick<Device, 'x' | 'y' | 'rot' | 'type' | 'size' | 'stretchX' | 'stretchY' | 'flagged' | 'status'>;
+  def: DeviceDef; unit: number; padding: number;
+}) {
+  const [w, h] = deviceDimensions(device, unit);
+  const pose = `translate(${device.x} ${device.y}) rotate(${device.rot})`;
+  return <>
+    {device.flagged && <rect transform={pose} x={-w / 2 - padding} y={-h / 2 - padding}
+      width={w + 2 * padding} height={h + 2 * padding} rx={padding / 2} fill="none"
+      stroke="#c26100" strokeWidth={2} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
+    <g transform={`${pose} scale(${unit * (device.stretchX ?? 1)} ${unit * (device.stretchY ?? 1)})`}
+      opacity={device.status === 'done' ? 0.55 : 1}>
+      <PrimsSvg prims={iconPrims(def)} />
+    </g>
+  </>;
 }

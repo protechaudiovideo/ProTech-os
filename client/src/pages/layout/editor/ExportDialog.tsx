@@ -8,7 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds';
 import { EXPORT_PRESETS, exportFileName, exportPlanPdf, type ExportOptions } from '@shared/layout/export';
-import { useEditor } from './store';
+import { get } from '@/lib/api';
+import { API, type PlanView } from '../api';
+import { getState, useEditor } from './store';
 import { automaticLegend } from '@shared/layout/geometry';
 import { pageInk, positionLegend } from './legendPosition';
 import { getPdfBytes } from './pdf';
@@ -33,7 +35,7 @@ function downloadBytes(bytes: Uint8Array, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export default function ExportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export default function ExportDialog({ status, open, onOpenChange }: { status?: 'draft' | 'current' | 'previous'; open: boolean; onOpenChange: (o: boolean) => void }) {
   const doc = useEditor((s) => s.doc)!;
   const hiddenTypes = useEditor((s) => s.hiddenTypes);
   const [applyFilter, setApplyFilter] = useState(false);
@@ -59,13 +61,29 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
     setBusy(true);
     setErr(null);
     try {
+      const start = getState();
+      const draft = status === 'draft' || start.saveState !== 'saved';
+      const previous = status === 'previous' && !draft;
       const floors = [];
       for (const floor of doc.floors) {
         floors.push(opts.legend && floorIds.includes(floor.id) && automaticLegend(floor)
           ? positionLegend(doc, floor, await pageInk(planId, floor).catch(() => null)) : floor);
       }
-      const bytes = await exportPlanPdf({ ...doc, floors }, planName, { ...opts, floorIds, hiddenTypes: filtered ? hiddenTypes : [] }, (fileId) => getPdfBytes(planId, fileId), readLogo);
-      downloadBytes(bytes, exportFileName(doc, planName, preset, filtered));
+      const bytes = await exportPlanPdf({ ...doc, floors }, planName, {
+        ...opts, floorIds, appOrigin: window.location.origin, tech: preset === 'tech',
+        draft, previous, hiddenTypes: filtered ? hiddenTypes : [],
+      }, (fileId) => getPdfBytes(planId, fileId), readLogo);
+      if (!draft && !previous) {
+        // Someone else can issue a new plan while this tab remains open.
+        // Verify the edition immediately before releasing an unmarked PDF.
+        const latest = await get<PlanView>(API + '/plans/' + planId);
+        if (latest.id !== planId || latest.version !== start.baseVersion || (latest.status ?? 'current') !== 'current') {
+          throw new Error('The current plan changed. Reopen the plan before downloading a current PDF.');
+        }
+      }
+      if (getState().session !== start.session) return;
+      const prefix = draft ? 'DRAFT - ' : previous ? 'PREVIOUS - ' : '';
+      downloadBytes(bytes, prefix + exportFileName(doc, planName, preset, filtered));
       onOpenChange(false);
     } catch (e) {
       setErr((e as Error).message || 'The PDF could not be built.');
@@ -74,7 +92,7 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
     }
   }
 
-  const toggle = (k: keyof Omit<ExportOptions, 'floorIds' | 'hiddenTypes'>, label: string) => (
+  const toggle = (k: 'rooms' | 'roomNames' | 'labels' | 'legend' | 'cables', label: string) => (
     <label className="flex cursor-pointer items-start gap-2 py-1.5 text-control sm:py-1 [&_input]:mt-0.5">
       <Checkbox checked={opts[k]} onCheckedChange={(v) => setOpts({ ...opts, [k]: v === true })} data-testid={`check-export-${k}`} />
       {label}
@@ -86,7 +104,7 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
       <DialogContent inset="compact" className="flex max-w-md flex-col gap-3" data-testid="dialog-export">
         <DialogHeader>
           <DialogTitle>Export PDF</DialogTitle>
-          <DialogDescription>Pages keep their original print scale.</DialogDescription>
+          <DialogDescription>Pages keep their original print scale.{status === 'draft' ? ' Every page will be marked Draft.' : status === 'previous' ? ' Every page will be marked Previous.' : ''}</DialogDescription>
         </DialogHeader>
         <div className="-mx-1 min-h-0 overflow-y-auto overscroll-contain px-1">
           <LayoutStack space="related">

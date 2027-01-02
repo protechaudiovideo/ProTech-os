@@ -1,6 +1,8 @@
 // Layout: the one check of a saved plan document (server on every save; the client trusts what it built).
 // Limits are generous for a house plan set but keep a bad save from storing something enormous.
 import { z } from 'zod';
+import { plateSchema } from './plate';
+import { equipmentSchema } from './equipment';
 import { DEVICE_MAP } from './devices';
 import { isAccessPoint } from './wireLabels';
 import type { PlanDoc } from './types';
@@ -41,11 +43,25 @@ export const deviceSchema = z.object({
   y: num,
   rot: num,
   size: num.refine((v) => v > 0 && v <= 10, 'size out of range'),
+  stretchX: z.number().min(0.1).max(10).optional(),
+  stretchY: z.number().min(0.1).max(10).optional(),
+  equipment: equipmentSchema.optional(),
+  photoIds: z.array(z.string().uuid()).max(12).refine(ids => new Set(ids).size === ids.length, 'Each photo can appear once per marker.').optional(),
+  plate: plateSchema.optional(),
+  mediaBoxId: z.string().uuid().optional(),
+  mediaBoxVersion: z.number().int().positive().optional(),
   label: text(80).optional(),
   wireLabel: storedWireLabel.optional(),
   note: text(2000).optional(),
   status: z.enum(['planned', 'done']).optional(),
   flagged: z.boolean().optional(),
+}).superRefine((d, ctx) => {
+  if ((d.type === 'outlet') !== !!d.plate)
+    ctx.addIssue({ code: 'custom', path: ['plate'], message: 'An outlet needs a wall plate. Other icons cannot have a plate.' });
+  if (!!d.mediaBoxId !== !!d.mediaBoxVersion || (d.mediaBoxId && d.type !== 'media_box'))
+    ctx.addIssue({ code: 'custom', path: ['mediaBoxId'], message: 'Link a specific version to a wall box marker.' });
+  if (d.equipment?.some(link => link.gangId && !d.plate?.gangs.some(g => g.id === link.gangId)))
+    ctx.addIssue({ code: 'custom', path: ['equipment'], message: 'Remove equipment links before removing a gang.' });
 });
 
 export const roomSchema = z.object({ id, floorId: id, name: text(120), printedName: text(120).optional(), points: z.array(pt).max(LAYOUT_LIMITS.points) });

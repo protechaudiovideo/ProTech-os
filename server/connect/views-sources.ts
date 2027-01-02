@@ -77,7 +77,7 @@ export async function viewSources(db: Db, jobId: string, p: Principal): Promise<
   const [quotes, plans] = await Promise.all([
     viewAccess(p, 'proposal') ? proposals(db, jobId) : [],
     viewAccess(p, 'layout') ? db.select({ id: layoutPlans.id, name: layoutPlans.name, version: layoutPlans.version })
-      .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt),
+      .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt), eq(layoutPlans.status, 'current'),
         sql`jsonb_array_length(${layoutPlans.doc}->'floors') > 0`))
       .orderBy(desc(layoutPlans.updatedAt)) : [],
   ]);
@@ -137,11 +137,15 @@ function floorPages(doc: PlanDoc): ViewPage[] {
   }));
 }
 
-function floorContent(doc: PlanDoc, pageId: string): ViewContent {
+export function floorContent(doc: PlanDoc, pageId: string): ViewContent {
   const onFloor = (item: { floorId: string }) => item.floorId === pageId;
   return { kind: 'layout', doc: {
     ...doc, floors: doc.floors.filter(f => f.id === pageId),
-    rooms: doc.rooms.filter(onFloor), devices: doc.devices.filter(onFloor), cables: doc.cables.filter(onFloor),
+    rooms: doc.rooms.filter(onFloor), cables: doc.cables.filter(onFloor),
+    // Participant access to the drawing never grants access to other project
+    // modules. Persist only drawing fields in a private review snapshot.
+    devices: doc.devices.filter(onFloor).map(({ id, floorId, type, x, y, rot, size, stretchX, stretchY, label, wireLabel, status, flagged }) =>
+      ({ id, floorId, type, x, y, rot, size, stretchX, stretchY, label, wireLabel, status, flagged })),
   } };
 }
 
@@ -159,8 +163,8 @@ export async function documents(db: Db, jobId: string, p: Principal, refs: ViewR
   const ids = (kind: ViewRef['kind']) => refs.filter(r => r.kind === kind && viewAccess(p, kind)).map(r => r.id);
   const quotes = ids('proposal');
   const plans = ids('layout');
-  const layouts = db.select({ id: layoutPlans.id, name: layoutPlans.name, version: layoutPlans.version, doc: layoutPlans.doc })
-    .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt), inArray(layoutPlans.id, plans)));
+  const layouts = db.select({ id: layoutPlans.id, name: layoutPlans.name, version: layoutPlans.version, status: layoutPlans.status, doc: layoutPlans.doc })
+    .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt), inArray(layoutPlans.status, ['current', 'previous']), inArray(layoutPlans.id, plans)));
   const [quoteRows, planRows] = await Promise.all([
     quotes.length ? proposals(db, jobId, quotes, lock) : [],
     plans.length ? (lock ? layouts.for('share') : layouts) : [],
@@ -178,8 +182,10 @@ export async function documents(db: Db, jobId: string, p: Principal, refs: ViewR
       const row = planRows.find(plan => plan.id === ref.id);
       if (!row) continue;
       const source = planSource(row, p);
-      const current = sameRef(source, ref);
-      out.push({ ref, source, current, pages: current ? floorPages(row.doc) : [], read: id => floorContent(row.doc, id) });
+      // Superseded sheets may still own saved private reviews. Only the
+      // current plan and exact version can be viewed or annotated live.
+      const current = row.status === 'current' && sameRef(source, ref);
+      out.push({ ref, source, current, pages: current ? floorPages(row.doc) : [], read: id => current ? floorContent(row.doc, id) : undefined });
     }
   }
   return out;
@@ -225,7 +231,7 @@ export async function syncSources(db: Db, jobId: string, p: Principal, refs: Vie
       join lateral jsonb_array_elements(p.doc->'floors') f on f->>'id'=${view.pageId}
       join layout.plan_files pf on pf.plan_id=p.id and pf.id::text=f->>'fileId'
         and pf.status='ready' and pf.page_count>(f->>'pageIndex')::int
-      where p.core_project_id=${jobId} and p.id=${view.id} and p.version=${view.version} and p.deleted_at is null
+      where p.core_project_id=${jobId} and p.id=${view.id} and p.version=${view.version} and p.deleted_at is null and p.status='current'
         ${view.roomId ? sql`and exists (select from jsonb_array_elements(p.doc->'rooms') r
           where r->>'floorId'=${view.pageId} and r->>'id'=${view.roomId})` : sql``}`);
     if (!floor.rowCount) throw notFound();

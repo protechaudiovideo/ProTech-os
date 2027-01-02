@@ -1,6 +1,6 @@
 // Shared pieces of the Layout list screens: the section navigation, a plan row, the job picker and "New plan".
 import { JobPicker as SharedJobPicker } from '@/components/ds/job-picker';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, DraftingCompass, Ellipsis, LoaderCircle, Shapes, Trash2 } from 'lucide-react';
@@ -10,9 +10,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ListRow } from '@/components/ds';
+import { ListGroup, ListRow, StatusBadge } from '@/components/ds';
 import { useToast } from '@/hooks/use-toast';
 import { del, get, post } from '@/lib/api';
+import { planFolders, planStatus, usePlanVersions } from './PlanVersions';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { API, plural, shortDate, useLayoutAccess, type LayoutJob, type PlanSummary, type PlanView } from './api';
 
 export function LayoutNav() {
@@ -29,19 +31,47 @@ export function LayoutNav() {
   );
 }
 
-export function PlanRow({ plan }: { plan: PlanSummary }) {
-  const meta = [plural(plan.floors, 'floor'), plural(plan.devices, 'device'), `${shortDate(plan.updatedAt)}${plan.updatedByName ? `, ${plan.updatedByName}` : ''}`].join(' · ');
+const order = { current: 0, draft: 1, previous: 2 };
+
+export function PlanList({ plans, title, testId }: { plans: PlanSummary[]; title?: ReactNode; testId?: string }) {
+  const [filter, setFilter] = useState('');
+  const folders = planFolders(plans);
+  const noFolder = plans.some(plan => !plan.folder);
+  const available = filter === 'root' ? noFolder : folders.some(name => filter === 'folder-' + name);
+  const selected = available ? filter : '';
+  const rows = plans.filter(plan => !selected || (selected === 'root' ? !plan.folder : selected === 'folder-' + plan.folder))
+    .sort((a, b) => order[a.status ?? 'current'] - order[b.status ?? 'current']);
+  return (
+    <ListGroup title={title} testId={testId} action={folders.length > 0 && (
+      <ChoiceField density="filter" aria-label="Filter plans by folder" className="max-w-44 truncate"
+        value={selected} onChange={e => setFilter(e.target.value)} data-testid="plan-folder-filter">
+        <option value="">All folders</option>
+        {noFolder && <option value="root">No folder</option>}
+        {folders.map(name => <option key={name} value={'folder-' + name}>{name}</option>)}
+      </ChoiceField>
+    )}>
+      {rows.map(plan => <PlanRow key={plan.id} plan={plan} />)}
+    </ListGroup>
+  );
+}
+
+function PlanRow({ plan }: { plan: PlanSummary }) {
+  const summary = [plan.folder, shortDate(plan.updatedAt), plan.updatedByName].filter(Boolean).join(' · ');
+  const counts = [plural(plan.floors, 'floor'), plural(plan.devices, 'device')].join(' · ');
+  const meta = <span title={summary + ' · ' + counts}>{summary}<span className="max-sm:sr-only"> · {counts}</span></span>;
+  const status = plan.status ?? 'current';
+  const badge = <StatusBadge tone={status === 'current' ? 'ok' : 'neutral'} density="compact" dot={false}>{planStatus[status]}</StatusBadge>;
   const { canEdit, canManage } = useLayoutAccess();
   const href = `/plans/${plan.id}`;
   if (!canEdit) {
-    return <ListRow title={plan.name} meta={meta} icon={DraftingCompass} tone="info" href={href} testId={`link-plan-${plan.id}`} />;
+    return <ListRow title={plan.name} meta={meta} icon={DraftingCompass} tone="info" href={href} end={badge} testId={`link-plan-${plan.id}`} />;
   }
   // Stretch the title link over the row, keeping the menu a separate tab stop outside the link.
   return (
     <ListRow testId={`link-plan-${plan.id}`} meta={meta} icon={DraftingCompass} tone="info"
       title={<Link href={href} className="after:absolute after:inset-0 after:end-10"><span className="text-ink">{plan.name}</span></Link>}
       className="relative pe-1 hover:bg-surface-sunk/60"
-      end={<PlanMenu plan={plan} canManage={canManage} />}
+      end={<>{badge}<PlanMenu plan={plan} canManage={canManage} /></>}
     />
   );
 }
@@ -49,6 +79,7 @@ export function PlanRow({ plan }: { plan: PlanSummary }) {
 function PlanMenu({ plan, canManage }: { plan: PlanSummary; canManage: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const versions = usePlanVersions(plan);
   const [confirming, setConfirming] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const url = `${API}/plans/${plan.id}`;
@@ -77,14 +108,16 @@ function PlanMenu({ plan, canManage }: { plan: PlanSummary; canManage: boolean }
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {versions.items}
           <DropdownMenuItem onSelect={() => action.mutate('duplicate')}><Copy /> Duplicate</DropdownMenuItem>
-          {canManage && (
+          {canManage && !plan.issued && (
             <DropdownMenuItem tone="destructive" onSelect={() => { action.reset(); setConfirming(true); }}>
               <Trash2 /> Delete
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {versions.dialog}
       {canManage && (
         <AlertDialog open={confirming} onOpenChange={open => { if (!action.isPending) setConfirming(open); }}>
           <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>

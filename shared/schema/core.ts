@@ -553,6 +553,24 @@ export const staffFeedback = core.table(
   ],
 );
 
+// Screenshots stay encrypted and separate from the ordinary feedback inbox.
+export const feedbackBugs = core.table('feedback_bugs', {
+  feedbackId: uuid('feedback_id').primaryKey().references(() => staffFeedback.id, { onDelete: 'cascade' }),
+  retryKey: text('retry_key').notNull().unique(),
+  fingerprint: text('fingerprint').notNull(),
+  page: text('page').notNull(),
+  revision: text('revision'),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  sealedImage: text('sealed_image'),
+  status: text('status', { enum: ['held', 'queued', 'assessing', 'assessed', 'blocked'] }).notNull(),
+  assessment: text('assessment'),
+  workerTokenId: uuid('worker_token_id').references(() => apiTokens.id),
+  lease: uuid('lease'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  createdAt: createdAt(),
+}, t => [index('feedback_bugs_status_idx').on(t.status, t.createdAt)]);
+
 export const staffFeedbackReplies = core.table(
   'staff_feedback_replies',
   {

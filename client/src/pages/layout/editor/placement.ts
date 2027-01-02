@@ -11,7 +11,7 @@ import { accessPoints, apTarget, basementRack, type FloorContext, center, contai
 
 export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior' | 'media' | 'rack' | 'doorbell' | 'shade' | 'patio';
 export type Zone = { name: string; points: Pt[]; pattern: Pattern };
-type Mark = Pick<Device, 'x' | 'y' | 'type' | 'rot' | 'size'>;
+type Mark = Pick<Device, 'x' | 'y' | 'type' | 'rot' | 'size' | 'stretchX' | 'stretchY'>;
 export type Suggestion = { id: string; roomId?: string; name: string; source: string; marks: Mark[]; wall?: Wall };
 type WallChoices = Partial<Record<string, Wall>>;
 
@@ -55,14 +55,16 @@ function shadeCollision(shade: Mark, other: Mark, unit: number, otherRadius: num
   const along = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle));
   const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
   const parallel = other.type === 'shade' && (other.rot - shade.rot) % 180 === 0;
+  const width = shade.size * (shade.stretchX ?? 1), height = shade.size * (shade.stretchY ?? 1);
+  const otherWidth = other.size * (other.stretchX ?? 1), otherHeight = other.size * (other.stretchY ?? 1);
   // Previous drafts inset the shade on the room side of the glass. A
   // parallel strip covering the same opening is already accounted for.
   if (other.type === 'shade' && Math.abs(Math.sin((other.rot - shade.rot) * Math.PI / 180)) < 0.1 &&
-      along < 1.25 * unit * Math.max(shade.size, other.size) &&
-      across < unit * (0.38 + 0.11 * other.size)) return true;
-  const span = 1.25 * unit * (shade.size + (parallel ? other.size : 0));
+      along < 1.25 * unit * Math.max(width, otherWidth) &&
+      across < unit * (0.38 + 0.11 * otherHeight)) return true;
+  const span = 1.25 * unit * (width + (parallel ? otherWidth : 0));
   return along < span + (parallel ? 0 : otherRadius) &&
-    across < unit * (0.11 * shade.size + 0.06) + (parallel ? unit * 0.11 * other.size : otherRadius);
+    across < unit * (0.11 * height + 0.06) + (parallel ? unit * 0.11 * otherHeight : otherRadius);
 }
 
 export function suggest(...args: Parameters<typeof planDraft>): Suggestion[] {

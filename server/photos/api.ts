@@ -2,7 +2,8 @@
 // importer (server/datamove/companycam) both store photos through savePhoto. It never resizes an image: callers
 // pass the copies they already have (the browser makes them; CompanyCam supplies its own sizes).
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notExists, or } from 'drizzle-orm';
+import { planPhotos } from '@shared/schema/plan-photos';
 import { files, photos, projects, users } from '@shared/schema';
 import { isVideoType, type Markup } from '@shared/photos';
 import type { Db } from '../db';
@@ -95,9 +96,12 @@ export async function savePhoto(db: Db, input: PhotoInput): Promise<{ photoId: s
 export async function removeFiles(db: Db, ids: Array<string | null | undefined>) {
   const list = ids.filter((x): x is string => !!x);
   if (!list.length) return;
-  const rows = await db.select().from(files).where(inArray(files.id, list));
+  // Issue holds the source photo row until its references are committed.
+  // Delete only unpinned file rows before removing their private bytes.
+  const pinned = db.select({ id: planPhotos.planId }).from(planPhotos)
+    .where(or(eq(planPhotos.annotatedFileId, files.id), eq(planPhotos.originalFileId, files.id)));
+  const rows = await db.delete(files).where(and(inArray(files.id, list), notExists(pinned))).returning();
   for (const r of rows) await getStorage().delete(r.storageKey).catch(() => {});
-  await db.delete(files).where(inArray(files.id, list));
 }
 
 const finite = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

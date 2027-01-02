@@ -27,6 +27,20 @@ export function iconPrims(def: DeviceDef): Prim[] {
   let em = 14.8708 / TEMPLATE_UNIT;
   let labelY = 0;
   switch (def.shape) {
+    case 'outlet':
+      return [
+        { k: 'circle', cx: 0, cy: 0, r: w / 2, stroke, fill, sw },
+        { k: 'rect', x: -0.19, y: -0.23, w: 0.1, h: 0.28, fill: stroke },
+        { k: 'rect', x: 0.09, y: -0.23, w: 0.1, h: 0.28, fill: stroke },
+        { k: 'circle', cx: 0, cy: 0.21, r: 0.08, fill: stroke },
+      ];
+    case 'media_box':
+      return [
+        { k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke, fill, sw },
+        { k: 'rect', x: -0.3, y: -0.44, w: 0.6, h: 0.44, stroke, fill, sw },
+        { k: 'rect', x: -0.3, y: 0.16, w: 0.25, h: 0.28, fill: stroke },
+        { k: 'circle', cx: 0.18, cy: 0.3, r: 0.12, stroke, fill, sw },
+      ];
     case 'circle':
       out.push({ k: 'circle', cx: 0, cy: 0, r: w / 2, stroke, fill, sw });
       break;
@@ -75,12 +89,27 @@ export function deviceUnit(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number,
   return baseIconPt(pageWidthPt, doc.iconScale) * d.size;
 }
 
-/** Half-extent of a device for hit-testing / marquee, in page points. */
-export function deviceExtent(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number, d: Pick<Device, 'size' | 'type'>): number {
+type SymbolSize = Pick<Device, 'type' | 'size' | 'stretchX' | 'stretchY'>;
+
+/** Printed dimensions before rotation, including strokes. These are never physical equipment sizes. */
+export function deviceDimensions(d: SymbolSize, unit: number): Pt {
   const def = DEVICE_MAP[d.type];
-  if (!def) return 5;
+  if (!def) return [10, 10];
   const [w, h] = shapeSize(def.shape, def.code);
-  return (Math.max(w, h) / 2) * deviceUnit(doc, pageWidthPt, d);
+  return [w * unit * (d.stretchX ?? 1), h * unit * (d.stretchY ?? 1)];
+}
+
+/** Half-size of the rotated frame along the sheet axes, in PDF points. */
+export function deviceBounds(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number, d: SymbolSize & Pick<Device, 'rot'>) {
+  const [w, h] = deviceDimensions(d, deviceUnit(doc, pageWidthPt, d));
+  const angle = d.rot * Math.PI / 180;
+  const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+  return { halfWidth: (w * cos + h * sin) / 2, halfHeight: (h * cos + w * sin) / 2 };
+}
+
+/** Circular placement clearance, in page points. */
+export function deviceExtent(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number, d: SymbolSize): number {
+  return Math.max(...deviceDimensions(d, deviceUnit(doc, pageWidthPt, d))) / 2;
 }
 
 // ---------------------------------------------------------------- rooms

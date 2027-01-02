@@ -41,7 +41,7 @@ export async function floorLinksFor(view: FloorContext, principal?: Principal): 
   const plans = await getDb().select({
     id: layoutPlans.id, name: layoutPlans.name, version: layoutPlans.version, doc: layoutPlans.doc,
   }).from(layoutPlans).where(and(
-    eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt),
+    eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt), eq(layoutPlans.status, 'current'),
     sql`exists (select from jsonb_array_elements(${layoutPlans.doc}->'devices') as symbol
                 where ${requested}::jsonb ? (symbol->>'wireLabel'))`,
   ));

@@ -464,3 +464,52 @@ it('previews and appends concave room outlines without altering devices, labels,
     after: { jobId, version: 2, count: 2, createdIds: saved.createdIds },
   }]);
 });
+
+it('exposes recovery and version controls only with the right access and protects issued revisions', async () => {
+  const { planId, jobId, rw, ro, view, doc } = await fixture();
+  const save = { planId, expectedVersion: 1, name: 'Test alternate', folder: 'Options', requestId: randomUUID() };
+  for (const t of [ro, view]) {
+    const tools = await names(t);
+    expect(tools).toContain('layout_plan_revisions');
+    for (const tool of ['layout_save_as', 'layout_make_current', 'layout_file_plan']) {
+      expect(tools).not.toContain(tool);
+      await call(t, tool, save).expect(403);
+    }
+  }
+  const draft = (await call(rw, 'layout_save_as', save).expect(200)).body.result;
+  expect(draft).toMatchObject({ seriesId: planId, folder: 'Options', status: 'draft', issued: false });
+  const pick = { planId: draft.id, expectedVersion: 1 };
+  await call(rw, 'layout_file_plan', { ...pick, folder: 'Ready', expectedFolder: 'Options' }).expect(200);
+  await call(rw, 'layout_file_plan', { ...pick, folder: 'Changed', expectedFolder: 'Options' }).expect(409);
+  const listed = (await call(view, 'layout_list_plans', { coreProjectId: jobId }).expect(200)).body.result.items;
+  expect(listed.map((p: { status: string }) => p.status)).toEqual(['current', 'draft']);
+  expect(listed[1].folder).toBe('Ready');
+  const preview = (await call(rw, 'layout_make_current', { ...pick, preview: true }).expect(200)).body.result;
+  expect(preview.current.id).toBe(planId);
+  await call(rw, 'layout_make_current', { ...pick, preview: false }).expect(409);
+  await call(rw, 'layout_make_current', { ...pick, preview: false, token: preview.token }).expect(200);
+  for (const id of [planId, draft.id]) {
+    const read = (await call(ro, 'layout_get_plan', { planId: id }).expect(200)).body.result;
+    expect(read).toMatchObject({ version: 2, status: id === planId ? 'previous' : 'current', issued: true });
+    await call(rw, 'layout_edit_item', { planId: id, expectedVersion: 2, itemId: doc.devices[0]!.id,
+      edit: { field: 'deviceLabel', value: 'Do not write this' } }).expect(409);
+  }
+  const rollback = { planId, expectedVersion: 2 };
+  const check = (await call(rw, 'layout_make_current', { ...rollback, preview: true }).expect(200)).body.result;
+  await call(rw, 'layout_make_current', { ...rollback, preview: false, token: check.token }).expect(200);
+  expect((await call(ro, 'layout_get_plan', { planId }).expect(200)).body.result).toMatchObject({ version: 3, issued: true, status: 'current' });
+});
+
+it('rejects a second promotion when another draft beat the reviewed switch', async () => {
+  const { planId, rw, ro, jobId } = await fixture();
+  const choices = await Promise.all(['A', 'B'].map(async name => {
+    const copy = (await call(rw, 'layout_save_as', { planId, expectedVersion: 1, name, folder: '', requestId: randomUUID() }).expect(200)).body.result;
+    const pick = { planId: copy.id, expectedVersion: 1 };
+    const preview = (await call(rw, 'layout_make_current', { ...pick, preview: true }).expect(200)).body.result;
+    return { ...pick, preview: false, token: preview.token };
+  }));
+  const attempts = await Promise.all(choices.map(args => call(rw, 'layout_make_current', args)));
+  expect(attempts.map(a => a.status).sort()).toEqual([200, 409]);
+  const listed = (await call(ro, 'layout_list_plans', { coreProjectId: jobId }).expect(200)).body.result.items;
+  expect(listed.map((p: { status: string }) => p.status)).toEqual(['current', 'draft', 'previous']);
+});

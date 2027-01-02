@@ -105,7 +105,8 @@ describe('conduit device import', () => {
   it('uses only unflagged symbols on a single active drawing when the materials are empty', async () => {
     const { projectId, job } = await fixture();
     const plan = { coreProjectId: job, name: 'Drawing', doc: drawing() };
-    await db.insert(layoutPlans).values([plan, { ...plan, deletedAt: new Date() }]);
+    await db.insert(layoutPlans).values([plan, { ...plan, deletedAt: new Date() },
+      { ...plan, status: 'draft' }, { ...plan, status: 'previous', issued: true }]);
     expect(await projectDevices(db, basic, projectId)).toEqual([]);
     const devices = await projectDevices(db, reader, projectId);
     expect(devices).toHaveLength(1);

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { osFetch } from '../../lib/osApi';
-import { IconPreview, PrimsSvg } from '@/pages/layout/Prims';
+import { DeviceMark, IconPreview } from '@/pages/layout/Prims';
 import { DEVICE_MAP } from '@shared/layout/devices';
-import { deviceUnit, iconPrims } from '@shared/layout/geometry';
+import { deviceUnit } from '@shared/layout/geometry';
 import type { Floor } from '@shared/layout/types';
 import type { Drawing, LayoutSnapshot } from '@shared/engineering-design';
 import { ButtonLink, Banner, Button, Dialog, Field, Loading, Select } from '../../components/ui';
@@ -71,26 +71,15 @@ function Sheet({ plan, floor }: { plan: LayoutSnapshot; floor: Floor }) {
           const unit = deviceUnit(plan.doc, w, d);
           const def = DEVICE_MAP[d.type];
           return (
-            <g key={d.id} transform={`translate(${d.x} ${d.y}) rotate(${d.rot})`}>
+            <g key={d.id}>
               <title>
                 {def?.name || 'Device'}
                 {d.flagged ? ' · Check location' : ''}
               </title>
-              {d.flagged && (
-                <circle
-                  r={unit * 1.2}
-                  fill="none"
-                  stroke="#c26100"
-                  strokeWidth={size * 1.25}
-                  strokeDasharray={size * 2}
-                />
-              )}
               {def ? (
-                <g transform={`scale(${unit})`}>
-                  <PrimsSvg prims={iconPrims(def)} />
-                </g>
+                <DeviceMark device={d} def={def} unit={unit} padding={size * 2} />
               ) : (
-                <circle r={unit / 2} fill="#515151" />
+                <circle cx={d.x} cy={d.y} r={unit / 2} fill="#515151" />
               )}
             </g>
           );

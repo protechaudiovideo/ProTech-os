@@ -2,6 +2,7 @@ import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { feedbackDevelopment as jobs } from '@shared/schema';
 import type { Principal } from '../access/permissions';
+import { assessmentPending } from './feedback-bugs';
 import { registerTool } from '../platform/mcp';
 import { claimDevelopment, isDevelopmentOwner, reportDevelopment, reportShape, requireWorker } from './feedback-development';
 
@@ -16,7 +17,7 @@ const worker = {
 
 registerTool({
   ...worker, name: 'development_pending', access: 'read', input: {},
-  description: 'Development Mac only. Check for owner-approved work or an expired lease to reconcile. No request text or change to queue state.',
+  description: 'Development Mac only. Check for owner-approved work or an expired lease. An optional assessment flag indicates a separate read-only bug assessment. No request text or change to queue state.',
   async handler(_, {db,req}) {
     const {ownerId,tokenId} = await requireWorker(db,req);
     // Also wake the worker to close stale approvals after a credential rotation.
@@ -24,6 +25,7 @@ registerTool({
     const [pending] = await db.select({id:jobs.id}).from(jobs)
       .where(and(eq(jobs.ownerId,ownerId), or(eq(jobs.status,'queued'), sql`${jobs.leaseUntil} <= clock_timestamp()`,
         sql`${jobs.leaseUntil} IS NOT NULL AND ${jobs.workerTokenId} <> ${tokenId}`))).limit(1);
+    if (!pending && await assessmentPending(db,tokenId)) return {pending:false,assessment:true};
     return {pending:!!pending};
   },
 });

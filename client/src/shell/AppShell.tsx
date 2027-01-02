@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { PilotUser, PilotSlot, pilotAppName, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
+import { Bug, History, Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader,
   SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
@@ -26,6 +26,7 @@ import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
 import { buildNav, currentModule, isOsPage } from './nav-model';
 import { RouteData } from './RouteData';
 import { SectionChange, useRouteReveal } from './useRouteReveal';
+import { BugComposer, reportBug } from './ReportBugButton';
 import { FeedbackComposer } from './FeedbackComposer';
 import { AppsPanel } from './AppsPanel';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -101,8 +102,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {pilot ? pilotAppName(pilot) : appLabel}
               </span>
               <div data-has-activity={showActivity || undefined} className="shell-actions ml-auto flex shrink-0 items-center gap-1 max-[23rem]:data-[has-activity]:gap-0">
+                {user && user.kind !== 'device' && (
+                  <Button type="button" variant="ghost" size="icon" title="Report a bug" aria-label="Report a bug"
+                    data-testid="button-report-bug" onClick={reportBug}>
+                    <Bug aria-hidden />
+                  </Button>
+                )}
                 {user && (
-                  <FeedbackComposer key={user.id} app={appLabel} canReview={user.isAdmin}>
+                  <FeedbackComposer key={'feedback-' + user.id} app={appLabel} canReview={user.isAdmin}>
                     <Button variant="ghost" size="icon" aria-label="Give feedback" title="Give feedback" data-testid="button-feedback">
                       <MessageSquarePlus aria-hidden />
                     </Button>
@@ -135,6 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </SidebarInset>
         </PageSlots.Provider>
+        {user && user.kind !== 'device' && <BugComposer key={user.id + location} app={appLabel} admin={user.isAdmin} />}
         <FabOutlet />
       </SidebarProvider>
     </FabProvider>

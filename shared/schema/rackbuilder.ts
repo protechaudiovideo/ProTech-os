@@ -4,7 +4,7 @@
 // points at core.users, and the role comes from the module access level (view / edit / manage).
 // Like Projects and Inventory, these tables are not re-exported from the schema index: several names
 // (projects, devices, assets) would clash with other modules. Import from '@shared/schema/rackbuilder'.
-import { boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, doublePrecision, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { projects as coreProjects, users } from './core';
 
 export const rackbuilder = pgSchema('rackbuilder');
@@ -254,3 +254,22 @@ export const draftRequests = rackbuilder.table('draft_requests', {
   finishedAt: timestamp('finished_at', { withTimezone: true }),
   result: text('result'),
 });
+
+// An immutable snapshot on every edit, including lock and unlock, keeps old plan references stable.
+export const mediaBoxes = rackbuilder.table('media_boxes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  jobId: uuid('job_id').notNull().references(() => coreProjects.id),
+  version: integer('version').notNull().default(1),
+  lockedBy: uuid('locked_by').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [index('media_boxes_job').on(t.jobId, t.updatedAt)]);
+
+export const mediaBoxVersions = rackbuilder.table('media_box_versions', {
+  boxId: uuid('box_id').notNull().references(() => mediaBoxes.id),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  doc: jsonb('doc').notNull().$type<import('../media-box').MediaBoxDoc>(),
+  action: text('action').notNull().$type<import('../media-box-api').MediaBoxHistory['action']>(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.boxId, t.version] })]);

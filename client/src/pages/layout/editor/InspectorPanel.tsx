@@ -21,6 +21,12 @@ import type { Device } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { API, plural } from '../api';
 import { ed, getState, useEditor } from './store';
+import { defaultPlate } from '@shared/layout/plate';
+import { ConfirmDialog } from './dialogs';
+import { PlateDesigner, QuickDevices, FavoriteDevice } from './PlateDesigner';
+import PlanEquipment from './PlanEquipment';
+import PlanPhotos from './PlanPhotos';
+import PlanMediaBox from './PlanMediaBox';
 import { sectionTitle } from './FloorsPanel';
 
 const CABLE_COLORS = [
@@ -184,6 +190,28 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
   const upd = (fn: (d: Device) => void, snapshot = true) => ed.updateDevices(ids, fn, snapshot);
   const floor = doc.floors.find((f) => f.id === first.floorId);
 
+  const [replacement, setReplacement] = useState<string>();
+  const replaceType = (v: string) => upd(d => {
+    if (d.type === v) return;
+    if (isAccessPoint(d.type) !== isAccessPoint(v)) {
+      if (d.label === d.wireLabel && d.wireLabel?.startsWith('AP - ')) delete d.label;
+      delete d.wireLabel;
+    }
+    if (d.plate) {
+      delete d.plate;
+      if (d.equipment) d.equipment = d.equipment.filter(link => !link.gangId);
+    }
+    if (v === 'outlet') d.plate = defaultPlate();
+    delete d.mediaBoxId;
+    delete d.mediaBoxVersion;
+    d.type = v;
+  });
+  const details = devices.length === 1 && <>
+    {first.type === 'outlet' && <PlateDesigner key={'plate-' + first.id} device={first} readOnly={readOnly} />}
+    {first.type === 'media_box' && <PlanMediaBox key={'box-' + first.id} device={first} readOnly={readOnly} />}
+    <PlanEquipment device={first} readOnly={readOnly} />
+    <PlanPhotos key={'photos-' + first.id} device={first} readOnly={readOnly} />
+  </>;
   const head = (
     <div className="mb-2 flex items-center gap-2">
       {sameType && def && <IconPreview def={def} size={24} />}
@@ -198,6 +226,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
     return (
       <section className="border-b border-line px-3 pb-3 pt-3" data-testid="inspector-device">
         {head}
+        {details}
         {devices.length === 1 && <p className="font-mono text-small">{wires.get(first.id)}</p>}
         {devices.length === 1 && first.note && <p className="text-body">{first.note}</p>}
         {first.flagged && <p className="mt-1 text-small text-warn">Auto-placed: review</p>}
@@ -208,8 +237,11 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
   return (
     <section className="border-b border-line px-3 pb-3 pt-3" data-testid="inspector-device">
       {head}
+      {details}
       <div className={field}>
-        <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Size</span><span className="tabular-nums">{Math.round(avgSize * 100)}%</span></div>
+        <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Overall scale</span><span className="tabular-nums">{devices.length === 1 && (first.stretchX || first.stretchY)
+          ? [first.stretchX ?? 1, first.stretchY ?? 1].map(f => Math.round(f * avgSize * 100) + '%').join(' × ')
+          : Math.round(avgSize * 100) + '%'}</span></div>
         <Input type="range" min={0.2} max={6} step={0.05} value={avgSize} aria-label="Device size" data-testid="range-device-size"
           onPointerDown={() => ed.snapshot()} onChange={(e) => { const v = Number(e.target.value); upd((d) => { d.size = v; }, false); }} />
         <div className="mt-1 grid grid-cols-4 gap-1">
@@ -241,13 +273,14 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
 
       <div className={field}>
         <Label className={fieldLabel}>Device type</Label>
-        <Select value={sameType ? first.type : undefined} onValueChange={(v) => upd((d) => {
-          if (isAccessPoint(d.type) !== isAccessPoint(v)) {
-            if (d.label === d.wireLabel && d.wireLabel?.startsWith('AP - ')) delete d.label;
-            delete d.wireLabel;
-          }
-          d.type = v;
-        })}>
+        <ConfirmDialog open={!!replacement} title="Change device type?"
+          description="Changing the icon will remove its wall plate, gang assignments or media box link. You can undo this change."
+          confirm="Change type" onConfirm={() => { if (replacement) replaceType(replacement); setReplacement(undefined); }}
+          onCancel={() => setReplacement(undefined)} />
+        <Select value={sameType ? first.type : undefined} onValueChange={v => {
+          if (devices.some(d => d.type !== v && (d.plate || d.mediaBoxId))) setReplacement(v);
+          else replaceType(v);
+        }}>
           <SelectTrigger aria-label="Device type" data-testid="select-device-type"><SelectValue placeholder="Mixed" /></SelectTrigger>
           <SelectContent>
             {DEVICES.map((d) => <SelectItem key={d.type} value={d.type}>{d.name}</SelectItem>)}
@@ -274,7 +307,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-device"><Trash2 /> Delete</Button>
       </div>
       <p className="mt-3 hidden text-label text-ink-muted [@media(pointer:fine)]:block">
-        Drag the background to pan · Drag a corner to resize · Drag the rotation handle to turn · Hold Shift for free rotation · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
+        Drag the background to pan · Drag edges to stretch · Hold Enter to keep proportions · Drag the rotation handle to turn · Hold Shift for free rotation · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
       </p>
     </section>
   );
@@ -355,7 +388,9 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
   // Each search starts expanded without changing the unfiltered palette.
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [searchClosed, setSearchClosed] = useState<Record<string, boolean>>({});
-  const list = useMemo(() => DEVICES.filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.code.toLowerCase() === q.toLowerCase()), [q]);
+  const list = useMemo(() => DEVICES.filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.code.toLowerCase() === q.toLowerCase()
+    || (d.type === 'outlet' && 'gfi gfci receptacle lutron switch dimmer plate decora legacy electrical'.includes(q.toLowerCase()))
+    || (d.type === 'media_box' && 'media box wallbox enclosure versabox'.includes(q.toLowerCase()))), [q]);
   if (readOnly) return null;
   return (
     <section className={cn('min-w-0 pb-4', onPicked ? 'touch-pan-y px-1' : 'px-3 pt-3')} data-testid="device-palette">
@@ -367,6 +402,7 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input leadingIconInset className={cn(onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => { setQ(e.target.value); setSearchClosed({}); }} aria-label="Search devices" data-testid="input-device-search" />
       </SearchSurface>
+      {!q && <QuickDevices onPicked={onPicked} />}
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
       {CATEGORIES.map((cat) => {
@@ -383,17 +419,20 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
             {!isClosed && (
               <div className="grid grid-cols-1 gap-0.5">
                 {items.map((d) => {
-                  const active = tool.kind === 'place' && tool.type === d.type;
+                  const active = tool.kind === 'place' && tool.type === d.type && !tool.plate;
                   return (
-                    <Button surface="cell" key={d.type} type="button" draggable={!!floorId && !onPicked} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
-                      onDragStart={(e) => e.dataTransfer.setData('text/x-device-type', d.type)}
+                    <div key={d.type} className="flex min-w-0 items-center">
+                    <Button surface="cell" type="button" draggable={!!floorId && !onPicked} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
+                      onDragStart={e => { if (d.type === 'outlet' && tool.kind === 'place' && tool.plate) ed.setTool({ kind: 'place', type: d.type }); e.dataTransfer.setData('text/x-device-type', d.type); }}
                       onClick={() => { ed.setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type }); if (!active) onPicked?.(); }}
-                      className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
+                      className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
                         onPicked ? 'min-h-11!' : 'min-h-9',
                         active ? 'bg-brand-soft font-semibold text-brand-ink' : 'hover:bg-surface-sunk/70')}>
                       <IconPreview def={d} size={22} />
                       <span className="min-w-0 flex-1">{d.name}</span>
                     </Button>
+                    <FavoriteDevice type={d.type} />
+                    </div>
                   );
                 })}
               </div>

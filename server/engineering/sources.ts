@@ -137,7 +137,7 @@ export async function addJobSources(db: Db, ctx: EngineeringContext, jobId: stri
   }
   if (view('layout')) {
     const rows = await db.select({ id: layoutPlans.id, doc: layoutPlans.doc, version: layoutPlans.version, updated: layoutPlans.updatedAt })
-      .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt))).orderBy(asc(layoutPlans.id));
+      .from(layoutPlans).where(and(eq(layoutPlans.coreProjectId, jobId), isNull(layoutPlans.deletedAt), eq(layoutPlans.status, 'current'))).orderBy(asc(layoutPlans.id));
     for (const { id, doc, version, updated } of rows) {
       const text = doc.floors.map(f => {
         const rooms = doc.rooms.filter(r => r.floorId === f.id).map(r => r.name);

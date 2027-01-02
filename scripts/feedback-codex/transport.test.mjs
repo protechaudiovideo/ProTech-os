@@ -50,3 +50,18 @@ test('retries only identical live receipts for transient delivery or deployment 
     assert.deepEqual(calls,Array(limit).fill(sent));
   }
 });
+
+test('assessment work has a separate channel that cannot request a release', async () => {
+  const paths = [];
+  const responses = [{pending:false,assessment:true}, {job:{kind:'assessment'}}, {ok:true},
+    {pending:false,assessment:true}, {job:{kind:'build'}}];
+  const transport = createTransport({getAuthorization:async ()=>'fixture', request:async (url, options) => {
+    paths.push(new URL(url).pathname);
+    assert.equal(options.redirect, 'error');
+    return Response.json({result:responses.shift()});
+  }});
+  assert.equal((await transport.claim(randomUUID())).job.kind, 'assessment');
+  await transport.reportAssessment({status:'assessed'});
+  await assert.rejects(transport.claim(randomUUID()), /Invalid assessment/);
+  assert.deepEqual(paths.slice(0,3), ['/api/agent/tools/development_pending','/api/feedback/bugs/claim','/api/feedback/bugs/report']);
+});

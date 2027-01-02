@@ -2,16 +2,21 @@
 // embedded as vector at its own size (rotated pages upright), then the same primitives the editor draws go on top.
 // Runs in the browser (the editor) and in Node (tests): it only needs pdf-lib and a way to read each plan PDF.
 import {
-  PDFDocument, StandardFonts, LineJoinStyle, closePath, concatTransformationMatrix, degrees, fillAndStroke, lineTo, moveTo, popGraphicsState,
+  PDFDocument, PDFString, StandardFonts, LineJoinStyle, closePath, concatTransformationMatrix, degrees, fillAndStroke, lineTo, moveTo, popGraphicsState,
   pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib';
 import { DEVICE_MAP, baseIconPt } from './devices';
-import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, legendSheetWidth, polylineMidpoint, type Prim } from './geometry';
+import { cableCaption, deviceBounds, deviceUnit, iconPrims, legendLayout, legendSheetWidth, polylineMidpoint, type Prim } from './geometry';
+import { appendElectricalSchedule, electricalNumbers } from './electricalSchedule';
 import { fitRoomName, roomBoxes } from './roomLabel';
 import type { PlanDoc } from './types';
 
 export interface ExportOptions {
   floorIds: string[];
+  draft?: boolean;
+  previous?: boolean;
+  tech?: boolean;
+  appOrigin?: string;
   rooms: boolean;
   roomNames: boolean;
   cables: boolean;
@@ -24,7 +29,7 @@ export interface ExportOptions {
 /** Client: icons, legend and title block. Tech: adds rooms, room names, cables and labels. */
 export const EXPORT_PRESETS: Record<'client' | 'tech', Omit<ExportOptions, 'floorIds' | 'hiddenTypes'>> = {
   client: { rooms: false, roomNames: false, cables: false, labels: false, legend: true },
-  tech: { rooms: true, roomNames: true, cables: true, labels: true, legend: true },
+  tech: { tech: true, rooms: true, roomNames: true, cables: true, labels: true, legend: true },
 };
 
 type M = [number, number, number, number, number, number];
@@ -138,6 +143,7 @@ export async function exportPlanPdf(
   out.setCreator('ProTech OS Layout');
   const font = await out.embedFont(StandardFonts.Helvetica);
   const hidden = new Set(opts.hiddenTypes);
+  const numbers = opts.tech && !hidden.has('outlet') ? electricalNumbers(doc, opts.floorIds) : new Map<string, string>();
   const boldMono = hidden.size ? out.embedStandardFont(StandardFonts.CourierBold) : undefined;
   let monoFont: PDFFont | undefined;
   let logo: PDFImage | undefined;
@@ -208,10 +214,24 @@ export async function exportPlanPdf(
       if (!def) continue;
       const u = deviceUnit(doc, W, d);
       const a = (d.rot * Math.PI) / 180;
-      const local: M = [Math.cos(a) * u, Math.sin(a) * u, -Math.sin(a) * u, Math.cos(a) * u, d.x, d.y];
+      const ux = u * (d.stretchX ?? 1), uy = u * (d.stretchY ?? 1);
+      const local: M = [Math.cos(a) * ux, Math.sin(a) * ux, -Math.sin(a) * uy, Math.cos(a) * uy, d.x, d.y];
       drawPrims(page, font, iconPrims(def), mul(flip, local));
-      if (opts.labels && d.label) {
-        drawPrims(page, font, [{ k: 'text', x: d.x, y: d.y + deviceExtent(doc, W, d) + u * 0.35, text: d.label, size: u * 0.4, color: '#334155', anchor: 'middle' }], flip);
+      const preview = opts.tech && d.type === 'media_box' && d.mediaBoxId && d.mediaBoxVersion;
+      if (preview && opts.appOrigin && /^https?:\/\//i.test(opts.appOrigin)) {
+        const bounds = deviceBounds(doc, W, d);
+        const target = new URL('/rack-builder/media-boxes/' + encodeURIComponent(d.mediaBoxId!), opts.appOrigin);
+        target.searchParams.set('version', String(d.mediaBoxVersion));
+        // The authenticated exact revision stays pinned even if the box changes.
+        page.node.addAnnot(out.context.register(out.context.obj({
+          Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0],
+          Rect: [d.x - bounds.halfWidth, H - d.y - bounds.halfHeight, d.x + bounds.halfWidth, H - d.y + bounds.halfHeight],
+          A: { Type: 'Action', S: 'URI', URI: PDFString.of(target.href) },
+        })));
+      }
+      const label = [numbers.get(d.id), opts.labels ? d.label : '', preview && 'Box v' + d.mediaBoxVersion].filter(Boolean).join(' ');
+      if (label) {
+        drawPrims(page, font, [{ k: 'text', x: d.x, y: d.y + deviceBounds(doc, W, d).halfHeight + u * 0.35, text: label, size: u * 0.4, color: '#334155', anchor: 'middle' }], flip);
       }
     }
     let completeKey = false;
@@ -240,6 +260,18 @@ export async function exportPlanPdf(
       const x = (W - width) / 2;
       page.drawRectangle({ x: x - size, y: size / 2, width: width + 2 * size, height: size * 1.8, color: rgb(1, 0.89, 0.89) });
       page.drawText(text, { x, y: size * 1.1, size, font: boldMono, color: rgb(0.73, 0.08, 0.08) });
+    }
+  }
+  appendElectricalSchedule(out, doc, numbers, planName);
+  // Extend the sheet above the drawing. Do not cover walls or the legend.
+  if (opts.draft || opts.previous) {
+    const stamp = opts.draft ? 'DRAFT  /  NOT FOR INSTALLATION' : 'PREVIOUS VERSION  /  NOT FOR INSTALLATION';
+    const face = out.embedStandardFont(StandardFonts.HelveticaBold);
+    for (const page of out.getPages()) {
+      const { width, height } = page.getSize();
+      const size = Math.min(22, width / 32);
+      page.setHeight(height + size * 2);
+      page.drawText(stamp, { x: size * 0.7, y: height + size * 0.55, font: face, size, color: rgb(0.68, 0.19, 0.02) });
     }
   }
   return out.save();

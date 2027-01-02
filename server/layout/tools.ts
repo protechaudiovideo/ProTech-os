@@ -1,3 +1,4 @@
+import './configuration';
 // Use the same project picker, live plans and versioned save as the editor.
 // PDF transfer and page alignment remain in the editor.
 import { randomUUID } from 'node:crypto';
@@ -5,6 +6,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { appendRoomOutlines, roomAssignments, roomOutline } from './roomOutlines';
 import { automaticLegend } from '@shared/layout/geometry';
+import { defaultPlate } from '@shared/layout/plate';
+import { canSeePhotos } from './photos';
+import { canSeeEquipment } from './equipment';
+import { fileFields, issueFields, saveAsFields } from './versions';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
 import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
@@ -14,7 +19,7 @@ import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { searchJobs } from '../rackbuilder/lib/job-link';
-import { deletePlan, duplicatePlan, home, inspectPlan, livePlan, movePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
+import { filePlan, makeCurrent, revisions, deletePlan, duplicatePlan, home, inspectPlan, livePlan, movePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
 
 const q = z.string().trim().min(1).max(100).optional();
 const planId = z.string().uuid();
@@ -36,7 +41,7 @@ registerTool({
 
 registerTool({
   name: 'layout_list_plans', module: 'layout', access: 'read', strictInput: true,
-  description: 'List a job’s active floor plans by coreProjectId, or search the latest 1,000 plans by plan, job, customer or address with q. Choose a plan id for layout_get_plan.',
+  description: 'List current, draft and previous plans with folder, seriesId and issued status by coreProjectId, or search the latest 1,000 plans by plan, job, customer or address with q. Choose a plan id for layout_get_plan.',
   input: { coreProjectId: z.string().uuid().optional(), q, ...paging },
   async handler(args, { db }) {
     if (args.coreProjectId && args.q) throw badRequest('Use coreProjectId or q, not both.');
@@ -54,11 +59,13 @@ registerTool({
 
 registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Room names remain available here even when too large to display inside their outline. Floor legendPlacement is automatic, manual or hidden. Automatic coordinates are stored defaults. The editor and export find clear space on the PDF. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, status, folder, seriesId, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Room names remain available here even when too large to display inside their outline. Floor legendPlacement is automatic, manual or hidden. Automatic coordinates are stored defaults. The editor and export find clear space on the PDF. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. Issued plans are protected. Use layout_save_as to edit a draft. Photo and equipment links require source access. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
-  async handler(args, { db }) {
+  async handler(args, { db, principal }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);
     const { floors, devices, rooms, cables, ...title } = doc;
+    if (!canSeePhotos(principal)) for (const d of devices) delete d.photoIds;
+    if (!canSeeEquipment(principal)) for (const d of devices) delete d.equipment;
     const section = args.section ?? 'floors';
     const rows: { id: string }[] = { floors: floors.map(f => ({ ...f, legendPlacement: !f.legend.visible ? 'hidden' : automaticLegend(f) ? 'automatic' : 'manual' })), devices, rooms, cables, files }[section];
     const result = page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args);
@@ -120,6 +127,7 @@ async function editableDoc(db: Db, planId: string, expectedVersion: number, expe
   if (plan.version !== expectedVersion) {
     throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
   }
+  if (plan.issued) throw conflict('This drawing is issued. Edit a copy instead.', 'issued');
   // A newer editor may have stored fields this server does not know how to round-trip.
   const doc = parsePlanDoc(plan.doc);
   if (!isDeepStrictEqual(doc, plan.doc)) throw conflict('Unsupported drawing fields. Review this plan in the editor.');
@@ -182,7 +190,7 @@ registerTool({
         if (!floor) throw badRequest('Choose a floor from this plan.');
         if (device.x > floor.widthPt || device.y > floor.heightPt) throw badRequest('The device center must be on the floor sheet.');
         const id = randomUUID();
-        doc.devices.push({ ...device, id, size, rot, status: 'planned' });
+        doc.devices.push({ ...device, id, size, rot, status: 'planned', ...(device.type === 'outlet' && { plate: defaultPlate() }) });
         return id;
       });
       assignWireLabels(doc, new Map(createdIds.map((id, i) => [id, devices[i]!.area ?? ''])), true);
@@ -325,7 +333,7 @@ const expectedPlan = {
 
 registerTool({
   name: 'layout_duplicate_plan', module: 'layout', access: 'write', strictInput: true,
-  description: 'Duplicate a saved floor plan on the same job, including its drawing and floor PDFs. Verify name, version and job.id with layout_get_plan. Use one requestId UUID per intended copy and reuse it on retries. Check the returned id with layout_get_plan.',
+  description: 'Duplicate a saved floor plan as a draft in the same series on the same job, including its drawing and floor PDFs. Verify name, version and job.id with layout_get_plan. Use one requestId UUID per intended copy and reuse it on retries. Check the returned id with layout_get_plan.',
   input: { ...expectedPlan, requestId: z.string().uuid() },
   handler: (args, { db, req, principal }) => duplicatePlan(db, req, principal, args.planId, args),
 });
@@ -336,4 +344,32 @@ registerTool({
   description: 'Manage only. On explicit request, remove one plan from the active list. Verify its exact name, version and job.id with layout_get_plan before confirming. This soft delete retains its drawing and PDFs. Check layout_list_plans afterward.',
   input: { ...expectedPlan, confirmDelete: z.literal(true) },
   handler: (args, { db, req }) => deletePlan(db, req, args.planId, args),
+});
+
+registerTool({
+  name: 'layout_plan_revisions', module: 'layout', access: 'read', strictInput: true,
+  description: 'Get up to 100 recent opening revisions with timestamps and authors. Recover only to a new draft with layout_save_as.',
+  input: { planId },
+  handler: ({ planId }, { db }) => revisions(db, planId),
+});
+
+registerTool({
+  name: 'layout_save_as', module: 'layout', access: 'write', strictInput: true,
+  description: 'Copy a saved plan or recoverVersion into a named, independent draft in the same job and series. Use an empty folder for the job root. Reuse one requestId UUID for exact retries. Verify the new plan with layout_get_plan.',
+  input: { planId, ...saveAsFields },
+  handler: (args, { db, principal, req }) => duplicatePlan(db, req, principal, args.planId, args),
+});
+
+registerTool({
+  name: 'layout_file_plan', module: 'layout', access: 'write', strictInput: true,
+  description: 'File one drawing under a custom folder on the same job. Send expectedFolder for concurrency checks. Use an empty folder for the root. Does not change issue status or drawing revision. Read back with layout_get_plan.',
+  input: { planId, ...fileFields },
+  handler: (args, { db, req }) => filePlan(db, req, args.planId, args.expectedVersion, args.folder, args.expectedFolder),
+});
+
+registerTool({
+  name: 'layout_make_current', module: 'layout', access: 'write', strictInput: true,
+  description: 'Preview with preview=true before issuing or rolling back a drawing. Verify the job, series, target and current plan. With explicit instructions, submit preview=false and the unchanged token. Protects both drawings and switches live counts for this series only. Verify using layout_list_plans.',
+  input: { planId, ...issueFields },
+  handler: (args, { db, req, principal }) => makeCurrent(db, req, principal, args.planId, args),
 });

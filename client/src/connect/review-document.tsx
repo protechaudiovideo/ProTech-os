@@ -4,7 +4,7 @@ import type { PlanDoc } from '@shared/layout/types';
 import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint } from '@shared/layout/geometry';
 import { fitRoomName, roomBoxes } from '@shared/layout/roomLabel';
-import { PrimsSvg } from '@/pages/layout/Prims';
+import { DeviceMark, PrimsSvg } from '@/pages/layout/Prims';
 import { ApiError, get } from '@/lib/api';
 
 export type ReviewDocument = {
@@ -100,12 +100,8 @@ function floorDrawing(doc: PlanDoc, name: string, image: string) {
     {devices.map(d => {
       const def = DEVICE_MAP[d.type];
       if (!def) return null;
-      const scale = deviceUnit(doc, width, d);
-      return <g key={d.id} data-testid="review-device" transform={`translate(${d.x} ${d.y})`}>
-        <g transform={`rotate(${d.rot}) scale(${scale})`} opacity={d.status === 'done' ? 0.55 : 1}>
-          <PrimsSvg prims={iconPrims(def)}/>
-        </g>
-        {d.flagged && <circle r={d.radius + unit / 6} className="stroke-warn" fill="none" strokeDasharray="4 2"/>}
+      return <g key={d.id} data-testid="review-device">
+        <DeviceMark device={d} def={def} unit={deviceUnit(doc, width, d)} padding={unit / 6} />
       </g>;
     })}
     {legend && <g>

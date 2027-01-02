@@ -11,6 +11,7 @@ const suffixes: Record<string, string> = {
   touchscreen: 'TS', tabletop_ts: 'TTS', keypad: 'KP', voice_mic: 'MIC',
   camera: 'C', doorbell: 'ECAM', smart_lock: 'LK', alarm_panel: 'ALM', alarm_repeater: 'RPT',
   smoke_co: 'SMCO', smoke_co_monitored: 'MSMCO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
+  outlet: 'OUT', media_box: 'MB',
   shade: 'SH', lighting_keypad: 'LKP', dimmer: 'DIM', lighting_processor: 'LP',
 };
 

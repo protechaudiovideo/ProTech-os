@@ -33,14 +33,14 @@ interface PhotoDetail extends PhotoView { streetAddress: string | null; markup: 
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: { opener?: HTMLButtonElement | null; photos: PhotoView[]; index: number; onIndex: (i: number) => void; onClose: () => void; total?: number }) {
+export function PhotoViewer({ photos, index, onIndex, onClose, total, opener, planMode = false }: { planMode?: boolean; opener?: HTMLButtonElement | null; photos: PhotoView[]; index: number; onIndex: (i: number) => void; onClose: () => void; total?: number }) {
   useLayoutEffect(dismissUploadNotice, []);
   const p = photos[index]!;
   const qc = useQueryClient();
   const { toast } = useToast();
   const access = usePhotoAccess();
   const [current, setCurrent] = useState<PhotoView>(p);
-  const mayPublish = useCanPublishPhoto() && !!current.jobId && !current.deletedAt && !current.videoType;
+  const mayPublish = useCanPublishPhoto() && !planMode && !!current.jobId && !current.deletedAt && !current.videoType;
   const [publish, setPublish] = useState<PhotoView>();
   const [showOriginal, setShowOriginal] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -69,7 +69,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
     }
   }, [chrome, marking, sheet, publish]);
   useEffect(() => { setCurrent(p); if (p.videoType) setChrome(true); setShowOriginal(false); setComparing(false); }, [p]);
-  const detail = useQuery<PhotoDetail>({ queryKey: [`/api/photos/${p.id}`] });
+  const detail = useQuery<PhotoDetail>({ enabled: !planMode, queryKey: [`/api/photos/${p.id}`] });
   const count = Math.max(total ?? 0, photos.length);
   const go = (d: number) => { const i = index + d; if (i >= 0 && i < photos.length) onIndex(i); };
   const changed = (np: PhotoView) => { setCurrent(np); void invalidatePhotos(qc); };
@@ -126,7 +126,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
   };
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const markup = detail.data?.id === current.id ? detail.data.markup : null;
-  const sameShape = !!current.urls.annotated && !!markup && !(markup.rotate ?? 0) && !markup.crop;
+  const sameShape = !planMode && !!current.urls.annotated && !!markup && !(markup.rotate ?? 0) && !markup.crop;
   const taken = new Date(current.takenAt);
   const description = [current.jobName || current.customerName, current.takenByName,
     current.tags.map(tag => '#' + tag).join(' ')].filter(Boolean).join(' · ');
@@ -173,7 +173,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
             ) : <Stage
               photos={photos} index={index} current={current} showOriginal={showOriginal} onGo={go} onClose={onClose}
               onTap={() => { if (sheet) setSheet(null); else setChrome((c) => !c); }}
-              onSwipeUp={() => openDetails('info', infoButton.current)}
+              onSwipeUp={() => { if (!planMode) openDetails('info', infoButton.current); }}
             />}
             {comparing && sameShape && <Compare before={current.urls.display} after={current.urls.annotated!} onDone={() => setComparing(false)} />}
 
@@ -190,10 +190,10 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
                     {taken.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · <span data-testid="text-viewer-position">{index + 1} of {count}</span>
                   </div>
                 </div>
-                {canShare && <Button surface="media-tool" onClick={share} aria-label="Share" data-testid="button-share-photo"><Share aria-hidden /></Button>}
-                <Button surface="media-tool" asChild>
+                {!planMode && canShare && <Button surface="media-tool" onClick={share} aria-label="Share" data-testid="button-share-photo"><Share aria-hidden /></Button>}
+                {!planMode && <Button surface="media-tool" asChild>
                   <a tabIndex={0} href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} aria-label="Download" title="Download the original" data-testid="button-download-photo"><Download aria-hidden /></a>
-                </Button>
+                </Button>}
               </div>
             </div>
 
@@ -207,7 +207,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
               className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent pt-10 motion-safe:transition-opacity duration-200 focus-within:transition-none', (!chrome || sheet) && 'opacity-0')}
               style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
             >
-              {(current.caption?.trim() || description) && <Button surface="cell" type="button" tabIndex={0}
+              {planMode && current.caption && <p className="line-clamp-2 text-center text-small">{current.caption}</p>}
+              {!planMode && (current.caption?.trim() || description) && <Button surface="cell" type="button" tabIndex={0}
                 className={cn('mx-auto mb-1 block max-w-[min(36rem,calc(100%-2rem))] text-center', chrome && !sheet && 'pointer-events-auto')}
                 onClick={event => openDetails('info', event.currentTarget)} data-testid="viewer-caption"
               >
@@ -224,13 +225,13 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
                 }} aria-label="Publish to project notes" data-testid="button-publish-photo">
                   <MessageSquarePlus /><span>Publish</span>
                 </Button>}
-                <Button surface="media-caption" type="button" tabIndex={0} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></Button>
-                <Button surface="media-caption" type="button" tabIndex={0} ref={infoButton} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></Button>
+                {!planMode && <Button surface="media-caption" type="button" tabIndex={0} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></Button>}
+                {!planMode && <Button surface="media-caption" type="button" tabIndex={0} ref={infoButton} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></Button>}
                 {current.urls.annotated && (
                   <Button surface="media-caption" type="button" tabIndex={0} onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original"><Layers /><span>{showOriginal ? 'Markup' : 'Original'}</span></Button>
                 )}
                 {sameShape && <Button surface="media-caption" type="button" tabIndex={0} onClick={() => setComparing((c) => !c)} aria-pressed={comparing} data-testid="button-compare"><Columns2 /><span>Compare</span></Button>}
-                {access.admin && (
+                {!planMode && access.admin && (
                   <Button surface="media-caption" type="button" tabIndex={0} className={cn(!current.deletedAt && 'text-red-400')} onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>
                     {current.deletedAt ? <><RotateCcw /><span>Restore</span></> : <><Trash2 /><span>Delete</span></>}
                   </Button>

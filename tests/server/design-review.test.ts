@@ -480,11 +480,12 @@ it('shows only authorized matched plan revisions and withholds drawings and area
   } = await db.execute<{ id: string }>(
     sql`insert into core.projects(name,customer_id) values ('Another property',${client.id}) returning id`,
   );
-  const [plan, otherPlan] = await db
+  const [plan, otherPlan, alternate] = await db
     .insert(layoutPlans)
     .values([
       { name: 'First floor', coreProjectId, version: 7, doc: { ...emptyDoc(), homeSqft: 5000 } },
       { name: 'Other site', coreProjectId: other.id, version: 11, doc: { ...emptyDoc(), homeSqft: 9000 } },
+      { name: 'Option', coreProjectId, status: 'draft', doc: { ...emptyDoc(), homeSqft: 12000 } },
     ])
     .returning();
   const design = (await read()).design!;
@@ -494,7 +495,16 @@ it('shows only authorized matched plan revisions and withholds drawings and area
   expect(design.layouts![0].questions).toContain('Mock up equipment locations before presenting.');
   expect(design.fees[0].referenceCents).toBe(250000);
   await actor.get(api + quoteId + '/layout/' + otherPlan.id + '?version=11').expect(404);
+  await actor.get(api + quoteId + '/layout/' + alternate.id + '?version=1').expect(404);
   await actor.get(api + quoteId + '/layout/' + plan.id + '?version=5').expect(404);
+  const previewDoc = emptyDoc();
+  previewDoc.devices.push({ id: 'marker', floorId: 'f1', type: 'tv', x: 5, y: 6, size: 1, rot: 45,
+    stretchX: 2, stretchY: 3, note: 'Private installer note', photoIds: [crypto.randomUUID()] });
+  await db.update(layoutPlans).set({ doc: previewDoc }).where(eq(layoutPlans.id, plan.id));
+  const preview = await actor.get(api + quoteId + '/layout/' + plan.id + '?version=7').expect(200);
+  expect(preview.body.doc.devices[0]).toMatchObject({ stretchX: 2, stretchY: 3, rot: 45 });
+  expect(preview.text).not.toMatch(/photoIds|Private installer note/);
+  await db.update(layoutPlans).set({ doc: plan.doc }).where(eq(layoutPlans.id, plan.id));
   const restricted = await mint(['proposals:write', 'layout:read']);
   const allowed = await mint(['proposals:write', 'crm:read', 'layout:read']);
   const blocked = (await call(restricted, reviewTool)).body.result;

@@ -131,3 +131,16 @@ it('shows a live location on REST and the authorized MCP mirror without persisti
   await session.post(url + '/lock').send({ expectedVersion:saved.version }).expect(200);
   expect((await read(both)).floorLinks).toBeUndefined();
 });
+
+it('ignores identical wire labels in drafts and superseded revisions', async () => {
+  const { plan, view } = await fixture();
+  const common = { seriesId: plan.id, coreProjectId: plan.coreProjectId, doc: plan.doc };
+  const [draft] = await db.insert(layoutPlans).values([
+    { ...common, name: 'Draft', status: 'draft' },
+    { ...common, name: 'Old', status: 'previous', issued: true },
+  ]).returning();
+  expect((await floorLinksFor(view, viewer))?.['LR-TV']?.planId).toBe(plan.id);
+  await db.update(layoutPlans).set({ status: 'previous', issued: true }).where(eq(layoutPlans.id, plan.id));
+  await db.update(layoutPlans).set({ status: 'current', issued: true }).where(eq(layoutPlans.id, draft!.id));
+  expect((await floorLinksFor(view, viewer))?.['LR-TV']?.planId).toBe(draft!.id);
+});

@@ -1,7 +1,7 @@
 // Run with Node 22 on the development Mac. Only the signed-in owner can
 // authorize a fresh job. The worker can consume one single-use claim at a time.
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -52,7 +52,7 @@ function progress({transport, id, lease, interval}) {
   let threadId, pending = Promise.resolve(), finishing = false, beating = false;
   function send(status, fields = {}) {
     if (finishing) throw new Stop('No work may follow the final report.');
-    if (['live', 'planned', 'blocked'].includes(status)) finishing = true;
+    if (['live', 'planned', 'assessed', 'blocked'].includes(status)) finishing = true;
     const payload = {id, lease, status, ...(threadId ? {threadId} : {}), ...fields};
     pending = pending.then(async () => {
       try {
@@ -80,6 +80,35 @@ function progress({transport, id, lease, interval}) {
   };
 }
 
+// Read-only triage gets a fresh empty directory, no checkout, no release
+// capability and a separate reporting channel. A retry uses a new lease.
+async function assess({claimed, root, state, execute, transport, interval, signal}) {
+  const {id, lease, app, message, page, revision, width, height, image} = claimed;
+  const status = progress({transport:{report:transport.reportAssessment}, id, lease, interval});
+  const active = AbortSignal.any([status.signal, signal, AbortSignal.timeout(5 * 60_000)]);
+  let cwd;
+  try {
+    if (!bounded(app, 80) || !bounded(message, 2000) || !bounded(page, 300) ||
+      !(revision === null || bounded(revision, 80)) || !Number.isInteger(width) || !Number.isInteger(height) ||
+      !(image === null || (bounded(image, 3_200_000) && image.startsWith('/9j/')))) throw new Stop('Invalid bug report.');
+    cwd = await mkdtemp(join(root, 'assessment-'));
+    const job = {kind:'assessment', app, message, page, revision, width, height};
+    const result = await execute({job,cwd,state,image,onThread:status.started,signal:active});
+    active.throwIfAborted();
+    if (!safeSummary(result.summary) || result.files?.length || result.tests?.length) throw new Stop('Invalid assessment.');
+    const outcome = result.status === 'ready' ? 'assessed' : 'blocked';
+    await status.send(outcome, {summary:result.summary});
+    return outcome;
+  } catch {
+    status.signal.throwIfAborted();
+    await status.send('blocked', {summary:'Automatic assessment could not finish. Check the Mac and retry.'});
+    return 'blocked';
+  } finally {
+    status.stop();
+    if (cwd) await rm(cwd, {recursive:true,force:true});
+  }
+}
+
 export async function runNext({
   repo, root, state, transport, workspaces, workerId, execute = runCodex,
   signal = new AbortController().signal, interval = 60_000, timeout = 2 * 60 * 60_000,
@@ -88,6 +117,7 @@ export async function runNext({
   const {job: claimed} = await transport.claim(workerId);
   if (claimed === null) return 'idle';
   if (!validId(claimed?.id) || !validId(claimed?.lease)) throw new Stop('Invalid claim response.');
+  if (claimed.kind === 'assessment') return assess({claimed, root, state, execute, transport, interval, signal});
   const {id, lease} = claimed;
   const status = progress({transport, id, lease, interval});
   const active = AbortSignal.any([status.signal, signal, AbortSignal.timeout(timeout)]);

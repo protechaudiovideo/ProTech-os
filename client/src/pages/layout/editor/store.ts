@@ -3,6 +3,8 @@
 // `rev` goes up on every change to the document and drives the autosave (autosave.ts).
 import { useSyncExternalStore } from 'react';
 import type { Cable, Device, PlanDoc, PlanFileInfo, Pt, Room } from '@shared/layout/types';
+import { defaultPlate } from '@shared/layout/plate';
+import { deviceBounds } from '@shared/layout/geometry';
 import { assignWireLabels, isAccessPoint } from '@shared/layout/wireLabels';
 import { newId } from '../api';
 import { simplifyImportedFloors } from './floorInfo';
@@ -10,7 +12,7 @@ import { simplifyImportedFloors } from './floorInfo';
 export type Tool =
   | { kind: 'select' }
   | { kind: 'pan' }
-  | { kind: 'place'; type: string }
+  | { kind: 'place'; type: string; plate?: Device['plate'] }
   | { kind: 'room'; outlineId?: string }
   | { kind: 'cable' }
   | { kind: 'calibrate' };
@@ -21,12 +23,13 @@ export const EMPTY_SEL: Selection = { devices: [], room: null, cable: null, lege
 export interface Layers { rooms: boolean; roomNames: boolean; cables: boolean; labels: 'off' | 'full' | 'wire'; legend: boolean }
 
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error' | 'conflict';
-export interface Conflict { version: number; updatedByName: string | null; message: string }
+export interface Conflict { version: number; updatedByName: string | null; message: string; issued?: boolean }
 
 export interface EditorState {
   /** Distinguishes successive openings or reloads of the same plan. Never part of the saved document. */
   session: symbol;
   planId: string;
+  jobId: string | null;
   planName: string;
   files: PlanFileInfo[];
   readOnly: boolean;
@@ -52,7 +55,7 @@ const clone = <T,>(v: T): T => structuredClone(v);
 
 const initial: EditorState = {
   session: Symbol(),
-  planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
+  planId: '', jobId: null, planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
   tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: 'off', legend: true }, lastRot: {},
   saveState: 'saved', conflict: null, hiddenTypes: [], roomScan: null,
 };
@@ -98,12 +101,12 @@ function changeDoc(fn: (d: PlanDoc) => void, snapshot: boolean) {
 }
 
 export const ed = {
-  load(view: { id: string; name: string; version: number; doc: PlanDoc; files: PlanFileInfo[] }, readOnly: boolean, keepFloor = false) {
+  load(view: { id: string; job?: { id: string } | null; name: string; version: number; doc: PlanDoc; files: PlanFileInfo[] }, readOnly: boolean, keepFloor = false) {
     const floorId = keepFloor && view.doc.floors.some((f) => f.id === state.floorId) ? state.floorId : (view.doc.floors[0]?.id ?? null);
     // Show short labels on older plans without triggering a save on open.
     const floors = simplifyImportedFloors(view.doc.floors, view.files);
     setState({
-      ...initial, session: Symbol(), layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, planName: view.name, files: view.files, readOnly,
+      ...initial, session: Symbol(), layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, jobId: view.job?.id ?? null, planName: view.name, files: view.files, readOnly,
       doc: { ...view.doc, floors }, baseVersion: view.version, floorId, tool: readOnly ? { kind: 'pan' } : { kind: 'select' },
     });
   },
@@ -168,7 +171,12 @@ export const ed = {
     const floorId = state.floorId!;
     const rot = state.lastRot[type] ?? 0;
     ed.change((d) => {
-      d.devices.push({ id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra });
+      const placed: Device = { id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra };
+      if (type === 'outlet') {
+        const preset = state.tool.kind === 'place' && state.tool.type === type ? state.tool.plate : undefined;
+        placed.plate = clone(placed.plate ?? preset ?? defaultPlate());
+      }
+      d.devices.push(placed);
       if (isAccessPoint(type)) assignWireLabels(d, new Map([[id, '']]), true);
     });
     return id;
@@ -207,25 +215,40 @@ export const ed = {
     });
     setState({ sel: EMPTY_SEL });
   },
-  /** Copies land one icon-width down and right of the originals. */
+  /** Keep the selection together where possible. Reverse direction near sheet edges. */
   duplicateSelection(offset = 12) {
-    const { sel, doc } = state;
-    if (!doc || !sel.devices.length) return;
-    const newIds: string[] = [];
-    ed.change((d) => {
-      const accessPoints = new Map<string, string>();
-      for (const id of sel.devices) {
-        const x = d.devices.find((v) => v.id === id);
-        if (!x) continue;
-        const nd = { ...clone(x), id: newId(), x: x.x + offset, y: x.y + offset };
-        delete nd.wireLabel;
-        newIds.push(nd.id);
-        d.devices.push(nd);
-        if (isAccessPoint(nd.type)) accessPoints.set(nd.id, '');
-      }
-      if (accessPoints.size) assignWireLabels(d, accessPoints, true);
+    const { sel, doc, readOnly, floorId } = state;
+    const floor = doc?.floors.find(f => f.id === floorId);
+    if (!doc || !floor || readOnly || !sel.devices.length) return;
+    const selected = new Set(sel.devices);
+    const originals = doc.devices.filter(d => d.floorId === floorId && selected.has(d.id));
+    if (!originals.length) return;
+    const bounds = originals.map(d => deviceBounds(doc, floor.widthPt, d));
+    function shift(axis: 'x' | 'y', length: number) {
+      const half = bounds.map(b => axis === 'x' ? b.halfWidth : b.halfHeight);
+      const before = Math.min(...originals.map((d, i) => d[axis] - half[i]));
+      const after = Math.min(...originals.map((d, i) => length - d[axis] - half[i]));
+      const step = Math.max(offset, 2 * Math.max(...half) + offset / 2);
+      return after >= step || after >= before ? step : -step;
+    }
+    const dx = shift('x', floor.widthPt), dy = shift('y', floor.heightPt);
+    const inside = (value: number, half: number, length: number) =>
+      half * 2 >= length ? length / 2 : Math.min(length - half, Math.max(half, value));
+    const copies = originals.map((device, i) => {
+      const copy = clone(device);
+      copy.id = newId();
+      copy.x = inside(device.x + dx, bounds[i].halfWidth, floor.widthPt);
+      copy.y = inside(device.y + dy, bounds[i].halfHeight, floor.heightPt);
+      delete copy.wireLabel;
+      delete copy.status;
+      delete copy.photoIds;
+      delete copy.equipment;
+      delete copy.mediaBoxId;
+      delete copy.mediaBoxVersion;
+      return copy;
     });
-    setState({ sel: { ...EMPTY_SEL, devices: newIds } });
+    ed.change(d => { d.devices.push(...copies); });
+    setState({ sel: { ...EMPTY_SEL, devices: copies.map(d => d.id) }, tool: { kind: 'select' } });
   },
   updateDevices(ids: string[], fn: (d: Device) => void, snapshot = true) {
     const set = new Set(ids);

@@ -10,13 +10,23 @@ The inbox opens on **Needs review**. Search by message, app or sender. Each tab 
 
 The owner can follow progress in the conversation, copy a Codex link on iPhone or open the thread on the Mac. The app retains earlier decisions. Later replies require another review. Plans and blocked requests alert the owner in ProTech OS. A verified live release also alerts the original author, subject to in-app preferences. No client message is sent.
 
+## Report a bug
+
+Use **Report a bug** on the affected screen. Describe the problem and what should have happened. The preview captures only the visible app and masks input fields. Check the preview for private content. Redact it, retake it, remove it or flag the report as sensitive before sending. If capture fails, send the description alone. Retrying the same submission keeps one conversation.
+
+**Bugs** filters the existing feedback inbox. The reporter can add details immediately. Administrators see the text. Only Ben and the reporter can open the saved screenshot in ProTech OS. The private assessment is visible to Ben. Follow-up questions are suggestions until Ben decides to send a reply.
+
+Known ordinary reports queue automatically. Sensitive reports, unfamiliar screens and reports submitted through an assistant wait for Ben to choose **Allow Codex assessment**. Review the attachment first. The read-only assessment runs on the existing development Mac with its signed-in Codex account. The worker uses an ephemeral session, a private temporary JPEG when present, no repository checkout, no connected tools and no deployment path. A disconnected or replaced credential, expired lease or failed assessment requires review and a fresh assessment request.
+
+Only after assessment can Ben request a plan or choose **Approve & build**. The approved job includes the original description, viewport, app revision, assessment and reviewed replies. It does not include the original image. Approval remains separate from assessment. A live deployment confirms release only. Recheck the reported case at the same viewport before calling the bug fixed.
+
 ## Operating the Mac
 
 One signed-in Mac runs the worker. It checks the approved queue every 30 seconds. The Mac must be awake and online with an active ChatGPT login, the owner’s existing ProTech OS Keychain connection and the connected GitHub account. No API-key fallback is used. A queued request can wait for login or wake. A lost active lease requires review after ten minutes and the next queue check.
 
 Use Node 22, the signed-in Codex CLI in `~/.local/bin`, PostgreSQL tools and Chrome. From a clean checkout of the current verified production release run `python3 scripts/feedback-codex/install-mac.py` to check prerequisites. Add `--install` to load the pinned user LaunchAgent. Verify with `launchctl print gui/$(id -u)/com.protech.feedback-codex` and the approved request’s `development_status` result. The private folder under `~/Library/Application Support/ProTech/FeedbackWorker` holds versioned code, local receipts, verified patches and fixture screenshots. Keep it private.
 
-For upgrades first confirm the queue is idle, unload this agent with `launchctl bootout gui/$(id -u)/com.protech.feedback-codex` and archive its plist outside LaunchAgents. Install the new verified version. Keep the receipts. Never run a second copy as a fallback.
+The assessment queue requires the updated Mac worker. Older workers can process development jobs but ignore the assessment flag. For upgrades first confirm the queue is idle, unload this agent with `launchctl bootout gui/$(id -u)/com.protech.feedback-codex` and archive its plist outside LaunchAgents. Install the new verified version. Keep the receipts. Never run a second copy as a fallback.
 
 ## Release checks
 

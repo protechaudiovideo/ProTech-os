@@ -1,7 +1,9 @@
-import { Link } from 'wouter';
+import { Link, useSearch, useLocation } from 'wouter';
+import type { FeedbackBug } from '@shared/feedback';
+import { BugDetail, BugStatus } from './feedback-bug';
 import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MessageSquare, MessageSquarePlus, Reply } from 'lucide-react';
+import { Bug, ChevronLeft, ChevronRight, MessageSquare, MessageSquarePlus, Reply } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { GroupSection } from '@/components/ds/list';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -20,7 +22,7 @@ import { get, patch, post, ApiError } from '@/lib/api';
 import { AdminNav } from './nav';
 import { canDecide, InboxBuild, CreateFeature, DevelopmentPanel, DevelopmentStatus, developmentEndpoint, useDevelopment } from './feedback-development';
 
-type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number; activityAt?: string; latestReplyByAuthor?: boolean };
+type Note = { bug?: FeedbackBug; id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number; activityAt?: string; latestReplyByAuthor?: boolean };
 type Inbox = { items: Note[]; total: number; unreviewed: number };
 const size = 30;
 const adminInbox = '/api/admin/feedback';
@@ -58,6 +60,8 @@ function groupNotes(items: Note[], mine: boolean) {
 
 export function FeedbackPage({ mine = false }: { mine?: boolean }) {
   const endpoint = mine ? mineInbox : adminInbox;
+  const [location, navigate] = useLocation();
+  const bugs = new URLSearchParams(useSearch()).get('kind') === 'bug';
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending');
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
@@ -71,9 +75,10 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
     return () => clearTimeout(timer);
   }, [input, search]);
   const { data, error, refetch } = useQuery({
-    queryKey: [endpoint, offset, tab, search],
+    queryKey: [endpoint, offset, tab, search, bugs],
     queryFn: () => {
       const params = new URLSearchParams({ offset: String(offset), limit: String(size) });
+      if (bugs) params.set('kind', 'bug');
       if (!mine) params.set('reviewed', String(reviewed));
       if (search) params.set('search', search);
       return get<Inbox>(endpoint + '?' + params);
@@ -97,26 +102,37 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
     onError: () => toast({ variant: 'destructive', title: 'Couldn’t update feedback', description: 'Please try again.' }),
   });
 
+  const bugFilter = <Button size="sm" variant={bugs ? 'secondary' : 'outline'} inset="compact" aria-label="Bugs only"
+    aria-pressed={bugs} data-testid="filter-bugs" title="Bugs only" onClick={() => {
+      setOffset(0);
+      navigate(location + (bugs ? '' : '?kind=bug'), { replace: true });
+    }}>
+    <Bug />Bugs{bugs && ' ✓'}
+  </Button>;
+
   return (
     <LayoutStack className="mx-auto max-w-4xl">
       {!mine && <AdminNav />}
-      <PageHeader title={mine ? 'My feedback' : 'Feedback'} actions={owner && <CreateFeature />} />
-      {!mine && <LayoutRow className="justify-between">
+      <PageHeader title={mine ? 'My feedback' : 'Feedback'} actions={mine ? bugFilter : owner && <CreateFeature />} />
+      {!mine && <LayoutRow className="justify-start">
         <Segmented<'pending' | 'reviewed'> aria-label="Feedback review status" value={tab} size="compact"
           onChange={value => { setTab(value); setOffset(0); }}
           options={[
             { value: 'pending', label: 'Needs review', count: data?.unreviewed, testId: 'tab-pending' },
             { value: 'reviewed', label: 'Reviewed', count: done, testId: 'tab-reviewed' },
           ]} />
-        <SearchField className="w-full md:w-64" label="Search feedback" value={input} maxLength={200}
-          onChange={e => setInput(e.target.value)} />
+        <LayoutRow wrap={false} className="w-full md:w-auto md:flex-1">
+          {bugFilter}
+          <SearchField className="flex-1 md:ml-auto md:max-w-64" label="Search feedback" value={input} maxLength={200}
+            onChange={e => setInput(e.target.value)} />
+        </LayoutRow>
       </LayoutRow>}
       {!mine && development.error && <LoadError label="development status" error={development.error} retry={development.refetch} />}
       {error ? <LoadError label="feedback" error={error} retry={refetch} />
         : !data || total === undefined ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
         : !total ? <EmptyState icon={MessageSquarePlus}
-            title={mine ? 'No feedback yet' : search ? 'No matches in this tab' : reviewed ? 'No reviewed requests' : 'Nothing needs review'}
-            description={mine ? 'Use Give feedback in the top bar to send a suggestion or report a problem.'
+            title={bugs ? 'No bugs in this view' : mine ? 'No feedback yet' : search ? 'No matches in this tab' : reviewed ? 'No reviewed requests' : 'Nothing needs review'}
+            description={bugs ? 'Remove the Bugs filter to see all feedback.' : mine ? 'Use Give feedback in the top bar to send a suggestion or report a problem.'
               : search ? 'Try another search or switch tabs.' : reviewed ? 'Reviewed requests will appear here.'
               : 'New requests and follow-ups will appear here.'} />
         : <>
@@ -126,7 +142,7 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
               {notes.map(note => {
                 const entry = owner ? development.data?.items[note.id] : undefined;
                 const job = entry?.latest;
-                const build = !reviewed && entry && canDecide(job) && job?.status !== 'declined';
+                const build = !note.bug && !reviewed && entry && canDecide(job) && job?.status !== 'declined';
                 const replies = note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : '';
                 const iso = note.activityAt ?? note.createdAt;
                 const when = new Date(iso);
@@ -136,7 +152,7 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
                   <LayoutStack space="related">
                     <LayoutRow className="justify-between" wrap={false}>
                       <LayoutStack space="tight" className="[overflow-wrap:anywhere]">
-                        <span className="text-row font-semibold">{note.app}</span>
+                        <LayoutRow space="tight"><span className="text-row font-semibold">{note.app}</span>{note.bug && <BugStatus bug={note.bug} />}</LayoutRow>
                         <span className="text-small text-ink-muted"><SentTime iso={note.createdAt} /></span>
                       </LayoutStack>
                       <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
@@ -153,11 +169,12 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
                       <span className="flex flex-col gap-0.5">
                         <span className="line-clamp-2 text-row font-semibold group-hover:text-brand">{note.message}</span>
                         <span className="flex flex-wrap items-center gap-1 text-small text-ink-muted">
-                          {job ? <DevelopmentStatus job={job} /> : newReply && <StatusBadge tone="warn" density="compact">New reply</StatusBadge>}
+                          {note.bug && (job ? <Bug aria-label="Bug" className="size-icon" /> : <BugStatus bug={note.bug} />)}
+                          {job ? <DevelopmentStatus job={job} /> : newReply && !note.bug && <StatusBadge tone="warn" density="compact">New reply</StatusBadge>}
                           <span>{note.app} · <span>{note.authorName}</span> · <time className="whitespace-nowrap" dateTime={iso}
                             title={when.toLocaleString()}>{hourMinute.format(when)}</time></span>
                           {replies && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={replies}>
-                            {job && newReply && 'New reply'}<MessageSquare aria-hidden className="size-3" />
+                            {(job || note.bug) && newReply && 'New reply'}<MessageSquare aria-hidden className="size-3" />
                             <span aria-hidden>{note.replyCount}</span><span className="sr-only">{replies}</span>
                           </span>}
                           {activityDay(note.createdAt) !== day && <span className="hidden whitespace-nowrap sm:inline">· Submitted {monthDay.format(new Date(note.createdAt))}</span>}
@@ -207,7 +224,7 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
     queryFn: () => get<Thread>(endpoint),
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: ({ state: { data } }) => ['queued', 'assessing'].includes(data?.bug?.status ?? '') ? 5000 : 30_000,
     enabled: valid,
   });
   const send = useMutation({
@@ -234,9 +251,9 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
   }, [ready]);
   return (
     <LayoutStack className="mx-auto max-w-3xl">
-      <PageHeader title="Feedback" actions={
+      <PageHeader title={data?.bug ? 'Bug report' : 'Feedback'} actions={
         <Button asChild size="sm" variant="ghost" tone="brand">
-          <Link href={admin ? '/admin/feedback' : '/feedback'}>{admin ? 'All feedback' : 'My feedback'}</Link>
+          <Link href={(admin ? '/admin/feedback' : '/feedback') + (data?.bug ? '?kind=bug' : '')}>{data?.bug ? 'Bugs' : admin ? 'All feedback' : 'My feedback'}</Link>
         </Button>
       } />
       {unavailable ? <EmptyState icon={MessageSquarePlus} title="Feedback unavailable"
@@ -257,7 +274,8 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
               </li>
             ))}
           </GroupSection>
-          {admin && <DevelopmentPanel id={id} replyCount={data.replies.length} refreshThread={refetch} />}
+          {data.bug && <BugDetail bug={data.bug} endpoint={endpoint} />}
+          {admin && <DevelopmentPanel awaitingAssessment={!!data.bug && data.bug.status !== 'assessed'} id={id} replyCount={data.replies.length} refreshThread={refetch} />}
           {!data.canReply && <p className="text-small text-ink-muted">
             {admin ? 'The sender’s account is no longer available.' : 'You can respond here when an admin replies.'}
           </p>}

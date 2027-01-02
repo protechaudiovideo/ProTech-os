@@ -6,7 +6,10 @@ import type { Request, Response } from 'express';
 import { audit } from '../core/audit';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { projects } from '@shared/schema/core';
-import { layoutPlanFiles, layoutPlans, type LayoutPlan, type LayoutPlanFile } from '@shared/schema/layout';
+import { validateMediaBoxes } from '../rackbuilder/lib/media-boxes';
+import { validatePlanEquipment } from './equipment';
+import { validatePlanPhotos, auditPlanPhotos, freezePlanPhotos } from './photos';
+import { layoutPlanRevisions, layoutPlanFiles, layoutPlans, type LayoutPlan, type LayoutPlanFile } from '@shared/schema/layout';
 import { parsePlanDoc } from '@shared/layout/doc';
 import {
   emptyDoc, LAYOUT_MAX_FILE_BYTES, LAYOUT_SERVER_UPLOAD_BYTES,
@@ -25,9 +28,17 @@ const UPLOAD_WINDOW_MS = 30 * 60 * 1000;
 
 const iso = (d: Date) => d.toISOString();
 
+const edition = (plan: LayoutPlan) => ({
+  status: plan.status, folder: plan.folder, seriesId: plan.seriesId ?? plan.id, issued: plan.issued,
+});
+const currentFirst = (a: PlanSummary, b: PlanSummary) => {
+  const rank = { current: 0, draft: 1, previous: 2 };
+  return rank[a.status ?? 'current'] - rank[b.status ?? 'current'];
+};
+
 function summary(p: LayoutPlan): PlanSummary {
   return {
-    id: p.id, name: p.name, coreProjectId: p.coreProjectId, version: p.version, floors: p.floorCount, devices: p.deviceCount,
+    ...edition(p), id: p.id, name: p.name, coreProjectId: p.coreProjectId, version: p.version, floors: p.floorCount, devices: p.deviceCount,
     updatedAt: iso(p.updatedAt), updatedByName: p.updatedByName,
   };
 }
@@ -51,11 +62,12 @@ export async function home(db: Db, q?: string): Promise<LayoutHome> {
   for (const p of plans) {
     const job = jobs.get(p.coreProjectId);
     if (!job) continue;
-    if (term && ![p.name, job.name, job.number, job.customerName, job.address].some((v) => normalize(v).includes(term))) continue;
+    if (term && ![p.name, p.folder, job.name, job.number, job.customerName, job.address].some((v) => normalize(v).includes(term))) continue;
     const g = groups.get(job.id) ?? { job, plans: [] };
     g.plans.push(summary(p));
     groups.set(job.id, g);
   }
+  for (const g of groups.values()) g.plans.sort(currentFirst);
   return { jobs: [...groups.values()] };
 }
 
@@ -64,7 +76,7 @@ export async function plansForJob(db: Db, coreProjectId: string) {
   if (!job) throw notFound('Job not found.');
   const plans = await db.select().from(layoutPlans)
     .where(and(eq(layoutPlans.coreProjectId, coreProjectId), isNull(layoutPlans.deletedAt))).orderBy(desc(layoutPlans.updatedAt));
-  return { job, plans: plans.map(summary) };
+  return { job, plans: plans.map(summary).sort(currentFirst) };
 }
 
 // ---------- Plans ----------
@@ -73,7 +85,7 @@ async function view(db: Db, plan: LayoutPlan): Promise<PlanView> {
   const files = await db.select().from(layoutPlanFiles)
     .where(and(eq(layoutPlanFiles.planId, plan.id), eq(layoutPlanFiles.status, 'ready'))).orderBy(layoutPlanFiles.createdAt);
   return {
-    id: plan.id, name: plan.name, version: plan.version, doc: plan.doc, files: files.map(fileInfo), job: await getJob(plan.coreProjectId),
+    ...edition(plan), id: plan.id, name: plan.name, version: plan.version, doc: plan.doc, files: files.map(fileInfo), job: await getJob(plan.coreProjectId),
     updatedAt: iso(plan.updatedAt), updatedByName: plan.updatedByName,
   };
 }
@@ -132,51 +144,164 @@ async function lockPlan(tx: Db, id: string, expected?: ExpectedPlan) {
   return plan;
 }
 
-/** Copy one saved snapshot. A file belongs to one plan, but the private PDF bytes are immutable and may be shared. */
-export async function duplicatePlan(db: Db, req: Request, p: Principal, id: string, expected?: ExpectedPlan & { requestId: string }) {
+type SaveAs = {
+  expectedVersion: number; requestId: string; name: string; folder: string;
+  doc?: unknown; recoverVersion?: number;
+};
+
+function checkedDoc(raw: unknown) {
+  try {
+    return parsePlanDoc(raw);
+  } catch (err) {
+    const issue = (err as { issues?: { path: (string | number)[]; message: string }[] }).issues?.[0];
+    throw badRequest(issue ? `The plan could not be saved: ${issue.path.join('.')} ${issue.message}` : 'The plan could not be saved.', 'invalid_doc');
+  }
+}
+
+function checkVersion(plan: LayoutPlan, expectedVersion: number) {
+  if (plan.version !== expectedVersion) {
+    throw new StaleSaveError({ version: plan.version, updatedAt: iso(plan.updatedAt), updatedByName: plan.updatedByName });
+  }
+}
+
+function requireEditable(plan: LayoutPlan) {
+  if (plan.issued) throw conflict('This plan is issued. Edit a copy instead.', 'issued');
+}
+
+/** Checkpoints are independent of later autosaves and recover only into a new draft. */
+async function checkpoint(tx: Db, plan: LayoutPlan) {
+  const { id: planId, version, doc, updatedAt, updatedByName } = plan;
+  await tx.insert(layoutPlanRevisions).values({ planId, version, doc, updatedAt, updatedByName }).onConflictDoNothing();
+}
+
+export async function revisions(db: Db, id: string) {
+  await livePlan(db, id);
+  const r = layoutPlanRevisions;
+  return { items: await db.select({ version: r.version, updatedAt: r.updatedAt, updatedByName: r.updatedByName })
+    .from(r).where(eq(r.planId, id)).orderBy(desc(r.version)).limit(100) };
+}
+
+/** Use an exact saved snapshot or the editor's unflushed drawing. All changes
+ * are written to a new plan. Each PDF reference gets a new private file ID. */
+export async function duplicatePlan(db: Db, req: Request, p: Principal, id: string,
+  expected?: (ExpectedPlan & { requestId: string }) | SaveAs) {
   return db.transaction(async tx => {
-    const source = await lockPlan(tx, id, expected);
+    const input = expected && 'folder' in expected ? expected : undefined;
+    const source = await lockPlan(tx, id, expected && 'expectedName' in expected ? expected : undefined);
     const coreProjectId = source.coreProjectId;
     const copyId = expected ? requestPlanId('layout.duplicate.' + source.id, p, expected.requestId) : randomUUID();
+    const fingerprint = input ? sha256(JSON.stringify([input.name, input.folder, input.expectedVersion, input.doc, input.recoverVersion])) : null;
     if (expected) {
       const [previous] = await tx.select().from(layoutPlans).where(eq(layoutPlans.id, copyId));
       if (previous) {
-        if (previous.deletedAt || previous.coreProjectId !== coreProjectId || previous.createdById !== p.userId) {
-          throw conflict('This copy was moved or deleted. Check the job before making another copy.', 'request_conflict');
+        if (previous.deletedAt || previous.coreProjectId !== coreProjectId || previous.createdById !== p.userId ||
+            previous.copyFingerprint !== fingerprint || (input && (previous.version !== 1 || previous.folder !== input.folder || previous.name !== input.name))) {
+          throw conflict('This request was already used. Check the job before making another copy.', 'request_conflict');
         }
         return { ...summary(previous), created: false };
       }
+      checkVersion(source, expected.expectedVersion);
     }
-    const siblings = await tx.select({ name: layoutPlans.name }).from(layoutPlans)
-      .where(and(eq(layoutPlans.coreProjectId, coreProjectId), isNull(layoutPlans.deletedAt)));
-    const used = new Set(siblings.map(row => row.name.toLowerCase()));
-    let name: string;
-    let i = 1;
-    do {
-      const suffix = i === 1 ? ' (Copy)' : ` (Copy ${i})`;
-      name = source.name.slice(0, 120 - suffix.length).trimEnd() + suffix;
-      i++;
-    } while (used.has(name.toLowerCase()));
+    let snapshot = source.doc;
+    if (input?.recoverVersion !== undefined) {
+      if (input.doc !== undefined) throw badRequest('Choose a revision or a drawing, not both.');
+      const [saved] = await tx.select().from(layoutPlanRevisions).where(and(
+        eq(layoutPlanRevisions.planId, id), eq(layoutPlanRevisions.version, input.recoverVersion)));
+      if (!saved) throw notFound('That opening revision is unavailable.');
+      snapshot = saved.doc;
+    } else if (input?.doc !== undefined) {
+      // Another editor may have issued the source while local edits were pending.
+      // Save those edits in the new draft only. Never write to the issued plan.
+      snapshot = checkedDoc(input.doc);
+    }
 
-    const fileIds = [...new Set(source.doc.floors.map(f => f.fileId))];
+    let name = input?.name;
+    if (!name) {
+      const siblings = await tx.select({ name: layoutPlans.name }).from(layoutPlans)
+        .where(and(eq(layoutPlans.coreProjectId, coreProjectId), isNull(layoutPlans.deletedAt)));
+      const used = new Set(siblings.map(row => row.name.toLowerCase()));
+      let i = 1;
+      do {
+        const suffix = i === 1 ? ' (Copy)' : ` (Copy ${i})`;
+        name = source.name.slice(0, 120 - suffix.length).trimEnd() + suffix;
+        i++;
+      } while (used.has(name.toLowerCase()));
+    }
+    const fileIds = [...new Set(snapshot.floors.map(f => f.fileId))];
     const files = fileIds.length ? await tx.select().from(layoutPlanFiles).where(and(
       eq(layoutPlanFiles.planId, source.id), eq(layoutPlanFiles.status, 'ready'), inArray(layoutPlanFiles.id, fileIds),
     )).for('share') : [];
     if (files.length !== fileIds.length) throw conflict('A floor PDF is missing. Check the source plan before duplicating.');
     const map = new Map(files.map(f => [f.id, randomUUID()]));
-    const doc = { ...source.doc, floors: source.doc.floors.map(f => ({ ...f, fileId: map.get(f.fileId)! })) };
+    const doc = { ...snapshot, floors: snapshot.floors.map(f => ({ ...f, fileId: map.get(f.fileId)! })) };
+    await validatePlanPhotos(tx, p, source, snapshot);
     const [copy] = await tx.insert(layoutPlans).values({
       id: copyId, coreProjectId, name, doc, floorCount: doc.floors.length, deviceCount: doc.devices.length,
+      status: 'draft', seriesId: source.seriesId ?? source.id, folder: input?.folder ?? source.folder, copyFingerprint: fingerprint,
       createdById: p.userId, createdByName: p.name, updatedById: p.userId, updatedByName: p.name,
     }).returning();
+    await validatePlanEquipment(tx, p, { ...copy!, doc: source.doc }, doc, false);
+    await validateMediaBoxes(tx, coreProjectId, doc, p, source.doc);
     if (files.length) await tx.insert(layoutPlanFiles).values(files.map(f => ({
       ...f, id: map.get(f.id)!, planId: copyId, createdAt: new Date(),
     })));
     await audit(tx, req, {
       module: 'layout', action: 'layout.plan_duplicated', entity: 'layout_plan', entityId: copyId,
-      after: { sourcePlanId: source.id, sourceVersion: source.version, jobId: coreProjectId, name },
+      after: { sourcePlanId: source.id, sourceVersion: input?.recoverVersion ?? source.version, localChanges: input?.doc !== undefined,
+        jobId: coreProjectId, name, folder: copy!.folder, status: 'draft' },
     });
     return { ...summary(copy!), created: true };
+  });
+}
+
+export async function filePlan(db: Db, req: Request, id: string, expectedVersion: number, folder: string, expectedFolder?: string) {
+  return db.transaction(async tx => {
+    const plan = await lockPlan(tx, id);
+    checkVersion(plan, expectedVersion);
+    if (folder === plan.folder) return summary(plan);
+    if (expectedFolder !== undefined && expectedFolder !== plan.folder) throw conflict('This plan changed folders. Check the project before moving it.');
+    const [row] = await tx.update(layoutPlans).set({ folder }).where(eq(layoutPlans.id, id)).returning();
+    await audit(tx, req, { module: 'layout', action: 'layout.plan_filed', entity: 'layout_plan', entityId: id,
+      before: { folder: plan.folder }, after: { folder } });
+    return summary(row!);
+  });
+}
+
+/** Lock the entire series in deterministic order. The preview token binds
+ * both revisions, so two simultaneous promotions cannot silently replace one another. */
+export async function makeCurrent(db: Db, req: Request, p: Principal, id: string,
+  input: { expectedVersion: number; preview: boolean; token?: string }) {
+  return db.transaction(async tx => {
+    const initial = await livePlan(tx, id);
+    const seriesId = initial.seriesId ?? id;
+    const rows = await tx.select().from(layoutPlans).where(and(
+      eq(layoutPlans.coreProjectId, initial.coreProjectId), isNull(layoutPlans.deletedAt),
+      sql`coalesce(${layoutPlans.seriesId}, ${layoutPlans.id}) = ${seriesId}::uuid`))
+      .orderBy(layoutPlans.id).for('update');
+    const target = rows.find(row => row.id === id);
+    if (!target) throw conflict('This plan changed jobs. Open it again.');
+    checkVersion(target, input.expectedVersion);
+    const current = rows.find(row => row.status === 'current');
+    const before = { target: summary(target), current: current ? summary(current) : null };
+    const token = sha256(JSON.stringify([p.userId, before]));
+    if (input.preview) return { ...before, token };
+    if (token !== input.token) throw conflict('The current drawing changed. Review the switch again.', 'stale');
+    if (target === current && target.issued) return { ...before, token };
+    await validatePlanEquipment(tx, p, target, target.doc, true);
+    await validateMediaBoxes(tx, target.coreProjectId, target.doc, p, undefined, true);
+    let unavailablePreviousPhotos = 0;
+    const changeStatus = async (plan: LayoutPlan, status: 'previous' | 'current') => {
+      const missing = await freezePlanPhotos(tx, p, plan, status);
+      if (status === 'previous') unavailablePreviousPhotos = missing;
+      const [row] = await tx.update(layoutPlans).set({ status, issued: true, version: plan.version + 1,
+        updatedAt: new Date(), updatedById: p.userId, updatedByName: p.name }).where(eq(layoutPlans.id, plan.id)).returning();
+      return summary(row!);
+    };
+    const previous = current && current.id !== target.id ? await changeStatus(current, 'previous') : null;
+    const issued = await changeStatus(target, 'current');
+    await audit(tx, req, { module: 'layout', action: 'layout.plan_issued', entity: 'layout_plan', entityId: id,
+      before: { currentId: current?.id, version: current?.version, unavailablePreviousPhotos }, after: { currentId: id, version: issued.version, seriesId } });
+    return { target: issued, current: issued, previous, token };
   });
 }
 
@@ -201,13 +326,23 @@ async function sweepFiles(db: Db, plan: LayoutPlan) {
     .where(and(eq(layoutPlanFiles.planId, plan.id), lt(layoutPlanFiles.createdAt, new Date(Date.now() - DAY))));
   const unused = old.filter((f) => !used.has(f.id));
   if (!unused.length) return;
-  await removeFileReferences(db, unused.map(f => f.id));
+  await removeFileReferences(db, plan.id, unused.map(f => f.id));
 }
 
 // Delete references first. A concurrent copy holds a share lock on the source file
 // through commit, so the subsequent lookup sees its reference even if removal waited.
-async function removeFileReferences(db: Db, ids: string[]) {
-  const removed = await db.delete(layoutPlanFiles).where(inArray(layoutPlanFiles.id, ids)).returning({ key: layoutPlanFiles.storageKey });
+async function removeFileReferences(db: Db, planId: string, ids: string[]) {
+  const removed = await db.transaction(async tx => {
+    // Serialize the use check with saves, including their checkpoint inserts.
+    const plan = await lockPlan(tx, planId);
+    const used = new Set(plan.doc.floors.map(f => f.fileId));
+    return tx.delete(layoutPlanFiles).where(and(
+      eq(layoutPlanFiles.planId, planId),
+      inArray(layoutPlanFiles.id, ids.filter(id => !used.has(id))),
+      sql`not exists (select 1 from layout.plan_revisions r where r.plan_id = ${layoutPlanFiles.planId}
+        and r.doc->'floors' @> jsonb_build_array(jsonb_build_object('fileId', ${layoutPlanFiles.id}::text)))`,
+    )).returning({ key: layoutPlanFiles.storageKey });
+  });
   if (!removed.length) return;
   const keys = [...new Set(removed.map(f => f.key))];
   const remaining = await db.select({ key: layoutPlanFiles.storageKey }).from(layoutPlanFiles)
@@ -226,30 +361,32 @@ export class StaleSaveError extends HttpError {
  * Saves the whole drawing. `expectedVersion` is the version the editor started from: if someone saved since, nothing
  * is written and the caller gets 409 with who saved (LAY-43, two people never overwrite each other).
  */
-export async function savePlan(db: Db, p: Principal, id: string, expectedVersion: number, rawDoc: unknown) {
-  let doc: PlanDoc;
-  try {
-    doc = parsePlanDoc(rawDoc);
-  } catch (err) {
-    const issue = (err as { issues?: { path: (string | number)[]; message: string }[] }).issues?.[0];
-    throw badRequest(issue ? `The plan could not be saved: ${issue.path.join('.')} ${issue.message}` : 'The plan could not be saved.', 'invalid_doc');
-  }
-  const plan = await livePlan(db, id);
-  const fileIds = [...new Set(doc.floors.map((f) => f.fileId))];
-  if (fileIds.length) {
-    const ready = await db.select({ id: layoutPlanFiles.id }).from(layoutPlanFiles)
-      .where(and(eq(layoutPlanFiles.planId, plan.id), eq(layoutPlanFiles.status, 'ready'), inArray(layoutPlanFiles.id, fileIds)));
-    if (ready.length !== fileIds.length) throw badRequest('A floor points at a plan PDF that is not in this plan.', 'unknown_file');
-  }
-  const [saved] = await db.update(layoutPlans).set({
-    doc, version: sql`${layoutPlans.version} + 1`, floorCount: doc.floors.length, deviceCount: doc.devices.length,
-    updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
-  }).where(and(eq(layoutPlans.id, id), eq(layoutPlans.version, expectedVersion), isNull(layoutPlans.deletedAt))).returning();
-  if (!saved) {
-    const now = await livePlan(db, id);
-    throw new StaleSaveError({ version: now.version, updatedAt: iso(now.updatedAt), updatedByName: now.updatedByName });
-  }
-  return { version: saved.version, updatedAt: iso(saved.updatedAt), updatedByName: saved.updatedByName };
+export async function savePlan(db: Db, p: Principal, id: string, expectedVersion: number, rawDoc: unknown, openingVersion?: number) {
+  const doc = checkedDoc(rawDoc);
+  return db.transaction(async tx => {
+    const plan = await lockPlan(tx, id);
+    checkVersion(plan, expectedVersion);
+    requireEditable(plan);
+    const fileIds = [...new Set(doc.floors.map(f => f.fileId))];
+    if (fileIds.length) {
+      const ready = await tx.select({ id: layoutPlanFiles.id }).from(layoutPlanFiles)
+        .where(and(eq(layoutPlanFiles.planId, id), eq(layoutPlanFiles.status, 'ready'), inArray(layoutPlanFiles.id, fileIds))).for('share');
+      if (ready.length !== fileIds.length) throw badRequest('A floor points at a plan PDF that is not in this plan.', 'unknown_file');
+    }
+    await validatePlanPhotos(tx, p, plan, doc);
+    await validatePlanEquipment(tx, p, plan, doc, false);
+    await validateMediaBoxes(tx, plan.coreProjectId, doc, p, plan.doc);
+    // One recovery point per editing session, rather than a copy on every drag.
+    if (openingVersion === undefined || openingVersion === expectedVersion || plan.updatedById !== p.userId) {
+      await checkpoint(tx, plan);
+    }
+    const [saved] = await tx.update(layoutPlans).set({
+      doc, version: plan.version + 1, floorCount: doc.floors.length, deviceCount: doc.devices.length,
+      updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
+    }).where(eq(layoutPlans.id, id)).returning();
+    await auditPlanPhotos(tx, p, plan, doc);
+    return { version: saved!.version, updatedAt: iso(saved!.updatedAt), updatedByName: saved!.updatedByName };
+  });
 }
 
 export async function renamePlan(db: Db, p: Principal, id: string, name: string, expected?: { version: number; name: string }) {
@@ -259,9 +396,10 @@ export async function renamePlan(db: Db, p: Principal, id: string, name: string,
     name: name.trim(), updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
     ...(expected && { version: sql`${layoutPlans.version} + 1` }),
   }).where(and(eq(layoutPlans.id, id), isNull(layoutPlans.deletedAt),
-    expected && eq(layoutPlans.version, expected.version), expected && eq(layoutPlans.name, expected.name))).returning();
+    eq(layoutPlans.issued, false), expected && eq(layoutPlans.version, expected.version), expected && eq(layoutPlans.name, expected.name))).returning();
   if (!row) {
     const now = await livePlan(db, id);
+    requireEditable(now);
     throw new StaleSaveError({ version: now.version, updatedAt: iso(now.updatedAt), updatedByName: now.updatedByName });
   }
   return summary(row);
@@ -276,8 +414,17 @@ export async function movePlan(db: Db, p: Principal, input: {
   if (expectedCoreProjectId === coreProjectId) throw badRequest('Choose a different job.');
   const [job] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, coreProjectId)).for('key share');
   if (!job) throw notFound('Destination job not found.');
+  const source = await lockPlan(db, planId);
+  requireEditable(source);
+  const copies = await db.select({ id: layoutPlans.id }).from(layoutPlans)
+    .where(and(eq(layoutPlans.seriesId, planId), isNull(layoutPlans.deletedAt))).limit(1);
+  if (source.seriesId || copies.length) throw conflict('A version set belongs to one job. Move only a standalone plan.');
+  if (source.doc.devices.some(d => d.equipment?.length || d.photoIds?.length || d.mediaBoxId)) {
+    throw conflict('Remove project equipment, photo and box links before moving this plan.');
+  }
+  await validateMediaBoxes(db, coreProjectId, source.doc, p);
   const [moved] = await db.update(layoutPlans).set({
-    coreProjectId, version: sql`${layoutPlans.version} + 1`,
+    coreProjectId, folder: '', version: sql`${layoutPlans.version} + 1`,
     updatedById: p.userId, updatedByName: p.name, updatedAt: new Date(),
   }).where(and(eq(layoutPlans.id, planId), isNull(layoutPlans.deletedAt),
     eq(layoutPlans.coreProjectId, expectedCoreProjectId), eq(layoutPlans.version, expectedVersion))).returning();
@@ -313,6 +460,7 @@ function storageKeyFor(planId: string, name: string) {
  */
 export async function planUpload(db: Db, p: Principal, planId: string, input: { name: string; size: number; contentType: string; pageCount: number }): Promise<LayoutUploadPlan> {
   const plan = await livePlan(db, planId);
+  requireEditable(plan);
   const name = input.name.trim().slice(0, 200);
   if (!name) throw badRequest('The file needs a name.');
   if (input.contentType !== 'application/pdf' && !/\.pdf$/i.test(name)) throw badRequest('Plans must be PDF files.', 'not_pdf');
@@ -335,7 +483,7 @@ export async function planUpload(db: Db, p: Principal, planId: string, input: { 
 }
 
 async function pendingUpload(db: Db, p: Principal, planId: string, fileId: string) {
-  await livePlan(db, planId);
+  requireEditable(await livePlan(db, planId));
   const [f] = await db.select().from(layoutPlanFiles).where(and(eq(layoutPlanFiles.id, fileId), eq(layoutPlanFiles.planId, planId),
     eq(layoutPlanFiles.status, 'uploading'), eq(layoutPlanFiles.uploadedById, p.userId), sql`${layoutPlanFiles.createdAt} > now() - interval '1 day'`));
   if (!f) throw notFound('That upload is not waiting any more. Please try again.');
@@ -373,11 +521,12 @@ export async function completeUpload(db: Db, p: Principal, planId: string, fileI
 /** Gives up an upload, or removes a PDF that no floor of the saved plan uses. */
 export async function deleteFile(db: Db, p: Principal, planId: string, fileId: string) {
   const plan = await livePlan(db, planId);
+  requireEditable(plan);
   const [f] = await db.select().from(layoutPlanFiles).where(and(eq(layoutPlanFiles.id, fileId), eq(layoutPlanFiles.planId, planId)));
   if (!f) return;
   if (f.status === 'ready' && plan.doc.floors.some((fl) => fl.fileId === f.id)) throw badRequest('Remove the floors that use this PDF first.', 'in_use');
   if (f.status === 'uploading' && f.uploadedById !== p.userId) throw badRequest('Someone else is uploading this file.');
-  await removeFileReferences(db, [f.id]);
+  await removeFileReferences(db, planId, [f.id]);
 }
 
 /**

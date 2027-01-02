@@ -10,7 +10,7 @@ import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from 
 import { getStorage } from '../platform/files';
 import { eligible, isLive, requireDesktop, requireSession } from './access';
 import { addStroke, listCopies, readBoard, roster, saveCopy, savedCopy, savedPage, syncPresence, undoStroke } from './views-board';
-import { currentPage, documents, floorFile, sameRef, syncSources, viewAccess } from './views-sources';
+import { currentPage, documents, floorContent, floorFile, sameRef, syncSources, viewAccess } from './views-sources';
 
 export { viewSources } from './views-sources';
 
@@ -71,7 +71,8 @@ async function pageFor(db: Db, req: Request) {
   if (!src) throw notFound();
   if (isLive(session) && src.current) return { key, ...currentPage(sources, key) };
   const saved = await savedPage(db, session.id, key);
-  if (saved) return { key, ...saved };
+  if (saved) return { key, ...saved, content: saved.content.kind === 'layout'
+    ? floorContent(saved.content.doc, key.pageId) : saved.content };
   if (!src.current) throw conflict('The source revision changed.', 'stale');
   throw notFound();
 }
