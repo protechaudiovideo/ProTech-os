@@ -34,7 +34,7 @@ function searchFilter(p: Principal, filter: SearchInput['filter']): SQL {
     case 'pins': return sql`m.pinned`;
     case 'photos': return sql`exists(select 1 from core.chat_files f where f.post_id=m.id and f.ready and f.type like 'image/%')`;
     case 'files': return sql`exists(select 1 from core.chat_files f where f.post_id=m.id and f.ready)`;
-    case 'unread': return sql`m.author_id <> ${me} and m.seq > coalesce((
+    case 'unread': return sql`not r.archived and m.author_id <> ${me} and m.seq > coalesce((
       select last_read from core.chat_members cm where cm.room_id=m.room_id and cm.user_id=${me}),0)`;
     default: return sql`true`;
   }
@@ -89,11 +89,18 @@ export async function searchPosts(db: Db, p: Principal, q: SearchInput): Promise
       ) rx),'{}') as reactions,
       array(select cm.user_id from core.chat_members cm
         join core.users reader on reader.id=cm.user_id and reader.is_active and (reader.auth_method is null or reader.invite_accepted_at is not null)
+        join core.roles reader_role on reader_role.id=reader.role_id
+        join core.chat_rooms rc on rc.id=cm.room_id
         left join core.chat_prefs prefs on prefs.user_id=cm.user_id
-        where cm.room_id=m.room_id and cm.last_read>=m.seq and cm.user_id<>m.author_id
-          and case when exists (select 1 from core.chat_rooms rc where rc.id=m.room_id and rc.kind='direct')
-            then coalesce((prefs.prefs->>'receipts')::boolean,true)
-            else coalesce((prefs.prefs->>'channelReceipts')::boolean,false) end
+        where m.author_id=${p.userId} and not m.deleted and cm.room_id=m.room_id
+          and cm.last_read>=m.seq and cm.user_id<>m.author_id
+          -- Match receiptSettings. Scope the choice to the reader's current role,
+          -- even if an existing staff member became an administrator mid-session.
+          and case when reader_role.is_admin then
+            coalesce((prefs.prefs->> (case when rc.kind='direct' then 'adminReceipts' else 'adminChannelReceipts' end))::boolean,false)
+          else
+            coalesce((prefs.prefs->> (case when rc.kind='direct' then 'receipts' else 'channelReceipts' end))::boolean,true)
+          end
         order by cm.user_id) as "readBy"`
       : sql`'{}'::uuid[] as mentions,false as saved,'[]'::jsonb as files,'{}'::jsonb as reactions,'{}'::uuid[] as "readBy"`}
     from page m join core.users u on u.id=m.author_id order by m.seq desc`);

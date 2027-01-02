@@ -4,7 +4,7 @@ import { beforeEach, expect, it } from 'vitest';
 import type { PostInput } from '@shared/messages';
 import { loadPrincipal, type Principal } from '../../server/access/permissions';
 import { postAction, searchPosts } from '../../server/messages/posts';
-import { defaultPrefs, roomAction } from '../../server/messages/rooms';
+import { chatHome, defaultPrefs, roomAction } from '../../server/messages/rooms';
 import { createUser, db, resetDb } from './helpers';
 
 beforeEach(resetDb);
@@ -54,10 +54,9 @@ it('serializes retries, handles personal state and hides edits and deletions fro
   await postAction(db, reader, { action: 'react', emoji, id: a.id });
   await expect(postAction(db, reader, { action: 'react', emoji: 'wrong', id: a.id })).rejects.toMatchObject({ status: 400 });
   expect(await searchPosts(db, sender, { filter: 'saved' })).toHaveLength(0);
-  expect(await searchPosts(db, sender, { filter: 'pins' })).toMatchObject([{ readBy: [] }]);
-  await roomAction(db, reader, { action: 'prefs', prefs: { ...defaultPrefs, channelReceipts: true } });
   expect(await searchPosts(db, sender, { filter: 'pins' })).toMatchObject([{ id: a.id, readBy: [reader.userId], reactions: { [emoji]: [reader.userId] } }]);
-  await roomAction(db, reader, { action: 'prefs', prefs: { ...defaultPrefs, receipts: false } });
+  await roomAction(db, reader, { action: 'prefs', prefs: { ...defaultPrefs, channelReceipts: false } });
+  expect(await searchPosts(db, sender, { filter: 'pins' })).toMatchObject([{ readBy: [] }]);
   await postAction(db, reader, { action: 'react', emoji, id: a.id });
   expect(await searchPosts(db, reader, { filter: 'saved' })).toMatchObject([{ id: a.id, readBy: [], reactions: {} }]);
   await expect(postAction(db, reader, { action: 'edit', id: a.id, text: 'invalid' })).rejects.toMatchObject({ status: 403 });
@@ -154,6 +153,8 @@ it('enforces announcements, archived and revoked access server-side and keeps pe
   expect(await searchPosts(db, reader, { filter: 'mentions' })).toMatchObject([{ id }]);
   await expect(postAction(db, sender, { action: 'pin', id })).rejects.toMatchObject({ status: 403 });
   await roomAction(db, owner, { action: 'manage', roomId, archived: true });
+  expect(await searchPosts(db, reader, { filter:'unread' })).toEqual([]);
+  expect(await searchPosts(db, reader, { q:'Update' })).toMatchObject([{ id }]);
   await expect(send(owner, roomId, 'New update')).rejects.toMatchObject({ status: 403 });
   await expect(postAction(db, owner, { action: 'delete', id })).rejects.toMatchObject({ status: 403 });
   await postAction(db, reader, { action: 'save', id });
@@ -163,4 +164,47 @@ it('enforces announcements, archived and revoked access server-side and keeps pe
   expect(await searchPosts(db, reader, { roomId })).toEqual([]);
   await expect(postAction(db, reader, { action: 'save', id })).rejects.toMatchObject({ status: 404 });
   await expect(searchPosts(db, { ...owner, via: 'device' }, { roomId })).rejects.toMatchObject({ status: 403 });
+});
+
+it('keeps receipt sharing directional across roles and conversation types', async () => {
+  const { owner, sender, reader, roomId } = await setup();
+  const { id: direct } = await roomAction(db, owner, {
+    action: 'create', kind: 'direct', name: '', members: [reader.userId], private: true,
+  });
+  for (const id of [roomId, direct]) {
+    await send(owner, id, 'For the crew');
+    await send(reader, id, 'For the admin');
+    const [, { seq }] = await searchPosts(db, reader, { roomId: id });
+    for (const who of [reader, owner]) await roomAction(db, who, { action:'read', roomId:id, seq });
+    expect(await searchPosts(db, owner, { roomId:id })).toMatchObject([{ readBy:[reader.userId] }, { readBy:[] }]);
+    expect(await searchPosts(db, reader, { roomId:id })).toMatchObject([{ readBy:[] }, { readBy:[] }]);
+  }
+  // Other participants never receive the list, including via search.
+  expect(await searchPosts(db, sender, { q:'For the crew' })).toMatchObject([{ readBy:[] }]);
+
+  await roomAction(db, owner, { action:'prefs', prefs:{ ...defaultPrefs, receipts:true, channelReceipts:false } });
+  await roomAction(db, reader, { action:'prefs', prefs:{ ...defaultPrefs, receipts:false, channelReceipts:true } });
+  expect(await searchPosts(db, reader, { roomId:direct })).toMatchObject([{}, { readBy:[owner.userId] }]);
+  expect(await searchPosts(db, reader, { roomId })).toMatchObject([{}, { readBy:[] }]);
+  expect(await searchPosts(db, owner, { roomId:direct })).toMatchObject([{ readBy:[] }, {}]);
+  expect(await searchPosts(db, owner, { roomId })).toMatchObject([{ readBy:[reader.userId] }, {}]);
+
+  await roomAction(db, owner, { action:'prefs', prefs:{ ...defaultPrefs, receipts:false, channelReceipts:true } });
+  expect(await searchPosts(db, reader, { roomId:direct })).toMatchObject([{}, { readBy:[] }]);
+  expect(await searchPosts(db, reader, { roomId })).toMatchObject([{}, { readBy:[owner.userId] }]);
+});
+
+it('does not treat old staff settings as consent after promotion to admin', async () => {
+  const { owner, sender, reader, roomId, direct } = await setup();
+  await roomAction(db, reader, { action:'prefs', prefs:{ ...defaultPrefs, notifyDM:false, receipts:true, channelReceipts:true } });
+  for (const id of [roomId, direct]) {
+    await send(sender, id, 'Camera check');
+    const [{ seq }] = await searchPosts(db, reader, { roomId: id });
+    await roomAction(db, reader, { action:'read', roomId:id, seq });
+  }
+  expect(await searchPosts(db, sender, { q:'Camera check' })).toMatchObject([{ readBy:[reader.userId] }, { readBy:[reader.userId] }]);
+  await db.execute(sql`update core.users set role_id=${owner.roleId} where id=${reader.userId}`);
+  const promoted = (await loadPrincipal(db,reader.userId))!;
+  expect((await chatHome(db, promoted)).prefs).toMatchObject({ notifyDM:false, receipts:false, channelReceipts:false });
+  expect(await searchPosts(db, sender, { q:'Camera check' })).toMatchObject([{ readBy:[] }, { readBy:[] }]);
 });

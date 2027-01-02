@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocation, useSearch } from 'wouter';
-import { ChevronLeft, Hash, LockKeyhole, MessagesSquare, Paperclip, Pin, Settings2, UsersRound, X } from 'lucide-react';
+import { ChevronLeft, LockKeyhole, MessagesSquare, Paperclip, Pin, Settings, UsersRound, X } from 'lucide-react';
 import type { ChatHome, Room } from '@shared/messages';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -66,7 +66,7 @@ function Conversation({home,room,select,refresh,thread,focusId,narrow}:View & {t
       if (last.current === seq) last.current = room.lastRead;
     });
   },[room.id,room.lastRead,home.me]);
-  const Icon = room.kind==='direct' ? MessagesSquare : room.kind==='group' ? UsersRound : room.private ? LockKeyhole : Hash;
+  const Icon = room.kind==='direct' ? MessagesSquare : room.kind==='group' ? UsersRound : room.private ? LockKeyhole : null;
   const label = room.kind==='direct'
     ? home.people.some(person=>room.members.includes(person.id) && person.id!==home.me && person.online) ? 'Online' : 'Offline'
     : (room.private ? 'Private · ' : '') + room.members.length + (room.members.length===1 ? ' member' : ' members');
@@ -79,14 +79,14 @@ function Conversation({home,room,select,refresh,thread,focusId,narrow}:View & {t
       {collection ? <SharedItems {...{home,room,select}} filter={collection} close={()=>setCollection(undefined)}/> : <>
         <div className="flex items-center gap-1 border-b border-line px-3 py-2">
           {narrow ? <Button variant="ghost" size="icon" aria-label="Back to conversations" onClick={()=>select()}><ChevronLeft /></Button>
-            : <Icon className="mr-2 size-icon-tool shrink-0 text-ink-muted" aria-hidden />}
+            : Icon && <Icon className="mr-2 size-icon-tool shrink-0 text-ink-muted" aria-hidden />}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-pane-title" title={room.name}>{room.name}</h2>
             <p className="truncate text-small text-ink-muted">{label}</p>
           </div>
           <Button size="icon" variant="ghost" aria-label="Pinned messages" title="Pinned messages" onClick={()=>setCollection('pins')}><Pin /></Button>
           <Button size="icon" variant="ghost" aria-label="Shared files" title="Shared files" onClick={()=>setCollection('files')}><Paperclip /></Button>
-          <Button size="icon" variant="ghost" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setDialog(true)}><Settings2 /></Button>
+          <Button size="icon" variant="ghost" aria-label="Conversation settings" title="Conversation settings" onClick={()=>setDialog(true)}><Settings /></Button>
         </div>
         <Timeline home={home} room={room} revision={revision} focusId={focusId} onRead={read} onThread={id=>select(room.id,undefined,id)}/>
         {editor()}
@@ -148,7 +148,7 @@ export default function Messages({panel,onTarget}:PageProps) {
   const refresh = state.refetch;
   const home = state.error instanceof ApiError && [401,403].includes(state.error.status) ? undefined : state.data;
   const room = requested ? home?.rooms.find(r=>r.id===requested)
-    : !narrow ? home?.rooms.find(r=>r.name==='general' && !r.archived && !r.private) ?? home?.rooms.find(r=>!r.archived) : undefined;
+    : !narrow ? home?.rooms.find(r=>r.name==='General' && !r.archived && !r.private) ?? home?.rooms.find(r=>!r.archived) : undefined;
   useEffect(()=>{setActive(thread || focusId ? undefined : room?.id);},[room?.id,thread,focusId]);
   useEffect(()=>{
     const update = () => { if (!document.hidden) void refresh(); };

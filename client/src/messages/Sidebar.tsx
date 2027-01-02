@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AtSign, BellOff, Bookmark, Hash, Inbox, LockKeyhole, Megaphone, MessagesSquare,
+import { AtSign, BellOff, Bookmark, Inbox, LockKeyhole, Star, MessagesSquare,
   Settings, SlidersHorizontal, UsersRound } from 'lucide-react';
 import type { ChatHome, Room, SearchInput } from '@shared/messages';
 import { SearchAddButton } from '@/components/ds/search-dock';
@@ -21,16 +21,20 @@ type Props = {
   onRefresh: () => void;
 };
 
-const sections = {
-  favorites: 'Favorites',
-  channel: 'Channels',
-  project: 'Projects',
-  direct: 'Direct messages',
-  group: 'Group messages',
-  archived: 'Archived',
-};
+const sections = { channel: 'Team', project: 'Projects', direct: 'Direct Messages' };
 type Section = keyof typeof sections;
-const section = (room: Room): Section => room.archived ? 'archived' : room.favorite ? 'favorites' : room.kind;
+const teamOrder = ['General', 'Announcements', 'Weekly Meeting', 'App Ideas'];
+const section = (room: Room): Section => room.kind === 'group' ? 'direct' : room.kind;
+
+function compareRooms(a: Room, b: Room) {
+  // Team has stable positions, even while new messages arrive.
+  if (a.kind === 'channel' && b.kind === 'channel') {
+    const order = (r: Room) => r.private || !teamOrder.includes(r.name) ? teamOrder.length : teamOrder.indexOf(r.name);
+    return order(a) - order(b) || a.name.localeCompare(b.name);
+  }
+  return Number(b.favorite) - Number(a.favorite);
+}
+
 const shortcuts = [
   ['unread', 'Unread', Inbox],
   ['mentions', 'Mentions', AtSign],
@@ -50,24 +54,27 @@ function ConversationMark({ home, room }: { home: ChatHome; room: Room }) {
       </span>
     </span>;
   }
-  const Icon = room.kind === 'group' ? UsersRound : room.private ? LockKeyhole : room.announcement ? Megaphone : Hash;
+  if (!room.private) return null;
+  const Icon = room.kind === 'group' ? UsersRound : LockKeyhole;
   return <span className="grid size-6 shrink-0 place-items-center text-ink-muted">
     <Icon className="size-icon" aria-hidden />
-    {room.private && <span className="sr-only">Private</span>}
-    {room.announcement && <span className="sr-only">Announcements</span>}
+    <span className="sr-only">Private</span>
   </span>;
 }
 
 function RoomSection({ home, roomId, onSelect, rooms, group }: Omit<Props, 'onRefresh'> & { rooms: Room[]; group: Section }) {
-  const [expanded, setExpanded] = useState(group !== 'archived' || rooms.some(room => room.id === roomId));
+  const [expanded, setExpanded] = useState(true);
   const unread = rooms.reduce((count, room) => count + room.unread, 0);
-  return <section>
+  return <section aria-label={sections[group]} className="border-b border-line py-1 last:border-0">
     <LayoutRow className="px-2" wrap={false}>
       <DisclosureButton className="min-h-control-compact flex-1 text-small text-ink-muted" expanded={expanded}
         onClick={() => setExpanded(!expanded)}>{sections[group]}</DisclosureButton>
-      {!expanded && (unread && group !== 'archived' ? <Badge>{unread} unread</Badge>
+      {!expanded && (unread ? <Badge>{unread} unread</Badge>
         : <span className="text-label tabular-nums text-ink-muted">{rooms.length}</span>)}
     </LayoutRow>
+    {expanded && !rooms.length && <p className="px-2 pb-2 text-small text-ink-muted">
+      {group === 'project' ? 'No project conversations yet' : group === 'direct' ? 'No direct messages yet' : 'No team channels yet'}
+    </p>}
     {expanded && rooms.map(room => <Button key={room.id} surface="index-row" aria-pressed={roomId === room.id}
       data-testid={'messages-room-' + room.id} title={room.name} onClick={() => onSelect(room.id)}>
       <ConversationMark home={home} room={room} />
@@ -75,6 +82,7 @@ function RoomSection({ home, roomId, onSelect, rooms, group }: Omit<Props, 'onRe
         <span className={cn('block truncate text-control', room.unread > 0 && 'font-semibold')}>{room.name}</span>
         {room.preview && <span className="block truncate text-small font-normal text-ink-muted">{room.preview}</span>}
       </span>
+      {room.favorite && <Star aria-label="Favorite" className="size-icon shrink-0 fill-current text-brand-ink" />}
       {room.notify === 'mute' && <BellOff className="size-icon shrink-0 text-ink-muted" aria-label="Muted" />}
       {room.unread > 0 && <Badge variant={room.notify === 'mute' ? 'secondary' : 'default'} aria-label={room.unread + ' unread'}>
         {room.mentions > 0 && <AtSign aria-label="Mentioned" />}{room.unread}
@@ -91,7 +99,7 @@ export function Sidebar({ home, roomId, onSelect, onRefresh }: Props) {
   const searching = !!query.trim() || filtered;
   const close = () => setModal(undefined);
   const clear = () => { setQuery(''); setFilters({}); };
-  const groups = (Object.keys(sections) as Section[]).map(group => ({ group, rooms: home.rooms.filter(r => section(r) === group) }));
+  const groups = (Object.keys(sections) as Section[]).map(group => ({ group, rooms: home.rooms.filter(r => !r.archived && section(r) === group).sort(compareRooms) }));
   return <nav aria-label="Conversations" className="flex h-full min-h-0 min-w-0 flex-col text-ink">
     <LayoutStack space="related" className="shrink-0 border-b border-line px-4 py-2">
       <LayoutRow wrap={false}>
@@ -118,7 +126,7 @@ export function Sidebar({ home, roomId, onSelect, onRefresh }: Props) {
     </LayoutStack>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
       {searching ? <SearchResults home={home} input={{ ...filters, q: query.trim() || undefined }} onSelect={onSelect} clear={clear} />
-        : home.rooms.length ? groups.map(({ group, rooms }) => rooms.length > 0 &&
+        : home.rooms.length ? groups.map(({ group, rooms }) =>
           <RoomSection key={group} group={group} rooms={rooms} home={home} roomId={roomId} onSelect={onSelect} />)
         : <EmptyState density="compact" title="No conversations yet" description="Use + to start a conversation with a teammate." />}
     </div>

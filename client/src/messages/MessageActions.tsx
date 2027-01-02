@@ -88,7 +88,7 @@ function MessageConfirmation({ home, message, mode, onClose, refresh }: Pick<Pro
           setRequestId(crypto.randomUUID());
         }}>
           <option value="">{options.length ? 'Choose a conversation' : 'No other conversations available'}</option>
-          {options.map(r => <option key={r.id} value={r.id}>{r.kind === 'channel' || r.kind === 'project' ? '# ' : ''}{r.name}{r.private && r.kind !== 'direct' ? ' (private)' : ''}</option>)}
+          {options.map(r => <option key={r.id} value={r.id}>{r.name}{r.private && r.kind !== 'direct' ? ' (private)' : ''}</option>)}
         </ChoiceField>
         {target && !target.private && <p>All staff can see this channel.</p>}
       </FieldStack>}
