@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { appendRoomOutlines, roomAssignments, roomOutline } from './roomOutlines';
+import { automaticLegend } from '@shared/layout/geometry';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
 import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
@@ -53,13 +54,13 @@ registerTool({
 
 registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Room names remain available here even when too large to display inside their outline. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Devices include a separate roomAssignments list for this page based on the current outlines. Rooms without points need an outline. Room names remain available here even when too large to display inside their outline. Floor legendPlacement is automatic, manual or hidden. Automatic coordinates are stored defaults. The editor and export find clear space on the PDF. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
   async handler(args, { db }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);
     const { floors, devices, rooms, cables, ...title } = doc;
     const section = args.section ?? 'floors';
-    const rows: { id: string }[] = { floors, devices, rooms, cables, files }[section];
+    const rows: { id: string }[] = { floors: floors.map(f => ({ ...f, legendPlacement: !f.legend.visible ? 'hidden' : automaticLegend(f) ? 'automatic' : 'manual' })), devices, rooms, cables, files }[section];
     const result = page(args.itemId ? rows.filter(row => row.id === args.itemId) : rows, args);
     return {
       ...header, title, section,

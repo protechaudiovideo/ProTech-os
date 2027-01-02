@@ -8,7 +8,7 @@ import { Check, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fitRoomName, roomBoxes } from '@shared/layout/roomLabel';
 import { DEVICE_MAP, baseIconPt, shapeSize } from '@shared/layout/devices';
-import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
+import { automaticLegend, legendSheetWidth, cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
 import { ed, getState, useEditor, type Selection, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
@@ -16,6 +16,7 @@ import { PrimsSvg } from '../Prims';
 import { DeviceFrame, resizeDiagonal, resizeFromCorner } from './DeviceFrame';
 import { wireLabels } from '@shared/layout/wireLabels';
 import { DeviceLabels } from './DeviceLabels';
+import { pageInk, positionLegend } from './legendPosition';
 import { ScaleDialog } from './dialogs';
 
 type View = { tx: number; ty: number; s: number };
@@ -72,6 +73,22 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   const W = floor.widthPt;
   const H = floor.heightPt;
 
+  const auto = layers.legend && automaticLegend(floor);
+  const [scan, setScan] = useState<{ key: string; ink: ImageData | null }>();
+  useEffect(() => {
+    if (!auto) return;
+    let active = true;
+    pageInk(planId, floor).then(ink => {
+      if (active) setScan({ key: pageKey, ink });
+    }, () => { if (active) setScan({ key: pageKey, ink: null }); });
+    return () => { active = false; };
+  }, [auto, planId, pageKey, floor]);
+  const legend = useMemo(() => {
+    const placed = auto && scan?.key === pageKey ? positionLegend(doc, floor, scan.ink) : floor;
+    return legendLayout(doc, planName, placed);
+  }, [auto, scan, pageKey, doc, floor, planName]);
+  const sheetWidth = legendSheetWidth(W, layers.legend && floor.legend.visible ? legend.box : undefined);
+
   // ------------------------------------------------------------ render page image
   useEffect(() => {
     let url: string | null = null;
@@ -96,9 +113,9 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
     if (!el) return;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const s = Math.min(r.width / W, r.height / H) * 0.94;
-    setView({ s, tx: (r.width - W * s) / 2, ty: (r.height - H * s) / 2 });
-  }, [W, H]);
+    const s = Math.min(r.width / sheetWidth, r.height / H) * 0.94;
+    setView({ s, tx: (r.width - sheetWidth * s) / 2, ty: (r.height - H * s) / 2 });
+  }, [sheetWidth, H]);
 
   useEffect(() => {
     fit();
@@ -209,7 +226,6 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
     return floorDevices.map(d => ({ ...d, label: wires.get(d.id) }));
   }, [layers.labels, floorDevices, doc]);
   const selSet = useMemo(() => new Set(sel.devices), [sel.devices]);
-  const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
 
   // ------------------------------------------------------------ pointer handling
   function selectExisting(selection: Partial<Selection>) {
@@ -341,7 +357,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
     if (target.closest('[data-legend]')) {
       ed.setSel({ legend: true });
       ed.snapshot();
-      setDrag({ kind: 'legend', sx: p[0], sy: p[1], ox: floor.legend.x, oy: floor.legend.y });
+      setDrag({ kind: 'legend', sx: p[0], sy: p[1], ox: legend.box.x, oy: legend.box.y });
       return;
     }
     const cabEl = target.closest('[data-cable]') as HTMLElement | null;
@@ -520,7 +536,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
       <svg ref={svgRef} className={`absolute inset-0 h-full w-full select-none ${cursorClass}`} data-testid="plan-canvas"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setHover(null)}>
         <g transform={`translate(${view.tx} ${view.ty}) scale(${s})`}>
-          <rect data-plan-space="" x={0} y={0} width={W} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
+          <rect data-plan-space="" x={0} y={0} width={sheetWidth} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
           {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" pointerEvents="none" />}
 
           {/* rooms */}
@@ -596,7 +612,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
           })}
 
           {/* legend / title block */}
-          {layers.legend && floor.legend.visible && (
+          {layers.legend && floor.legend.visible && (!auto || scan?.key === pageKey) && (
             <g data-legend="1" data-testid="plan-legend" className={tool.kind === 'select' && !readOnly ? 'cursor-move' : undefined}>
               <PrimsSvg prims={legend.prims} hiddenTypes={hiddenTypes} />
               <image href="/brand/protech-logo-trim.png" aria-label="ProTech Audio & Video" pointerEvents="none"

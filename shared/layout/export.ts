@@ -6,7 +6,7 @@ import {
   pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib';
 import { DEVICE_MAP, baseIconPt } from './devices';
-import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
+import { cableCaption, deviceExtent, deviceUnit, iconPrims, legendLayout, legendSheetWidth, polylineMidpoint, type Prim } from './geometry';
 import { fitRoomName, roomBoxes } from './roomLabel';
 import type { PlanDoc } from './types';
 
@@ -151,7 +151,9 @@ export async function exportPlanPdf(
     const emb = await out.embedPage(srcPage, { left: crop.x, bottom: crop.y, right: crop.x + crop.width, top: crop.y + crop.height });
     const W = floor.widthPt;
     const H = floor.heightPt;
-    const page = out.addPage([W, H]);
+    const key = opts.legend && floor.legend.visible ? legendLayout(doc, planName, floor) : null;
+    const sheetWidth = legendSheetWidth(W, key?.box);
+    const page = out.addPage([sheetWidth, H]);
     const w0 = crop.width;
     const h0 = crop.height;
     const rot = ((floor.rotation % 360) + 360) % 360;
@@ -213,8 +215,8 @@ export async function exportPlanPdf(
       }
     }
     let completeKey = false;
-    if (opts.legend && floor.legend.visible) {
-      const lg = legendLayout(doc, planName, floor);
+    if (key) {
+      const lg = key;
       monoFont ??= out.embedStandardFont(StandardFonts.Courier);
       if (!logo) {
         try {
@@ -224,7 +226,7 @@ export async function exportPlanPdf(
         }
       }
       const { box } = lg;
-      completeKey = box.x >= 0 && box.y >= 0 && box.x + box.w <= W && box.y + box.h <= H;
+      completeKey = box.x >= 0 && box.y >= 0 && box.x + box.w <= sheetWidth && box.y + box.h <= H;
       drawPrims(page, font, omitted ? filteredKey(lg.prims, hidden) : lg.prims, flip, monoFont, boldMono);
       const { x, y, w, h } = lg.logo;
       page.drawImage(logo, { x, y: H - y - h, width: w, height: h });

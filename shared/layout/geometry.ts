@@ -251,3 +251,13 @@ export function defaultLegendPos(widthPt: number) {
   const u = baseIconPt(widthPt, 1);
   return { x: widthPt - 11.3 * u, y: 0.8 * u, scale: 1, visible: true };
 }
+
+export function automaticLegend(floor: Floor) {
+  const start = defaultLegendPos(floor.widthPt);
+  return floor.legend.visible && Math.abs(start.x - floor.legend.x) < 0.001 && Math.abs(start.y - floor.legend.y) < 0.001;
+}
+
+/** An overflow strip leaves the source drawing at its original scale. */
+export function legendSheetWidth(width: number, box?: { x: number; w: number }) {
+  return box && box.x >= width ? width + box.w + 2 * (box.x - width) : width;
+}

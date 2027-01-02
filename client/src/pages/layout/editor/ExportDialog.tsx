@@ -9,6 +9,8 @@ import { LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds';
 import { EXPORT_PRESETS, exportFileName, exportPlanPdf, type ExportOptions } from '@shared/layout/export';
 import { useEditor } from './store';
+import { automaticLegend } from '@shared/layout/geometry';
+import { pageInk, positionLegend } from './legendPosition';
 import { getPdfBytes } from './pdf';
 
 type Preset = 'client' | 'tech';
@@ -57,7 +59,12 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
     setBusy(true);
     setErr(null);
     try {
-      const bytes = await exportPlanPdf(doc, planName, { ...opts, floorIds, hiddenTypes: filtered ? hiddenTypes : [] }, (fileId) => getPdfBytes(planId, fileId), readLogo);
+      const floors = [];
+      for (const floor of doc.floors) {
+        floors.push(opts.legend && floorIds.includes(floor.id) && automaticLegend(floor)
+          ? positionLegend(doc, floor, await pageInk(planId, floor).catch(() => null)) : floor);
+      }
+      const bytes = await exportPlanPdf({ ...doc, floors }, planName, { ...opts, floorIds, hiddenTypes: filtered ? hiddenTypes : [] }, (fileId) => getPdfBytes(planId, fileId), readLogo);
       downloadBytes(bytes, exportFileName(doc, planName, preset, filtered));
       onOpenChange(false);
     } catch (e) {
