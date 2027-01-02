@@ -1,3 +1,4 @@
+import { readProjectFlow } from './lib/project-flow';
 import { networkConnectors } from '@shared/network-connectors';
 import { panelSockets } from '@shared/rack-wiring';
 import { portDrawing } from '../../client/src/pages/rackbuilder/port-drawing';
@@ -118,10 +119,23 @@ registerTool({
 });
 
 registerTool({
+  name: 'rackbuilder_project_flow', module: 'rackbuilder', access: 'read', strictInput: true,
+  description: 'Read the current Project Flow diagram across the active racks of one linked job. Start with rackId alone. Use the returned device or cable ID as selected and the returned revision as expectedRevision to trace that connection. Check layer, endpoints, cable type, label and status before describing a run. Plans and suggested wiring do not verify installation. Unlinked and sample racks stay isolated. Use rackbuilder_rack_get for history or port edits.',
+  input: {
+    rackId: z.string().guid(),
+    selected: z.string().min(1).max(2048).optional().describe('Device or cable ID from this flow, not a model ID or a port label.'),
+    expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional().describe('Required with selected. Read the flow again after any change.'),
+  },
+  async handler({ rackId, selected, expectedRevision }) {
+    return rackRequest(() => readProjectFlow(rackId, selected, expectedRevision));
+  },
+});
+
+registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack with vent totals (one and two U), removableCover flags, usable expansion, layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Read wireLabel in runs and paths for installer text. Check cableType in runs, paths and networkCables, and poeRequired on paths. A speaker gauge can come from the only project wire type or a per-link speakerWire. Choose Speaker Cable means the specification is unresolved. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
+  description: 'For a job-wide diagram or trace, use rackbuilder_project_flow. Read one rack with vent totals (one and two U), removableCover flags, usable expansion, layout, supports, illustration readiness, power evidence, totals and checks. estimatedWattsCount includes base and test-load figures. unknown.watts counts missing AC inputs. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels, wiring.signals.units (including non-rack endpoints and kit parts), wiring.signals.links (both terminals, cable labels and review issues) and a wiringRevision for editing. Inspect peer racks, owners, ordered signal runs, routes, circuits, inspections and network/power paths. Read wireLabel in runs and paths for installer text. Check cableType in runs, paths and networkCables, and poeRequired on paths. A speaker gauge can come from the only project wire type or a per-link speakerWire. Choose Speaker Cable means the specification is unresolved. A stream step is a subscription. Current unlocked views include wiringReview with proposed connections and, with Floor Plans permission, exact floorLinks by wire label. Proposals never mean equipment was connected or tested. Review the current rack and lockRevision before explicitly locking or unlocking. Read wiring.network.devices, links, networkClients, networkSkips and panel sfpSockets for Ethernet, optics and accessory connections. The illustratedPdf (front and rear art) and technicianPdf paths require the same bearer token and contain no prices. Append &labels=1 to opt in to QR job labels.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),

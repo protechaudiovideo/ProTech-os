@@ -13,6 +13,8 @@ import { SPEAKER_WIRES, type SpeakerWire } from '@shared/signal-types';
 import { useRef, useState } from 'react';
 import { ArrowRight, ChevronRight, EthernetPort, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { ProjectFlow } from './ProjectFlow';
 import { CableDiagram } from './CableDiagram';
 import { SearchField } from '@/components/ui/search-field';
 import { Input } from '@/components/ui/input';
@@ -285,7 +287,8 @@ export function SignalPanel({unit,plan,busy,onOpen,onEdit,portId,floorLinks,onNe
 
 // Follow cables through devices, keeping each physical connection separate.
 // A matrix's active crosspoint is deliberately not inferred from its cables.
-export function Schematic({wiring,open,panel,busy,edit,floorLinks,network,onDevices,focus}:{
+export function Schematic({wiring,open,panel,busy,edit,floorLinks,network,onDevices,focus,rackId,flow,setFlow}:{
+  rackId:string; flow:boolean; setFlow:(value:boolean)=>void;
   onDevices:()=>void; focus?:string;
   network:(end:NetworkEnd)=>void;
   wiring:WiringPlan;floorLinks?:FloorLinks;open:(terminal:Terminal)=>void;panel:(id:string,n?:number)=>void;
@@ -297,11 +300,17 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks,network,onDevi
   const selection = schematicSelection(wiring,filter,floorLinks);
   const {plan} = selection;
   const routes = plan.routes ?? [];
-  return <div data-testid="schematic" className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+  return <Tabs data-testid="schematic" className="min-w-0 [overflow-wrap:anywhere]"
+    value={flow?'project':'rack'} onValueChange={value=>setFlow(value==='project')}>
     <div className="flex items-center justify-between gap-2">
-      <h3 className="font-semibold">Schematic</h3>
+      <TabsList aria-label="Schematic view">
+        <TabsTrigger value="rack" density="compact">Rack</TabsTrigger>
+        <TabsTrigger value="project" density="compact">Project Flow</TabsTrigger>
+      </TabsList>
       <Button variant="link" size="inline" disabled={busy} onClick={onDevices}>Devices</Button>
     </div>
+    <TabsContent value="project"><ProjectFlow rackId={rackId}/></TabsContent>
+    <TabsContent value="rack" className="mt-1 space-y-1">
     <SearchField inToolbar label="Find a device, room or cable" value={filter} onChange={e=>setFilter(e.target.value)}/>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <CableDiagram {...selection} {...{wiring,focus,open,panel,network,busy}} filter={filter.trim()}
@@ -341,5 +350,6 @@ export function Schematic({wiring,open,panel,busy,edit,floorLinks,network,onDevi
       })}
     </details>}
     {!filter.trim() && <WiringReview wiring={wiring} busy={busy} onOpen={open} onApply={edit} onPanel={panel}/>}
-  </div>;
+    </TabsContent>
+  </Tabs>;
 }

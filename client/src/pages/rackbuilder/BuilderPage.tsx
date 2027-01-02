@@ -64,7 +64,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [labels, setLabels] = useState(false);
   const [printLabels,setPrintLabels] = useState(false);
   const [wiringEntry] = useState(()=>new URLSearchParams(window.location.search).get('wiring'));
-  const startView = wiringEntry==='list' || wiringEntry==='diagram';
+  const [flow,setFlow] = useState(wiringEntry==='flow');
+  const startView = wiringEntry==='list' || wiringEntry==='diagram' || flow;
   const [wiringId, setWiringId] = useState<string | null>(startView || wiringEntry==='1' ? '' : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -330,7 +331,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     !(armed?.kind === 'move' && fixedSide(doc.devices.find(p => p.id === armed.id)?.shelfId));
   const lockIssue = !checks[0]!.ok ? 'Fix what does not fit first' : shortage;
   const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length + Number(!!shortage);
-  const showWiring = (id = '') => { setWiringId(id); void flush(); };
+  const showWiring = (id = '') => { setFlow(false); setWiringId(id); void flush(); };
   const choose = (id: string) => {
     if (armed) { if (armed.kind === 'move' && armed.id === id) setArmed(null); return; }
     const item = doc.devices.find(p => p.id === id);
@@ -475,13 +476,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <Sheet open={wiringId !== null} onOpenChange={open => { if (!open && !updateWiring.isPending) setWiringId(null); }}>
         <SheetContent side="bottom" centeredFromSm onEscapeKeyDown={e=>{
           if (e.target instanceof Element && e.target.closest('[data-wiring-path-draft]')) e.preventDefault();
-        }} className="max-h-[90dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        }} className={cn("max-h-[90dvh] overflow-y-auto rounded-t-2xl px-4 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]", flow && 'sm:max-w-6xl')}>
           <SheetHeader className="mb-3 text-left">
             <SheetTitle>Wiring</SheetTitle>
-            <SheetDescription>{doc.rack.name}</SheetDescription>
+            <SheetDescription>{flow ? server.job?.name || server.project.name : doc.rack.name}</SheetDescription>
           </SheetHeader>
-          {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
-          {saveState === 'saved' ? <Wiring plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined} initialSchematic={!wiringId && startView}
+          {!flow && server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-2" />}
+          {saveState === 'saved' ? <Wiring rackId={rackId} flow={flow} setFlow={setFlow} plan={server.wiring} floorLinks={server.floorLinks} initialDeviceId={wiringId || undefined} initialSchematic={!wiringId && startView}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
         </SheetContent>

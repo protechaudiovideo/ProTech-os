@@ -23,6 +23,11 @@ import {
   type WiringLabelEdit, type WiringPanel, type WiringPlan, type WiringSocket, type WiringSwap,
 } from '@shared/rack-wiring';
 
+interface SchematicProps {
+  flow:boolean;
+  setFlow:(value:boolean)=>void;
+  rackId:string;
+}
 interface Props {
   plan: WiringPlan;
   floorLinks?: FloorLinks;
@@ -274,7 +279,7 @@ function Panel({ panel, plan, floorLinks, initialSocket, onUpdate, busy, editing
   );
 }
 
-export function Wiring({ plan, initialSchematic, initialDeviceId, floorLinks, onUpdate, busy }: Props) {
+export function Wiring({ plan, rackId, flow, setFlow, initialSchematic, initialDeviceId, floorLinks, onUpdate, busy }: Props & SchematicProps) {
   const [initialSocket,setSocket] = useState<number>();
   const [editingPanel, setEditingPanel] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState(initialDeviceId);
@@ -292,7 +297,7 @@ export function Wiring({ plan, initialSchematic, initialDeviceId, floorLinks, on
   const otherSignals = net && units.find(u=>!u.peer && !u.part?.startsWith('rx') && u.sourceKey===net.key);
   const select = (id:string, port?:string, socket?:number) => {
     setSocket(socket);
-    setMap(false);setDeviceId(id);setPort(port);
+    setFlow(false);setMap(false);setDeviceId(id);setPort(port);
     document.querySelector('[data-testid="wiring"]')?.closest('[role="dialog"]')?.scrollTo(0,0);
   };
   const onPanel:OpenPanel = (id,n)=>select(id,undefined,n);
@@ -325,8 +330,7 @@ export function Wiring({ plan, initialSchematic, initialDeviceId, floorLinks, on
           <p>Add a switch or PDU with a port or outlet count to see its connections.</p>
         </div>
       )}
-      {(!!devices.length || !!units.length || !!plan.signals?.links.length || !!plan.panels.length) &&
-        <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(true)}>Schematic</Button>}
+      <Button variant="link" size="inline" disabled={editing || busy} onClick={()=>setMap(true)}>Schematic</Button>
       </div>}
       {!map && (otherPanel || otherSignals) && <div className="flex gap-3">
         {otherPanel && <Button variant="link" size="inline" disabled={busy} onClick={()=>select(otherPanel.deviceId)}>{otherPanel.kind==='power'?'Outlets':'Camera ports'}</Button>}
@@ -336,8 +340,8 @@ export function Wiring({ plan, initialSchematic, initialDeviceId, floorLinks, on
         <summary className="cursor-pointer font-medium">{plan.warnings.length} {plan.warnings.length === 1 ? 'item' : 'items'} to review</summary>
         <ul className="ml-4 mt-2 list-disc space-y-1 text-xs">{plan.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       </details>}
-      {map ? <Schematic wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={onPanel}
-        focus={unit?.id ?? net?.key ?? panel?.sourceKey} onDevices={()=>setMap(false)} floorLinks={floorLinks} busy={busy} edit={edit}/> :
+      {map ? <Schematic rackId={rackId} flow={flow} setFlow={setFlow} wiring={plan} network={e=>select('net:'+e.unit,e.port)} open={open} panel={onPanel}
+        focus={unit?.id ?? net?.key ?? panel?.sourceKey} onDevices={()=>{setFlow(false);setMap(false);}} floorLinks={floorLinks} busy={busy} edit={edit}/> :
         net ? <NetworkEditor key={JSON.stringify([net.key,portId])} device={net} signals={otherSignals} onSignal={id=>otherSignals && select(otherSignals.id,id)} initialPort={portId} plan={plan} busy={busy}
           onChange={onUpdate && (networkEdit=>onUpdate({networkEdit}))}/> :
         unit && plan.signals ? <SignalPanel key={JSON.stringify([unit.id,portId])} unit={unit} plan={plan.signals}

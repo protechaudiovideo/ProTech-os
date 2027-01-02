@@ -136,7 +136,7 @@ export async function saveSettings(input: RackSettings): Promise<RackSettings> {
 
 // ---------- specs ----------
 
-async function liveSnapshots(ids: string[]): Promise<Map<string, Snapshot>> {
+export async function liveSnapshots(ids: string[]): Promise<Map<string, Snapshot>> {
   const valid = [...new Set(ids)].filter((id) => z.string().guid().safeParse(id).success);
   const rows = valid.length ? await db.select().from(devices).where(inArray(devices.id, valid)) : [];
   const result = new Map(rows.map((d) => [d.id, toSnapshot(d)]));
@@ -332,7 +332,7 @@ function persistable(doc: RackDoc, specs: Snapshot[], settings: RackSettings) {
   };
 }
 
-function wiringInventory(doc: RackDoc, job?: JobEquipment) {
+export function wiringInventory(doc: RackDoc, job?: JobEquipment) {
   const lines = job?.lines ?? [];
   const { placements, remaining } = reconcileInventory(lines, doc.devices);
   const missing = new Set([...remaining.values()].flat());
@@ -395,7 +395,7 @@ async function assertPeers(tx: Pick<typeof db, 'select'>, id: string, jobId: str
     throw new InputError('Another rack on this job changed. Review the latest wiring before editing.', 409);
 }
 
-function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
+export function wiringFor(settings: RackSettings, doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null,
                    rackId = doc.rack.id, peers: PeerSignals[] = []) {
   const { lines, placements, remaining, endpoints } = wiringInventory(doc, job);
   const inventory = { ...doc, devices: placements };

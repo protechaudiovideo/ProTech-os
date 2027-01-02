@@ -1322,6 +1322,9 @@ Use `core_search_activity` with one app key, `core:read` and the matching app gr
 
 ### Rack signals and schematic
 
+- Open **Project Flow** from the rack schematic. With Rack Builder read access, call `rackbuilder_project_flow` with just `rackId`. The response includes `racks`, `devices`, `cables` and a relative `webUrl`. It covers current racks linked to the same job. Locked racks use saved wiring. Sample and unlinked racks stand alone. Read a historical rack with `rackbuilder_rack_get` instead.
+- To trace, call the same tool with `rackId`, a returned device or cable ID as `selected`, and the returned `revision` as `expectedRevision`. Read `trace` against the diagram in that response. Re-read after a conflict because IDs can change during editing. A planned route does not certify a physical connection. The diagram is read-only. Make any authorized change on the owning rack using its current wiring revision.
+
 - See the [77 equipment drawing references](rack-port-references.md) for model-specific evidence. Use the network profile from `rackbuilder_signal_ports` to identify each physical jack, its media, role and any restrictions. A connector guide is a selection aid. Verify the position on the chassis.
 - In a mapped drawing, `targets` use center coordinates and hit areas in the supplied width and height. Use the target kind and ID to open the signal or network terminal. Shared jacks may have more `roles`. Check power against the matching rack outlet. Reference targets explain reserved or uncertain connections. Never save them as terminals.
 - On a wired Sonos Amp the second Ethernet connection can feed a compatible player. Confirm the jack before editing. Check both ends and any downstream warning. Do not create a loop or a chain longer than four players.
