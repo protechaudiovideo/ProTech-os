@@ -5,7 +5,7 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Lock, Server, Cpu } from 'lucide-react';
+import { ChevronRight, Lock, Server, Cpu, Box } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { JobPicker as SharedJobPicker } from '@/components/ds/job-picker';
 import { StatusBadge } from '@/components/ds';
@@ -30,6 +30,7 @@ export function RackNav({ jobId }: { jobId?: string }) {
     <>
       <ModuleTabs more={library.more} label="Rack Builder sections" location={location} tabs={[
         { href: '/', label: 'Racks', icon: Server, testId: 'tab-rb-racks', active: location === '/' || location.startsWith('/jobs') || location.startsWith('/racks') },
+        { href: jobId ? '/media-boxes?jobId=' + encodeURIComponent(jobId) : '/media-boxes', label: 'Media boxes', icon: Box, testId: 'tab-rb-media-boxes', active: location.startsWith('/media-boxes') },
         { href: '/devices', label: 'Devices', icon: Cpu, testId: 'tab-rb-devices' },
       ]} />
       {library.dialog}

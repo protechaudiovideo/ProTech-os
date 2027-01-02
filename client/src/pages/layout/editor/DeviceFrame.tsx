@@ -1,44 +1,48 @@
 import { RotateCw } from 'lucide-react';
-import { DEVICE_MAP, shapeSize } from '@shared/layout/devices';
-import type { Device, Pt } from '@shared/layout/types';
+import { deviceDimensions } from '@shared/layout/geometry';
+import type { Device } from '@shared/layout/types';
 
-const corners = {
+const handles = {
   nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1],
+  n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0],
 } as const;
+export type ResizeHandle = keyof typeof handles;
 
-function dimensions(device: Device, unit: number): Pt {
-  const def = DEVICE_MAP[device.type]!;
-  const [w, h] = shapeSize(def.shape, def.code);
-  return [unit * w, unit * h];
-}
-
-// Full diagonal from the fixed corner to the dragged corner, in PDF coordinates.
-export function resizeDiagonal(device: Device, unit: number, corner: string): Pt {
-  const [sx, sy] = corners[corner as keyof typeof corners];
-  const [w, h] = dimensions(device, unit);
+// Always measure displacement from pointer-down along the artwork's own axes.
+// That preserves the opposite edge or corner even when the symbol is rotated.
+export function resizeDevice(device: Device, unit: number, handle: ResizeHandle, dx: number, dy: number, locked: boolean) {
+  const [sx, sy] = handles[handle];
+  const [w, h] = deviceDimensions(device, unit);
   const angle = device.rot * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
-  return [sx * w * cos - sy * h * sin, sx * w * sin + sy * h * cos];
-}
-
-// Project the pointer displacement onto the original diagonal. Measuring from
-// pointer-down keeps the grip's screen padding and an off-center tap out of the math.
-export function resizeFromCorner(device: Device, [vx, vy]: Pt, dx: number, dy: number) {
-  const ratio = 1 + (dx * vx + dy * vy) / (vx * vx + vy * vy);
-  const size = Math.min(6, Math.max(0.2, +(device.size * ratio).toFixed(3)));
-  const shift = (size / device.size - 1) / 2;
-  return { x: device.x + vx * shift, y: device.y + vy * shift, size };
+  const dw = sx * (dx * cos + dy * sin), dh = sy * (dy * cos - dx * sin);
+  const initialX = device.stretchX ?? 1, initialY = device.stretchY ?? 1;
+  let x = initialX * (1 + dw / w), y = initialY * (1 + dh / h);
+  if (locked) {
+    // Project onto the original diagonal. A side grip rescales around its
+    // opposite midpoint, keeping the perpendicular dimension centered.
+    const ratio = 1 + (dw * w + dh * h) / (sx * sx * w * w + sy * sy * h * h);
+    const factor = Math.min(10 / Math.max(initialX, initialY), Math.max(0.1 / Math.min(initialX, initialY), ratio));
+    x = initialX * factor;
+    y = initialY * factor;
+  }
+  const clamp = (n: number) => Math.min(10, Math.max(0.1, n));
+  const stretchX = clamp(x), stretchY = clamp(y);
+  const shiftX = sx * w * (stretchX / initialX - 1) / 2;
+  const shiftY = sy * h * (stretchY / initialY - 1) / 2;
+  return { x: device.x + shiftX * cos - shiftY * sin, y: device.y + shiftX * sin + shiftY * cos, stretchX, stretchY };
 }
 
 type Props = { device: Device; unit: number; zoom: number; editable: boolean; coarse: boolean };
 
 export function DeviceFrame({ device, unit, zoom, editable, coarse }: Props) {
-  const [w, h] = dimensions(device, unit);
-  // Work in screen pixels inside the rotating frame, even when the PDF is zoomed out.
-  const pad = editable ? (coarse ? 15 : 8) : 3;
-  const x = w * zoom / 2 + pad, y = h * zoom / 2 + pad;
-  const grip = coarse ? 5 : 4;
-  const rotateY = -y - (coarse ? 32 : 25);
+  const [w, h] = deviceDimensions(device, unit);
+  // Keep the outline on the ink. Move grips just outside tiny symbols so the
+  // center still moves the device and neighboring grips remain distinct.
+  const x = w * zoom / 2, y = h * zoom / 2;
+  const gap = coarse ? 10 : 5;
+  const grip = coarse ? 3.5 : 3;
+  const rotateY = -y - (coarse ? 40 : 30);
   const blue = '#1479ed';
   return (
     <g transform={`translate(${device.x} ${device.y}) rotate(${device.rot}) scale(${1 / zoom})`} pointerEvents="none">
@@ -52,15 +56,18 @@ export function DeviceFrame({ device, unit, zoom, editable, coarse }: Props) {
           <circle r={coarse ? 11 : 10} fill={blue} stroke="white" strokeWidth={1.5} />
           <RotateCw x={-6.5} y={-6.5} size={13} color="white" strokeWidth={2.3} />
         </g>
-        {Object.entries(corners).map(([corner, [sx, sy]]) => {
-          const angle = device.rot + (sx === sy ? 45 : 135);
-          const cursor = ['ew', 'nwse', 'ns', 'nesw'][Math.round(angle / 45) % 4];
+        {Object.entries(handles).map(([handle, [sx, sy]]) => {
+          const angle = device.rot + Math.atan2(sy, sx) * 180 / Math.PI;
+          const cursor = ['ew', 'nwse', 'ns', 'nesw'][(Math.round(angle / 45) % 4 + 4) % 4];
+          const target = coarse ? 13 : 8;
+          const rx = Math.min(target, (x + gap) / 2), ry = Math.min(target, (y + gap) / 2);
           return (
-            <g key={corner} data-handle="resize" data-corner={corner} data-testid={`handle-resize-${corner}`}
-              transform={`translate(${sx * x} ${sy * y})`} pointerEvents="all" style={{ cursor: `${cursor}-resize` }}>
-              <title>Resize device</title>
-              <circle r={coarse ? 15 : 9} fill="transparent" />
-              <rect x={-grip} y={-grip} width={2 * grip} height={2 * grip} rx={1.5} fill="white" stroke={blue} strokeWidth={1.6} />
+            <g key={handle} data-handle="resize" data-corner={handle} data-testid={`handle-resize-${handle}`}
+              transform={`translate(${sx * (x + gap)} ${sy * (y + gap)})`} pointerEvents="all" style={{ cursor: `${cursor}-resize` }}>
+              <title>{!sx ? 'Stretch height' : !sy ? 'Stretch width' : 'Resize device'} · Hold Enter to keep proportions</title>
+              <rect x={sx < 0 ? -target : -rx} y={sy < 0 ? -target : -ry}
+                width={sx ? target + rx : 2 * rx} height={sy ? target + ry : 2 * ry} fill="transparent" />
+              <rect x={-grip} y={-grip} width={2 * grip} height={2 * grip} rx={1.5} fill="white" stroke={blue} strokeWidth={1.5} />
             </g>
           );
         })}

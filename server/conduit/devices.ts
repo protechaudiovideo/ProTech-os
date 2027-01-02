@@ -192,7 +192,7 @@ export async function projectDevices(db: Db, principal: Principal, projectId: st
   const items = rows.filter(isDevice);
   const plans = job && canRead(principal, 'layout') ? (await db.execute<Plan>(sql`
     select id, doc->'floors' as floors, doc->'rooms' as rooms, doc->'devices' as devices
-    from layout.plans where core_project_id=${job} and deleted_at is null order by id`)).rows : [];
+    from layout.plans where core_project_id=${job} and deleted_at is null and status='current' order by id`)).rows : [];
   // Drawings can be alternate designs for the same job. Never append symbols to the materials.
   if (!items.length) return plans.length === 1 ? planDevices(plans[0]) : [];
   const floor = roomFloors(plans);

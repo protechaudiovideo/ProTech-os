@@ -403,6 +403,18 @@ function ProjectDetailContent({ id, displayName, canSeePhotos }: { id: string; d
     staleTime: 0,
     refetchOnWindowFocus: !isEditMode,
   });
+  // Open a plan's equipment link only after checking membership in this materials list.
+  const [planItem, setPlanItem] = useState(() => new URLSearchParams(window.location.search).get('planItem'));
+  useEffect(() => {
+    if (!items || !planItem) return;
+    setPlanItem(null);
+    if (items.some(row => row.id === planItem)) {
+      setReadOnlyItem(true);
+      setSelectedItemId(planItem);
+    } else {
+      toast({ title: 'This equipment is no longer on this project.' });
+    }
+  }, [items, planItem, toast]);
   // Reuse the Inventory shortcut's access-checked response. Only confirmed
   // movements may be described as deducted, including after a page reload.
   const inventoryEnabled = !!project && !project.historyOfId && !!features?.inventory_app;

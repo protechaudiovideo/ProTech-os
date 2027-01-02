@@ -34,6 +34,14 @@ export interface Device {
   rot: number;
   /** multiplier (1 = default) */
   size: number;
+  /** Drawing proportions are independent of measured equipment dimensions. */
+  stretchX?: number;
+  stretchY?: number;
+  plate?: import('./plate').Plate;
+  equipment?: import('./equipment').EquipmentLinks;
+  photoIds?: string[];
+  mediaBoxId?: string;
+  mediaBoxVersion?: number;
   label?: string;
   wireLabel?: string;
   note?: string;
@@ -83,11 +91,19 @@ export interface LayoutJob {
   id: string; name: string; number: string | null; status: string; customerId: string | null; customerName: string | null; address: string | null;
 }
 
-export interface PlanSummary {
+export interface PlanEdition {
+  status?: 'current' | 'draft' | 'previous';
+  issued?: boolean;
+  folder?: string;
+  /** A plan with no parent starts its own series. */
+  seriesId?: string;
+}
+
+export interface PlanSummary extends PlanEdition {
   id: string; name: string; coreProjectId: string; version: number; floors: number; devices: number; updatedAt: string; updatedByName: string | null;
 }
 
-export interface PlanView {
+export interface PlanView extends PlanEdition {
   id: string;
   name: string;
   version: number;

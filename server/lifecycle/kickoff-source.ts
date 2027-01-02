@@ -151,7 +151,7 @@ export async function kickoffSources(db: Db, contracts: Contract[]) {
         select jsonb_agg(jsonb_build_object('id', f.id, 'status', f.status, 'size', f.size, 'pageCount',f.page_count) order by f.id)
         from layout.plan_files f where f.plan_id=p.id
       ), '[]'::jsonb) files
-      from layout.plans p where p.core_project_id=x."jobId" and p.deleted_at is null order by p.id
+      from layout.plans p where p.core_project_id=x."jobId" and p.deleted_at is null and p.status='current' order by p.id
     ) row), '[]'::jsonb) plans,
     coalesce((select jsonb_agg(row) from (
       select r.id, r.current_version revision,

@@ -1,5 +1,5 @@
 import { baseIconPt } from '@shared/layout/devices';
-import { cableCaption, deviceExtent, deviceUnit, legendLayout, polylineMidpoint } from '@shared/layout/geometry';
+import { cableCaption, deviceBounds, deviceUnit, legendLayout, polylineMidpoint } from '@shared/layout/geometry';
 import type { Floor, PlanDoc } from '@shared/layout/types';
 import { openPdf } from './pdf';
 
@@ -64,12 +64,12 @@ export function positionLegend(doc: PlanDoc, floor: Floor, ink: ImageData | null
   }
   for (const d of doc.devices) {
     if (d.floorId !== floor.id) continue;
-    const r = deviceExtent(doc, W, d);
+    const { halfWidth, halfHeight } = deviceBounds(doc, W, d);
     const u = deviceUnit(doc, W, d);
-    ctx.fillRect(d.x - 1.42*r, d.y - 1.42*r, 2.84*r, 2.84*r);
+    ctx.fillRect(d.x - halfWidth, d.y - halfHeight, 2 * halfWidth, 2 * halfHeight);
     if (d.label) {
       const half = d.label.length * u * 0.2;
-      ctx.fillRect(d.x - half, d.y + r, half * 2, u);
+      ctx.fillRect(d.x - half, d.y + halfHeight, half * 2, u);
     }
   }
   const pixels = ctx.getImageData(0, 0, w, h).data;

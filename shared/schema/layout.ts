@@ -7,7 +7,7 @@
 //    once the server has checked the stored object. The document's floors point at these rows by id.
 // Not re-exported from the schema index (like Rack Builder): import from '@shared/schema/layout'.
 import { sql } from 'drizzle-orm';
-import { bigint, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, primaryKey, uniqueIndex, bigint, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { projects as coreProjects, users } from './core';
 import type { PlanDoc } from '../layout/types';
 
@@ -21,6 +21,11 @@ export const layoutPlans = layout.table(
     id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
     coreProjectId: uuid('core_project_id').notNull().references(() => coreProjects.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
+    seriesId: uuid('series_id'),
+    status: text('status').$type<'current' | 'draft' | 'previous'>().notNull().default('current'),
+    issued: boolean('issued').notNull().default(false),
+    folder: text('folder').notNull().default(''),
+    copyFingerprint: text('copy_fingerprint'),
     doc: jsonb('doc').$type<PlanDoc>().notNull(),
     version: integer('version').notNull().default(1),
     floorCount: integer('floor_count').notNull().default(0),
@@ -33,7 +38,10 @@ export const layoutPlans = layout.table(
     updatedAt: ts('updated_at').notNull().defaultNow(),
     deletedAt: ts('deleted_at'),
   },
-  (t) => [index('layout_plans_job_idx').on(t.coreProjectId), index('layout_plans_updated_idx').on(t.updatedAt)],
+  (t) => [
+    uniqueIndex('layout_current_series_idx').on(t.coreProjectId, sql`coalesce(${t.seriesId}, ${t.id})`)
+      .where(sql`${t.deletedAt} is null and ${t.status} = 'current'`),
+    index('layout_plans_job_idx').on(t.coreProjectId), index('layout_plans_updated_idx').on(t.updatedAt)],
 );
 
 export const LAYOUT_FILE_STATUSES = ['uploading', 'ready'] as const;
@@ -59,3 +67,11 @@ export const layoutPlanFiles = layout.table(
 
 export type LayoutPlan = typeof layoutPlans.$inferSelect;
 export type LayoutPlanFile = typeof layoutPlanFiles.$inferSelect;
+
+export const layoutPlanRevisions = layout.table('plan_revisions', {
+  planId: uuid('plan_id').notNull().references(() => layoutPlans.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  doc: jsonb('doc').$type<PlanDoc>().notNull(),
+  updatedAt: ts('updated_at').notNull(),
+  updatedByName: text('updated_by_name'),
+}, t => [primaryKey({ columns: [t.planId, t.version] })]);

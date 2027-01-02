@@ -1,3 +1,5 @@
+import { atLeast } from '@shared/modules';
+import { EquipmentPlans } from './equipment-plans';
 import { hours } from './project-labor';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm, type Resolver } from "react-hook-form";
@@ -578,6 +580,9 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         <p className="text-sm whitespace-pre-wrap break-words text-muted-foreground">
                           {item?.inventoryReservedNote || "No update"}
                         </p>
+                        {itemId && item?.projectId === projectId && auth?.user && atLeast(auth.user.access.layout ?? 'none', 'view') && (
+                          <EquipmentPlans userId={auth.user.id} itemId={itemId} />
+                        )}
                       </div>
                     )}
                     <fieldset disabled={readOnly} className="min-w-0 space-y-3 md:space-y-4 max-md:[&>div]:space-y-2.5">

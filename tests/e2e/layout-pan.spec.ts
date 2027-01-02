@@ -169,6 +169,54 @@ test('device handles resize and rotate the icon, with one undo per gesture', asy
   await expect(undo).toBeDisabled();
 });
 
+test('the outline follows the artwork, with free edges, proportional resizing and an independent copy', async ({ page, hasTouch }) => {
+  const marker = page.getByTestId('plan-device');
+  await marker.click();
+  const frame = page.getByTestId('selection-box');
+  // The fixed screen stroke is outside the artwork dimensions.
+  const measure = () => frame.evaluate(el => {
+    const { x, y } = el.getBoundingClientRect();
+    const box = (el as unknown as SVGRectElement).getBBox();
+    return { x, y, width: box.width, height: box.height };
+  });
+  const initial = await measure();
+  const art = (await marker.locator('g[transform]').last().locator('rect').first().boundingBox())!;
+  expect(Math.abs(art.x - initial.x)).toBeLessThan(2);
+  expect(Math.abs(art.y - initial.y)).toBeLessThan(2);
+
+  const grip = async (side: string) => {
+    const box = (await page.getByTestId('handle-resize-' + side).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const bottom = await grip('s');
+  await drag(page, bottom.x, bottom.y, 0, 15);
+  const taller = await measure();
+  expect(taller.width).toBeCloseTo(initial.width, 0);
+  expect(taller.y).toBeCloseTo(initial.y, 0);
+  expect(taller.height).toBeCloseTo(initial.height + 15, 0);
+  if (hasTouch) await page.getByTestId('button-canvas-lock').tap();
+  const right = await grip('e');
+  await page.mouse.move(right.x, right.y);
+  await page.mouse.down();
+  await page.mouse.move(right.x + 12, right.y);
+  if (!hasTouch) {
+    expect((await measure()).height).toBeCloseTo(taller.height, 0);
+    await page.keyboard.down('Enter');
+  }
+  await page.mouse.up();
+  if (!hasTouch) await page.keyboard.up('Enter');
+  const larger = await measure();
+  expect(larger.width).toBeGreaterThan(taller.width);
+  expect(larger.width / larger.height).toBeCloseTo(taller.width / taller.height, 2);
+  await page.getByTestId('button-canvas-duplicate').click();
+  await expect(marker).toHaveCount(2);
+  const copy = await measure();
+  expect(copy.width).toBeCloseTo(larger.width, 0);
+  expect(copy.x).not.toBeCloseTo(larger.x, 0);
+  await page.getByTestId('button-undo').click();
+  await expect(marker).toHaveCount(1);
+});
+
 test('dragging the PDF pans the plan and devices together without editing or clearing selection', async ({ page }) => {
   const pdf = page.getByTestId('plan-canvas').locator('image');
   const device = page.getByTestId('plan-device');
@@ -305,6 +353,14 @@ test.describe('Device labels', () => {
         }
       }
     }
+    await labels.nth(3).getByRole('button').click();
+    if (hasTouch) await expect(page.getByTestId('sheet-details')).toBeVisible();
+    await expect(page.getByTestId('text-selected-device')).toHaveText('Wireless Access Point');
+    if (hasTouch) {
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('sheet-details')).toBeHidden();
+    }
+    await page.keyboard.press('Escape');
     await toggle.press('Enter');
     await expect(page.getByTestId('labels-full')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('labels-off')).toBeFocused();

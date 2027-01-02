@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const exec = promisify(execFile);
 const endpoint = 'https://os.protechaudiovideo.com/api/agent/tools/';
+const assessmentEndpoint = 'https://os.protechaudiovideo.com/api/feedback/bugs/';
 const helper = join(homedir(), '.codex', 'protech-os','ProTechLogin.app','Contents','MacOS','ProTechLogin');
 
 async function authorization() {
@@ -24,11 +25,11 @@ async function authorization() {
 // Uses the authenticated REST mirror of the registered MCP tools. Tool names
 // are fixed by this module. Never follow redirects with a credential or claim.
 export function createTransport({request=fetch, getAuthorization=authorization, pause=delay} = {}) {
-  async function call(method, body) {
+  async function call(method, body, assessment = false) {
     const header = await getAuthorization();
     let response;
     try {
-      response = await request(endpoint+'development_'+method,{
+      response = await request(assessment ? assessmentEndpoint + method : endpoint+'development_'+method,{
         method:'POST', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(20_000),
         headers: {Authorization:header,'Content-Type':'application/json',Accept:'application/json'},
         body:JSON.stringify(body),
@@ -42,14 +43,23 @@ export function createTransport({request=fetch, getAuthorization=authorization, 
       retryable: !response || response.status === 409 || response.status >= 500,
     });
   }
-  const pending=async () => {
+  const check=async () => {
     const state=await call('pending',{});
     if (typeof state.pending !== 'boolean') throw new Error('Invalid development status.');
-    return state.pending;
+    return state;
   };
   return {
-    pending,
-    claim:async workerId => await pending() ? call('claim',{workerId}) : {job:null},
+    pending:async () => (await check()).pending,
+    async claim(workerId) {
+      const state = await check();
+      if (state.pending) return call('claim', {workerId});
+      if (state.assessment !== true) return {job:null};
+      // Never let a read-only endpoint supply a development job.
+      const response = await call('claim', {workerId}, true);
+      if (response.job !== null && response.job?.kind !== 'assessment') throw new Error('Invalid assessment.');
+      return response;
+    },
+    reportAssessment:input => call('report', input, true),
     async report(input) {
       // Only the final receipt is safe to replay here. The server checks the
       // same lease, hashes, thread and summary and never alerts twice.

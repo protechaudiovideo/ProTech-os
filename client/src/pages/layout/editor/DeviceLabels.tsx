@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { DEVICE_MAP, shapeSize } from '@shared/layout/devices';
-import { deviceUnit } from '@shared/layout/geometry';
+import { Button } from '@/components/ui/button';
+import { DEVICE_MAP } from '@shared/layout/devices';
+import { deviceBounds, deviceDimensions, deviceUnit } from '@shared/layout/geometry';
 import type { Device, PlanDoc } from '@shared/layout/types';
 
 type Size = { w: number; h: number };
@@ -58,10 +59,10 @@ function place(m: Marker, { w, h }: Size, bounds: Size, occupied: Box[]): Placem
 type Props = {
   devices: Device[]; doc: Pick<PlanDoc, 'iconScale'>; pageWidth: number;
   view: { tx: number; ty: number; s: number }; legend?: Box;
-  selected: Set<string>; editable: boolean; coarse: boolean;
+  selected: Set<string>; actions?: Box; onDetails?: (id: string) => void; editable: boolean; coarse: boolean;
 };
 
-export function DeviceLabels({ devices, doc, pageWidth, view, legend, selected, editable, coarse }: Props) {
+export function DeviceLabels({ devices, doc, pageWidth, view, legend, selected, actions, onDetails, editable, coarse }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [sizes, setSizes] = useState(new Map<string, Size>());
   // Measure the actual system font and wrapping only when content or bounds
@@ -89,24 +90,25 @@ export function DeviceLabels({ devices, doc, pageWidth, view, legend, selected, 
   const occupied: Box[] = [];
   const positions = new Map<string, Placement>();
   const visible: Marker[] = [];
+  if (actions) occupied.push(actions);
   if (legend) occupied.push({ x: tx + legend.x * s, y: ty + legend.y * s, w: legend.w * s, h: legend.h * s });
   if (bounds) {
     for (const d of devices) {
       const def = DEVICE_MAP[d.type];
       if (!def) continue;
-      const [w, h] = shapeSize(def.shape, def.code);
-      const unit = deviceUnit(doc, pageWidth, d) * s / 2;
+      const { halfWidth, halfHeight } = deviceBounds(doc, pageWidth, d);
       const angle = d.rot * Math.PI / 180;
       const cos = Math.cos(angle), sin = Math.sin(angle);
       const x = tx + d.x * s, y = ty + d.y * s;
       const handles = selected.has(d.id) && editable;
       const pad = handles ? (coarse ? 20 : 12) : selected.has(d.id) || d.flagged ? 4 : 0;
-      const rx = (Math.abs(w * cos) + Math.abs(h * sin)) * unit + pad;
-      const ry = (Math.abs(h * cos) + Math.abs(w * sin)) * unit + pad;
+      const rx = halfWidth * s + pad;
+      const ry = halfHeight * s + pad;
       if (x + rx < 0 || x - rx > bounds.w || y + ry < 0 || y - ry > bounds.h) continue;
       occupied.push({ x: x - rx, y: y - ry, w: 2 * rx, h: 2 * ry });
       if (handles) {
-        const reach = h * unit + (coarse ? 47 : 33);
+        const [, h] = deviceDimensions(d, deviceUnit(doc, pageWidth, d));
+        const reach = h * s / 2 + (coarse ? 40 : 30);
         occupied.push({ x: x + sin * reach - 14, y: y - cos * reach - 14, w: 28, h: 28 });
       }
       if (d.label?.trim() && sizes.has(d.id)) visible.push({ id: d.id, x, y, rx, ry });
@@ -146,6 +148,8 @@ export function DeviceLabels({ devices, doc, pageWidth, view, legend, selected, 
             className="absolute left-0 top-0 w-max max-w-32 md:max-w-44 rounded-sm border border-slate-300 bg-white px-1 py-0.5 text-center text-small font-mono font-medium tracking-tight leading-4 text-balance text-slate-900 shadow-xs wrap-anywhere"
             style={box ? { transform: `translate(${box.x}px, ${box.y}px)` } : { visibility: 'hidden' }}>
             {d.label}
+            {onDetails && box && <Button type="button" surface="document" className="pointer-events-auto absolute inset-0"
+              aria-label={`Show details for ${d.label}`} onClick={() => onDetails(d.id)} />}
           </span>
         );
       })}

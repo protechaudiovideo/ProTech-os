@@ -215,6 +215,8 @@ it('keeps unrelated rooms accepted when a drawing changes and rejects stale sign
   const [plan] = await db.insert(layoutPlans).values({coreProjectId: f.jobId, name:'Locations',doc}).returning();
   await db.insert(layoutPlanFiles).values({ id:fileId, planId:plan.id,name:'Drawing',size:100,storageKey:'fixture',status:'ready' });
   const approved = await f.take();
+  await db.insert(layoutPlans).values({coreProjectId: f.jobId, seriesId: plan.id, name:'Alternate', status:'draft',doc});
+  expect((await f.read()).accepted).toBe(true);
   const patio = approved.rooms.find(r => r.room === 'Patio')!;
   const theater = approved.rooms.find(r => r.room === 'Theater')!;
   doc.devices[0].x += 80;

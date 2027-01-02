@@ -316,3 +316,28 @@ it('rechecks access after a slow private file read before returning any PDF byte
   expect(file.headers['content-type']).not.toContain('application/pdf');
   expect(file.headers['cache-control']).toContain('no-store');
 });
+
+it('retains only the reviewed sheet after promotion and omits private marker links from live and saved pages', async () => {
+  const { ben, mike, root, key, plan, doc, host, job } = await fixture();
+  doc.devices.push({ id: 'd', type: 'tv', floorId: 'f1', label: 'TV', size: 1, x: 15, y: 10, rot: 0, stretchY: 2,
+    note: 'Private note', photoIds: [randomUUID()], mediaBoxId: randomUUID(), mediaBoxVersion: 1,
+    equipment: [{ itemId: 'private', unit: 1, role: 'primary', revision: 'a'.repeat(32) }] });
+  await db.update(layoutPlans).set({ doc }).where(eq(layoutPlans.id, plan.id));
+  const page = await mike.get(root + '/page').query(key).expect(200);
+  expect(page.body.doc.devices[0]).toMatchObject({ label: 'TV', stretchY: 2 });
+  expect(page.text).not.toMatch(/mediaBox|photoIds|equipment|Private note/);
+  await mike.post(root + '/stroke').send({ key, requestId: randomUUID(), points }).expect(200);
+  const saved = await mike.post(root + '/copy').send({ key, requestId: randomUUID(), expectedVersion: 1 }).expect(200);
+  const [copy] = await db.select().from(connectReviewCopies);
+  expect(JSON.stringify(copy.sourcePage)).not.toMatch(/mediaBox|photoIds|equipment|Private note/);
+  await db.update(layoutPlans).set({ version: 5, status: 'previous', issued: true }).where(eq(layoutPlans.id, plan.id));
+  const principal = (await loadPrincipal(db, host.id))!;
+  expect((await viewSources(db, job.id, principal)).some(s => s.id === plan.id)).toBe(false);
+  await ben.post(root + '/sync').send(sync(key)).expect(409);
+  await ben.post(root + '/stroke').send({ key, requestId: randomUUID(), points }).expect(409);
+  await ben.get(root + '/copies/' + saved.body.id).expect(200);
+  await ben.get(root + '/file').query(key).expect(200);
+  const history = await ben.get(root + '/page').query(key).expect(200);
+  expect(history.body).toEqual(page.body);
+  await ben.get(root + '/page').query({ ...key, pageId: 'f0' }).expect(409);
+});

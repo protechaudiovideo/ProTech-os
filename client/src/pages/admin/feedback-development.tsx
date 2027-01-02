@@ -46,11 +46,11 @@ function hasCurrentPlan(job: Job | null, replyCount: number) {
   return job?.status === 'planned' && job.snapshotReplyCount === replyCount;
 }
 
-export function useDevelopment(ids?: string[]) {
+export function useDevelopment(ids?: string[], awaitingAssessment = false) {
   const { user } = useAuth();
   const query = ids?.filter(id => uuid.test(id)).join(',');
   return useQuery({
-    queryKey: [developmentEndpoint, user?.id, query],
+    queryKey: [developmentEndpoint, user?.id, query, awaitingAssessment],
     enabled: !!user?.isAdmin && ids !== undefined,
     queryFn: () => get<Dashboard>(developmentEndpoint + (query ? '?ids=' + query : '')),
     staleTime: 0, gcTime: 0,
@@ -277,10 +277,11 @@ function JobDetails({ job }: { job: Job }) {
   </LayoutStack>;
 }
 
-export function DevelopmentPanel({ id, replyCount, refreshThread }: {
+export function DevelopmentPanel({ id, replyCount, refreshThread, awaitingAssessment = false }: {
+  awaitingAssessment?: boolean;
   id: string; replyCount: number; refreshThread: () => void;
 }) {
-  const { data, error, refetch } = useDevelopment([id]);
+  const { data, error, refetch } = useDevelopment([id], awaitingAssessment);
   if (error) return <LoadError label="development status" error={error} retry={refetch} />;
   const entry = data?.items[id];
   if (!data?.owner || !entry) return null;
@@ -302,7 +303,7 @@ export function DevelopmentPanel({ id, replyCount, refreshThread }: {
       {eligible && <LayoutRow space="tight">
         {(['decline', 'plan', 'build'] as const).map(action =>
           <RequestDialog key={action} action={action} id={id} revision={revision} savedPlan={savedPlan}
-            ready={ready} disabled={!ready || (action !== 'decline' && !data.connected)} />
+            ready={ready} disabled={!ready || (action !== 'decline' && (!data.connected || awaitingAssessment))} />
         )}
       </LayoutRow>}
       {history.length > 1 && <details>

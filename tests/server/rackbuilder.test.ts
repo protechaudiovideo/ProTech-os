@@ -864,10 +864,16 @@ describe('Rack Builder API', () => {
       expect((await call('rackbuilder_rack_create_from_job', { job: 'P-2001', size: '6-wall' })).status).toBe(403);
       expect((await call('rackbuilder_rack_edit_wiring', {})).status).toBe(403);
       expect((await call('rackbuilder_rack_finish', {})).status).toBe(403);
+      expect((await call('rackbuilder_media_boxes', {})).status).toBe(200);
+      expect((await call('rackbuilder_media_box_save', {})).status).toBe(403);
+      expect((await call('rackbuilder_media_box_lock', {})).status).toBe(403);
       const names = visibleTools({ userId: 'x', name: 'x', email: 'x', roleId: 'x', roleName: 'x', isAdmin: false, via: 'session', access: { rackbuilder: 'edit' } })
         .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
       expect(names.sort()).toEqual([
-        'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices', 'rackbuilder_network_plan', 'rackbuilder_project_flow', 'rackbuilder_rack_create_from_job',
+        'rackbuilder_add_favorite', 'rackbuilder_link_project', 'rackbuilder_list_devices',
+        'rackbuilder_media_box_assess', 'rackbuilder_media_box_create', 'rackbuilder_media_box_duplicate', 'rackbuilder_media_box_get',
+        'rackbuilder_media_box_library', 'rackbuilder_media_box_lock', 'rackbuilder_media_box_restore', 'rackbuilder_media_box_save', 'rackbuilder_media_boxes',
+        'rackbuilder_network_plan', 'rackbuilder_project_flow', 'rackbuilder_rack_create_from_job',
         'rackbuilder_rack_edit_wiring', 'rackbuilder_rack_finish', 'rackbuilder_rack_get', 'rackbuilder_rack_history', 'rackbuilder_rack_list_for_job', 'rackbuilder_rack_lock',
         'rackbuilder_search', 'rackbuilder_settings', 'rackbuilder_signal_ports',
       ]);

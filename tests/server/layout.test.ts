@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 // Layout (D-49; docs/features/layout.md): the shared drawing logic (rooms, legend counts, scale and cable lengths,
 // the document check), the PDF export, and the API: access per role, plans on jobs, saves with the version check,
@@ -296,7 +297,44 @@ describe('Layout API', () => {
     await tech.get(duplicate + '/files/' + fileId + '/content').expect(200);
     await pm.put(duplicate).send({ expectedVersion: 2, doc: emptyDoc() }).expect(200);
     await pm.delete(duplicate + '/files/' + fileId).expect(204);
-    expect(memory.size).toBe(1); // only the original's unused file
+    // The opening revision still references the private PDF after removing both live sheets.
+    expect(memory.size).toBe(2);
+    const recovered = (await pm.post(duplicate + '/save-as').send({ expectedVersion: 3, recoverVersion: 2,
+      requestId: randomUUID(), name: 'Recovered', folder: 'History' }).expect(201)).body;
+    expect(recovered.doc.devices[0].wireLabel).toBe('HT-TV');
+    expect(recovered.doc.floors).toHaveLength(2);
+    await tech.get(`${API}/plans/${recovered.id}/files/${recovered.files[0].id}/content`).expect(200);
+  });
+
+  it('copies pending edits, retries once, preserves the source and offers opening-session recovery', async () => {
+    const j = await job();
+    const plan = await newPlan(pm, j.id, 'House');
+    const url = `${API}/plans/${plan.id}`;
+    const doc = { ...plan.doc, address: 'Pending change' };
+    const input = { expectedVersion: 1, doc, requestId: randomUUID(), name: 'Proposed', folder: 'Review' };
+    for (const route of ['/save-as', '/folder', '/make-current']) await tech.post(url + route).send(input).expect(403);
+    const copies = await Promise.all([admin, admin].map(a => a.post(url + '/save-as').send(input)));
+    expect(copies.map(r => r.status).sort()).toEqual([200, 201]);
+    const draft = copies[0]!.body;
+    expect(copies[1]!.body.id).toBe(draft.id);
+    expect(draft).toMatchObject({ status: 'draft', folder: 'Review', doc });
+    expect((await tech.get(url)).body.doc).toEqual(plan.doc);
+    await admin.post(url + '/save-as').send({ ...input, name: 'Different' }).expect(409);
+    for (const version of [1, 2]) {
+      await pm.put(url).send({ expectedVersion: version, openingVersion: 1, doc }).expect(200);
+    }
+    expect((await tech.get(url + '/revisions')).body.items.map((i: { version: number }) => i.version)).toEqual([1]);
+    await pm.post(url + '/save-as').send({ ...input, requestId: randomUUID() }).expect(409);
+    const issued = { expectedVersion: 3, preview: true };
+    const preview = (await pm.post(url + '/make-current').send(issued).expect(200)).body;
+    await pm.post(url + '/make-current').send({ ...issued, preview: false, token: preview.token }).expect(200);
+    await pm.put(url).send({ expectedVersion: 4, doc }).expect(409);
+    await pm.patch(url).send({ name: 'Rename' }).expect(409);
+    await pm.post(url + '/files').send({ name: 'x.pdf', size: 10, contentType: 'application/pdf', pageCount: 1 }).expect(409);
+    const restored = (await pm.post(url + '/save-as').send({ expectedVersion: 4, name: 'Recovered', folder: '',
+      requestId: randomUUID(), recoverVersion: 1 }).expect(201)).body;
+    expect(restored.doc).toEqual(plan.doc);
+    expect((await tech.get(url)).body).toMatchObject({ status: 'current', issued: true, doc });
   });
 
   it('uploads a small plan PDF through the server; floors may only use this plan’s ready PDFs (LAY-02)', async () => {

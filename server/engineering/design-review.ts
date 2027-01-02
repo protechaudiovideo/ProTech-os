@@ -43,7 +43,7 @@ async function drawings(db: Db, p: Principal, job: string | null) {
     const plans = await db
       .select({ id: layoutPlans.id, name: layoutPlans.name, version: layoutPlans.version, doc: layoutPlans.doc })
       .from(layoutPlans)
-      .where(and(eq(layoutPlans.coreProjectId, job), isNull(layoutPlans.deletedAt)))
+      .where(and(eq(layoutPlans.coreProjectId, job), isNull(layoutPlans.deletedAt), eq(layoutPlans.status, 'current')))
       .orderBy(layoutPlans.id);
     for (const { id, name, version, doc } of plans) {
       const questions: string[] = [];
@@ -265,7 +265,7 @@ export async function previewPlan(
         eq(layoutPlans.id, planId),
         eq(layoutPlans.version, version),
         eq(layoutPlans.coreProjectId, job),
-        isNull(layoutPlans.deletedAt),
+        isNull(layoutPlans.deletedAt), eq(layoutPlans.status, 'current'),
       ),
     );
   if (!plan) throw notFound('Refresh Engineering to check the current drawing.');
@@ -277,7 +277,7 @@ export async function previewPlan(
     doc: {
       floors,
       iconScale,
-      devices: devices.map(({ id, type, floorId, x, y, size, rot, flagged }) => ({
+      devices: devices.map(({ id, type, floorId, x, y, size, rot, flagged, stretchX, stretchY }) => ({
         id,
         type,
         floorId,
@@ -285,6 +285,8 @@ export async function previewPlan(
         y,
         size,
         rot,
+        stretchX,
+        stretchY,
         flagged,
       })),
       cables: cables.map(({ id, floorId, points, color }) => ({ id, floorId, points, color })),

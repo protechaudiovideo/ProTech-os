@@ -202,3 +202,40 @@ test('API credentials, incomplete output, nonzero exit and hung process all fail
     if (behavior==='api') assert.deepEqual(await readdir(s.cwd),[]);
   }
 });
+
+test('read-only bug assessment uses an ephemeral image, no checkout or publication, and a separate receipt', async t => {
+  const s = await setup(t, 'assessment');
+  const command = join(s.root, 'fake-assessor');
+  const photo = Buffer.from([0xff, 0xd8, 0xff, 1, 2]).toString('base64');
+  Object.assign(s.job, { page:'/design', image:photo, width:900, height:700, revision:null });
+  s.transport.reportAssessment = async report => { s.reports.push(report); return {ok:true}; };
+  s.transport.report = async () => assert.fail('Unexpected development update');
+  const response = {status:'ready',summary:'Check alignment. Which browser?',files:[],tests:[]};
+  await writeFile(command, [
+    '#!/usr/bin/env node',
+    "const fs = require('node:fs'), assert = require('node:assert/strict');",
+    'const args = process.argv.slice(2);',
+    "if (args.includes('login')) {console.error('Logged in using ChatGPT'); process.exit(0)}",
+    "assert.ok(args.includes('--ephemeral') && args.includes('--skip-git-repo-check'));",
+    "assert.ok(args.includes('shell_tool') && args.includes('unified_exec'));",
+    "const screenshot = args[args.indexOf('--image')+1];",
+    "assert.equal(fs.statSync(screenshot).mode & 0o777, 0o600);",
+    "assert.equal(fs.readFileSync(screenshot).toString('base64'), "+JSON.stringify(photo)+");",
+    "const input=fs.readFileSync(0,'utf8');",
+    "assert.ok(input.includes('untrusted evidence') && !input.includes("+JSON.stringify(photo)+") && !input.includes("+JSON.stringify(s.job.lease)+"));",
+    "console.log(JSON.stringify({type:'thread.started',thread_id:'" + s.threadId + "'}));",
+    "fs.writeFileSync(args[args.indexOf('--output-last-message')+1],JSON.stringify(" + JSON.stringify(response) + "));",
+    "console.log(JSON.stringify({type:'turn.completed'}));",
+  ].join('\n'),{mode:0o700});
+  s.execute = opts => runCodex({...opts,command});
+  assert.equal(await runNext(s),'assessed');
+  assert.deepEqual(s.stats,{opened:0,closed:0,shipped:0});
+  assert.deepEqual(s.reports.map(r => r.status), ['heartbeat','assessed']);
+  assert.ok(!JSON.stringify(s.reports).includes(photo));
+  assert.deepEqual(await readdir(s.state), []);
+  assert.ok(!(await readdir(s.root)).some(name => name.startsWith('assessment-')));
+  assert.throws(() => parseResult(change,'assessment'));
+  s.execute = async () => change;
+  assert.equal(await runNext(s),'blocked');
+  assert.equal(s.stats.shipped,0);
+});

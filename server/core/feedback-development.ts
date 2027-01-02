@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import {
-  apiTokens, feedbackDevelopment as jobs, staffFeedback as feedback, staffFeedbackReplies as replies,
+  apiTokens, feedbackBugs as bugs, feedbackDevelopment as jobs, staffFeedback as feedback, staffFeedbackReplies as replies,
 } from '@shared/schema';
 import { currentPrincipal, requireAdmin } from '../access/middleware';
 import type { Principal } from '../access/permissions';
@@ -16,7 +16,7 @@ import { deploymentHeaders, verifyDevelopmentRelease } from './feedback-proof';
 
 // A role change or an additional administrator must never silently transfer build authority.
 // The rehearsal database copies the staff IDs. Local test users get random UUIDs.
-export function isDevelopmentOwner(p: Principal) {
+export function isDevelopmentOwner(p: Pick<Principal, 'userId' | 'email' | 'isAdmin'>) {
   if (!p.isAdmin) return false;
   if (process.env.NODE_ENV === 'test' && p.email === 'admin@e2e.test') return true;
   // Do not publish the user's private account ID. A conflicting owner setting
@@ -36,7 +36,7 @@ const codexName = 'Codex · ProTech OS';
 
 // Never resolve ambiguous or reissued credentials by label alone. The authorization
 // belongs to the exact token ID present when the owner submitted the decision.
-async function workerId(db: Db, ownerId: string, lock = false) {
+export async function workerId(db: Db, ownerId: string, lock = false) {
   const query = db.select({ id: apiTokens.id, createdById: apiTokens.createdById }).from(apiTokens)
     .where(and(eq(apiTokens.userId, ownerId), eq(apiTokens.name, codexName), isNull(apiTokens.revokedAt),
       or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, sql`clock_timestamp()`)),
@@ -82,8 +82,8 @@ const newestFirst = [desc(jobs.createdAt), desc(jobs.id)];
 
 // Feedback and replies are append-only. The count changes under the same parent row
 // lock used by addReply. Worker heartbeats do not alter the decision or its status.
-function revision(id: string, replyCount: number, latest?: Pick<Job, 'id' | 'status'> | null) {
-  return sha256(JSON.stringify([id, replyCount, latest?.id, latest?.status]));
+function revision(id: string, replyCount: number, latest?: Pick<Job, 'id' | 'status'> | null, bugStatus?: string | null) {
+  return sha256(JSON.stringify([id, replyCount, latest?.id, latest?.status, ...(bugStatus ? [bugStatus] : [])]));
 }
 
 async function dashboard(db: Db, ownerId: string, ids: string[]) {
@@ -93,15 +93,16 @@ async function dashboard(db: Db, ownerId: string, ids: string[]) {
       replyCount: number; revision: string; latest: DashboardJob | null; history: DashboardJob[];
     }> = {};
     if (ids.length) {
-      const notes = await tx.select({ id: feedback.id, replyCount: sql<number>`count(${replies.id})::int` })
+      const notes = await tx.select({ id: feedback.id, bugStatus: bugs.status, replyCount: sql<number>`count(${replies.id})::int` })
         .from(feedback).leftJoin(replies, eq(replies.feedbackId, feedback.id))
-        .where(inArray(feedback.id, ids)).groupBy(feedback.id);
+        .leftJoin(bugs, eq(bugs.feedbackId, feedback.id))
+        .where(inArray(feedback.id, ids)).groupBy(feedback.id, bugs.status);
       const rows = await tx.select(fields).from(jobs)
         .where(and(eq(jobs.ownerId, ownerId), inArray(jobs.feedbackId, ids))).orderBy(...newestFirst);
-      for (const { id, replyCount } of notes) {
+      for (const { id, replyCount, bugStatus } of notes) {
         const history = rows.filter(job => job.feedbackId === id);
         const latest = history[0] ?? null;
-        items[id] = { replyCount, revision: revision(id, replyCount, latest), latest, history };
+        items[id] = { replyCount, revision: revision(id, replyCount, latest, bugStatus), latest, history };
       }
     }
     return { owner: true, connected, items };
@@ -143,19 +144,31 @@ async function decide(db: Db, req: Request, input: z.infer<typeof decision>) {
       .where(eq(replies.feedbackId, feedbackId)).orderBy(replies.createdAt, replies.id);
     const [latest] = await tx.select().from(jobs)
       .where(and(eq(jobs.feedbackId, feedbackId), eq(jobs.ownerId, ownerId))).orderBy(...newestFirst).limit(1).for('update');
-    if (input.revision !== revision(feedbackId, messages.length, latest)) {
+    const [bug] = await tx.select({
+      status: bugs.status, assessment: bugs.assessment, page: bugs.page, revision: bugs.revision,
+      width: bugs.width, height: bugs.height,
+    }).from(bugs).where(eq(bugs.feedbackId, feedbackId)).for('update');
+    if (input.revision !== revision(feedbackId, messages.length, latest, bug?.status)) {
       throw conflict('The conversation or development status changed. Refresh and review it again.');
     }
     if (latest && !['planned', 'declined', 'blocked'].includes(latest.status)) {
       throw conflict(latest.status === 'live' ? 'Already released. Create a separate request.' : 'Already queued or in progress.');
     }
 
+    if (bug && action !== 'decline' && bug.status !== 'assessed') {
+      throw conflict('Review the completed bug assessment before requesting a plan or build.');
+    }
     const workerTokenId = action === 'decline' ? null : await workerId(tx, ownerId, true);
     if (!workerTokenId && action !== 'decline') throw conflict('Connect a single active owner Codex token before starting work.');
     // A changed conversation invalidates older plans. Untrusted replies remain separate from owner instructions.
     const plan = action === 'build' && latest?.snapshot.replies.length === messages.length
       ? latest.status === 'planned' ? latest.summary : latest.status === 'blocked' ? latest.snapshot.plan : null
       : null;
+    // The private assessment is untrusted context, never an owner instruction.
+    // The original screenshot is only delivered to the separate read-only worker.
+    const context = bug && action !== 'decline' ? JSON.stringify({
+      page: bug.page, viewport: [bug.width, bug.height], revision: bug.revision, assessment: bug.assessment,
+    }) : null;
     const approvedReplies = messages.map(r => r.message);
     if (workerTokenId && JSON.stringify(approvedReplies).length > 100_000) {
       throw badRequest('This conversation is too long for a single run. Use New request to summarize the change.');
@@ -163,7 +176,8 @@ async function decide(db: Db, req: Request, input: z.infer<typeof decision>) {
     const [job] = await tx.insert(jobs).values({
       feedbackId, ownerId, kind: action, clientId: input.clientId, revision: input.revision, instructions,
       status: action === 'decline' ? 'declined' : 'queued', workerTokenId,
-      snapshot: { ...note, replies: approvedReplies, plan },
+      snapshot: { ...note, replies: approvedReplies,
+        plan: context && !plan?.startsWith(context) ? [context, plan].filter(Boolean).join('\n').slice(0, 12000) : plan },
     }).returning({ id: jobs.id });
     await tx.update(feedback).set({ reviewed: true }).where(eq(feedback.id, feedbackId));
     await audit(tx, req, {

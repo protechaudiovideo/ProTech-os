@@ -7,6 +7,10 @@
 //   GET    /plans/:id                       the plan: document, version, PDFs, job
 //   PUT    /plans/:id {expectedVersion, doc}  save; 409 {code: 'stale', current} when someone saved since
 //   PATCH  /plans/:id {name}                rename;  DELETE /plans/:id  (manage)
+//   GET    /plans/:id/revisions             saved opening revisions for recovery
+//   POST   /plans/:id/save-as               copy a saved revision or unsaved edits into a draft
+//   POST   /plans/:id/folder                move a plan within its project
+//   POST   /plans/:id/make-current          preview a switch or issue the reviewed drawing
 //   POST   /plans/:id/duplicate             copy the saved drawing and its floor PDFs to a new plan on this job
 //   POST   /plans/:id/files {name, size, contentType, pageCount}  how to send a PDF (through the server, or to Blob)
 //   PUT    /plans/:id/files/:fileId/content  small PDFs;  POST /plans/:id/files/:fileId/complete  big PDFs
@@ -14,7 +18,7 @@
 //   GET    /plans/:id/files/:fileId/content the PDF
 import { Router, raw, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { LAYOUT_SERVER_UPLOAD_BYTES } from '@shared/layout/types';
+import { LAYOUT_SERVER_UPLOAD_BYTES, type PlanView } from '@shared/layout/types';
 import type { Db } from '../db';
 import { notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
@@ -23,10 +27,14 @@ import { getStorage } from '../platform/files';
 import { searchJobs } from '../rackbuilder/lib/job-link';
 import {
   completeUpload, createPlan, deleteFile, deletePlan, duplicatePlan, home, inspectPlan, openPlan, planUpload, plansForJob, receiveUpload, renamePlan, savePlan, sendFile,
-  StaleSaveError,
+  StaleSaveError, filePlan, makeCurrent, revisions,
 } from './service';
 
+import { fileFields, issueFields, saveAsFields } from './versions';
+import { planPhotosRouter, canSeePhotos } from './photos';
+import { equipmentRouter } from './equipment';
 import './tools';
+import './equipment-tools';
 
 const MODULE = 'layout';
 /** Local and test storage have no request limit; on Vercel the server takes at most 4 MB (bigger PDFs go to Blob). */
@@ -44,9 +52,16 @@ const param = (req: Request, name: string) => {
 };
 const query = (v: unknown) => (typeof v === 'string' && v.length <= 100 ? v : undefined);
 
+function visiblePlan(req: Request, plan: PlanView) {
+  if (!canSeePhotos(currentPrincipal(req))) for (const d of plan.doc.devices) delete d.photoIds;
+  return plan;
+}
+
 export function layoutRoutes(db: Db) {
   const r = Router();
   r.use(view);
+  r.use(planPhotosRouter(db));
+  r.use(equipmentRouter(db));
 
   // @mcp layout_list_plans
   r.get('/home', async (req, res) => {
@@ -70,13 +85,13 @@ export function layoutRoutes(db: Db) {
 
   // @mcp layout_get_plan
   r.get('/plans/:id', async (req, res) => {
-    res.json(await openPlan(db, param(req, 'id')));
+    res.json(visiblePlan(req, await openPlan(db, param(req, 'id'))));
   });
   // @mcp layout_edit_item
   r.put('/plans/:id', edit, async (req, res) => {
-    const body = parseBody(z.object({ expectedVersion: z.number().int().min(1), doc: z.unknown() }).strict(), req);
+    const body = parseBody(z.object({ expectedVersion: z.number().int().min(1), openingVersion: z.number().int().min(1).optional(), doc: z.unknown() }).strict(), req);
     try {
-      res.json(await savePlan(db, currentPrincipal(req), param(req, 'id'), body.expectedVersion, body.doc));
+      res.json(await savePlan(db, currentPrincipal(req), param(req, 'id'), body.expectedVersion, body.doc, body.openingVersion));
     } catch (err) {
       if (err instanceof StaleSaveError) return void res.status(409).json({ error: err.message, code: err.code, current: err.current });
       throw err;
@@ -91,7 +106,32 @@ export function layoutRoutes(db: Db) {
   r.post('/plans/:id/duplicate', edit, async (req, res) => {
     parseBody(z.strictObject({}), req);
     const copy = await duplicatePlan(db, req, currentPrincipal(req), param(req, 'id'));
-    res.status(201).json(await inspectPlan(db, copy.id));
+    res.status(201).json(visiblePlan(req, await inspectPlan(db, copy.id)));
+  });
+  // @mcp layout_plan_revisions
+  r.get('/plans/:id/revisions', async (req, res) => {
+    res.json(await revisions(db, param(req, 'id')));
+  });
+  // @mcp layout_save_as
+  r.post('/plans/:id/save-as', edit, async (req, res) => {
+    const body = parseBody(z.strictObject({ ...saveAsFields, doc: z.unknown().optional() }), req);
+    try {
+      const copy = await duplicatePlan(db, req, currentPrincipal(req), param(req, 'id'), body);
+      res.status(copy.created ? 201 : 200).json(visiblePlan(req, await inspectPlan(db, copy.id)));
+    } catch (err) {
+      if (err instanceof StaleSaveError) return void res.status(409).json({ error: err.message, code: err.code, current: err.current });
+      throw err;
+    }
+  });
+  // @mcp layout_file_plan
+  r.post('/plans/:id/folder', edit, async (req, res) => {
+    const body = parseBody(z.strictObject(fileFields), req);
+    res.json(await filePlan(db, req, param(req, 'id'), body.expectedVersion, body.folder, body.expectedFolder));
+  });
+  // @mcp layout_make_current
+  r.post('/plans/:id/make-current', edit, async (req, res) => {
+    const body = parseBody(z.strictObject(issueFields), req);
+    res.json(await makeCurrent(db, req, currentPrincipal(req), param(req, 'id'), body));
   });
   // @mcp layout_delete_plan
   r.delete('/plans/:id', manage, async (req, res) => {

@@ -6,8 +6,8 @@ import { Input } from '@/components/ui/input';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
-  ChevronDown, ChevronLeft, Download, Eye, Hand, Layers as LayersIcon, Minus, MousePointer2, MoreHorizontal, PanelLeft, PanelRight, PenLine, Plus, Redo2,
-  RotateCw, Ruler, Scan, Spline, SquareDashed, Tag, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
+  Bug, ChevronDown, ChevronLeft, Download, Eye, Hand, Layers as LayersIcon, Minus, MousePointer2, MoreHorizontal, PanelLeft, PanelRight, PenLine, Plus, Redo2,
+  RotateCw, Ruler, Save, Scan, Spline, SquareDashed, Tag, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +22,9 @@ import { cn } from '@/lib/utils';
 import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { roomOf } from '@shared/layout/geometry';
 import { IconPreview } from '../Prims';
-import { plural } from '../api';
+import { plural, useLayoutAccess } from '../api';
+import { planStatus, usePlanVersions, type EditorRevision } from '../PlanVersions';
+import { reportBug } from '@/shell/ReportBugButton';
 import { ed, getState, useEditor, type Layers, type SaveState, type Tool } from './store';
 import { DeviceFilter, FilterWarning } from './DeviceFilter';
 import PlanCanvas, { fitPlan, zoomPlan } from './PlanCanvas';
@@ -53,13 +55,17 @@ function useMedia(query: string) {
 
 const rackReturn = (href: string) => href.startsWith('~/rack-builder/');
 
-export default function Editor({ backHref, jobName, onReload, onKeepMine }: { backHref: string; jobName: string | null; onReload: () => void; onKeepMine: () => void }) {
+export default function Editor({ plan, autosave, backHref, jobName, onReload, onKeepMine }: EditorRevision & { backHref: string; jobName: string | null; onReload: () => void; onKeepMine: () => void }) {
+  const { canEdit } = useLayoutAccess();
+  const revisions = usePlanVersions(plan, autosave);
+  const conflict = useEditor((s) => s.conflict);
+  const status = conflict ? 'draft' : plan.status ?? 'current';
+  const titlePrefix = status === 'current' ? plan.issued ? 'Issued · ' : '' : planStatus[status] + ' · ';
   const doc = useEditor((s) => s.doc);
   const floorId = useEditor((s) => s.floorId);
   const planName = useEditor((s) => s.planName);
   const tool = useEditor((s) => s.tool);
   const saveState = useEditor((s) => s.saveState);
-  const conflict = useEditor((s) => s.conflict);
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
@@ -76,6 +82,25 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   const [sheet, setSheet] = useState<null | 'floors' | 'add' | 'details'>(null);
 
   useKeyboard();
+  useEffect(() => {
+    const details = () => {
+      if (phone || tablet) {
+        setSheet('details');
+        setFullScreen(false);
+      } else if (!mid) setRightOpen(true);
+    };
+    if (getState().sel.devices.length && new URLSearchParams(window.location.search).has('deviceId')) details();
+    const placePlate = () => {
+      setSheet(null);
+      setRightOpen(false);
+    };
+    window.addEventListener('layout-device-details', details);
+    window.addEventListener('layout-place-plate', placePlate);
+    return () => {
+      window.removeEventListener('layout-device-details', details);
+      window.removeEventListener('layout-place-plate', placePlate);
+    };
+  }, [phone, tablet, mid]);
   useEffect(() => {
     if (!tablet || (!fullScreen && !sheet)) return;
     const escape = (event: KeyboardEvent) => {
@@ -127,7 +152,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             <ChevronLeft className="size-5" />
           </Link>
           <Button surface="item" type="button" className="flex flex-col items-start" onClick={() => setSheet('floors')} data-testid="button-phone-floor">
-            <span className="w-full truncate text-[15px] font-semibold leading-5 text-ink">{planName}</span>
+            <span className="w-full truncate text-[15px] font-semibold leading-5 text-ink">{titlePrefix}{planName}</span>
             <span className="flex max-w-full items-center gap-1 text-small leading-4 text-ink-muted">
               <span className="truncate">{floor?.name ?? 'No floors yet'}</span><ChevronDown className="size-3 shrink-0" />
             </span>
@@ -140,12 +165,12 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           </Button>
         </header>
         {floor && <FilterWarning />}
-        {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
+        {conflict && <ConflictBar message={conflict.message} onCopy={revisions.copy} onReload={onReload} onKeepMine={conflict.issued ? undefined : onKeepMine} />}
         <main className="relative min-h-0 flex-1">
           {floor ? <PlanCanvas key={floor.id} floor={floor} /> : <EmptyPlan readOnly={readOnly} />}
           {tool.kind !== 'place' && <SelectionCard onDetails={() => setSheet('details')} />}
         </main>
-        <PhoneToolbar onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
+        <PhoneToolbar versions={canEdit ? revisions : undefined} onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
         <NoGlass>
           <BottomSheet className={phoneSheet} open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
             <FloorsPanel phone onPicked={() => setSheet(null)} />
@@ -158,7 +183,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           </BottomSheet>
         </NoGlass>
         {generator}
-        {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
+        {revisions.dialog}
+        {exportOpen && <ExportDialog status={status} open={exportOpen} onOpenChange={setExportOpen} />}
       </div>
     );
   }
@@ -184,7 +210,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
               <ChevronDown className={readOnly ? undefined : '@max-3xl:hidden'} />
             </Button>
             <div className="min-w-24 flex-1 pl-2">
-              <div className="truncate text-[14px] font-semibold text-ink" title={planName} data-testid="text-plan-name">{planName}</div>
+              <div className="truncate text-[14px] font-semibold text-ink" title={planName} data-testid="text-plan-name">{titlePrefix}{planName}</div>
               <SaveBadge state={saveState} readOnly={readOnly} />
             </div>
             {/* The filter and Labels share this row with the drawing tools. Fit the
@@ -213,17 +239,18 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
               {layersMenu(<Button type="button" surface="tool-icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
               <Button type="button" surface="tool-icon" title="Details and devices" aria-label="Details and devices" aria-pressed={right} onClick={() => setSheet(right ? null : 'details')} data-testid="button-toggle-details"><PanelRight /></Button>
               <Button type="button" surface="tool-icon" title="Full screen" aria-label="Full screen" onClick={() => { close(); setFullScreen(true); }} data-testid="button-fullscreen"><Maximize2 /></Button>
-              <TabletMore backHref={backHref} onExport={() => { close(); setExportOpen(true); }} canExport={!!floor} />
+              <TabletMore versions={canEdit ? revisions : undefined} backHref={backHref} onExport={() => { close(); setExportOpen(true); }} canExport={!!floor} />
             </nav>
           </header>
         )}
         {floor && <FilterWarning />}
-        {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
+        {conflict && <ConflictBar message={conflict.message} onCopy={revisions.copy} onReload={onReload} onKeepMine={conflict.issued ? undefined : onKeepMine} />}
         <main className="relative min-h-0 flex-1" data-glass-off="">
           {floor ? <PlanCanvas key={floor.id} floor={floor} reserveDrawerEdge /> : <EmptyPlan readOnly={readOnly} />}
           {fullScreen ? (
             <div className="absolute right-3 top-3 z-20 flex items-center rounded-surface border border-line bg-surface shadow-sheet">
               {floor && <><DeviceFilter /><LabelMenu /></>}
+              <Button type="button" surface="tool-icon" aria-label="Report a bug" title="Report a bug" data-testid="button-report-bug" onClick={reportBug}><Bug aria-hidden /></Button>
               <Button type="button" surface="tool-icon" aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools"><Minimize2 /></Button>
             </div>
           ) : (
@@ -271,7 +298,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           )}
         </main>
         {generator}
-        {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
+        {revisions.dialog}
+        {exportOpen && <ExportDialog status={status} open={exportOpen} onOpenChange={setExportOpen} />}
       </div>
     );
   }
@@ -287,9 +315,21 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           <Button type="button" surface="tool" title="Floors and rooms" aria-label="Floors and rooms" aria-pressed={leftOpen} onClick={() => setLeftOpen((o) => !o)} data-testid="button-toggle-floors"><PanelLeft /></Button>
         )}
         <div className="mx-1 min-w-0 max-w-64 shrink">
-          <div className="truncate text-[14px] font-semibold leading-5 text-ink" title={planName} data-testid="text-plan-name">{planName}</div>
+          <div className="truncate text-[14px] font-semibold leading-5 text-ink" title={planName} data-testid="text-plan-name">{titlePrefix}{planName}</div>
           {jobName && <div className="truncate text-label text-ink-muted">{jobName}</div>}
         </div>
+        {canEdit && (
+          <DropdownMenu onOpenChange={revisions.onMenuChange}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" surface="tool" aria-label="Plan versions" data-testid="button-plan-versions">
+                <Save className="xl:hidden" />
+                <span className="hidden xl:inline">{plan.issued ? 'Edit a copy' : 'Save as'}</span>
+                <ChevronDown className="hidden xl:block" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">{revisions.items}</DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <SaveBadge state={saveState} readOnly={readOnly} compact={!mid && !readOnly} />
         <div className="mx-1 h-5 w-px shrink-0 bg-line" />
         <nav className="flex shrink-0 items-center gap-0.5" aria-label="Tools">
@@ -322,7 +362,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <Button size={mid ? 'sm' : 'icon'} aria-label="Export PDF" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download />{mid && 'Export PDF'}</Button>
       </header>
       {floor && <FilterWarning />}
-      {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
+      {conflict && <ConflictBar message={conflict.message} onCopy={revisions.copy} onReload={onReload} onKeepMine={conflict.issued ? undefined : onKeepMine} />}
       {readOnly && (
         <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunk px-3 py-1.5 text-small text-ink-muted" data-testid="bar-read-only">
           <Eye className="size-4" /> View only: tap a device to see what it is. Export makes the tech or client PDF.
@@ -347,23 +387,28 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         )}
       </div>
       {generator}
-      {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
+      {revisions.dialog}
+      {exportOpen && <ExportDialog status={status} open={exportOpen} onOpenChange={setExportOpen} />}
     </div>
   );
 }
 
-function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExport: () => void; canExport: boolean }) {
+type VersionProps = { versions?: ReturnType<typeof usePlanVersions> };
+
+function TabletMore({ versions, backHref, onExport, canExport }: VersionProps & { backHref: string; onExport: () => void; canExport: boolean }) {
   const { setOpenMobile } = useSidebar();
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={versions?.onMenuChange}>
       <DropdownMenuTrigger asChild>
         <Button type="button" surface="tool-icon" aria-label="More" data-testid="button-tablet-more"><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
+        {versions?.items}
         <DropdownMenuItem disabled={!canExport} onSelect={onExport} data-testid="button-export"><Download /> Export PDF</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => zoomPlan(1.25)}><Plus /> Zoom in</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => zoomPlan(1 / 1.25)}><Minus /> Zoom out</DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => reportBug()}>Report a bug</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setOpenMobile(true)}><Grid2X2 /> Open apps</DropdownMenuItem>
         <DropdownMenuItem asChild><Link href={backHref} data-testid="link-editor-back"><ChevronLeft /> {rackReturn(backHref) ? 'Back to wiring' : 'Back to plans'}</Link></DropdownMenuItem>
       </DropdownMenuContent>
@@ -419,13 +464,16 @@ function SaveBadge({ state, readOnly, compact }: { state: SaveState; readOnly: b
   return <span className={cn('shrink-0 whitespace-nowrap text-label', c, compact && state === 'saved' && 'sr-only')} data-testid="text-save-state" data-state={state}>{t}</span>;
 }
 
-function ConflictBar({ message, onReload, onKeepMine }: { message: string; onReload: () => void; onKeepMine: () => void }) {
+function ConflictBar({ message, onCopy, onReload, onKeepMine }: { message: string; onCopy: () => void; onReload: () => void; onKeepMine?: () => void }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-warn-soft px-3 py-2 text-small text-ink" role="alert" data-testid="bar-conflict">
       <span className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">{message} Your latest changes are not saved yet.</span>
       <div className="ml-auto flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={onReload} data-testid="button-conflict-reload">Load their version</Button>
-        <Button size="sm" variant="secondary" onClick={onKeepMine} data-testid="button-conflict-keep">Keep mine</Button>
+        <Button size="sm" variant="outline" onClick={onCopy} data-testid="button-conflict-copy">Save as draft</Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={onReload} data-testid="button-conflict-reload">Load theirs</Button>
+          {onKeepMine && <Button size="sm" variant="secondary" onClick={onKeepMine} data-testid="button-conflict-keep">Keep mine</Button>}
+        </div>
       </div>
     </div>
   );
@@ -478,7 +526,7 @@ function DrawItems() {
   );
 }
 
-function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; onAdd: () => void; onDetails: () => void }) {
+function PhoneToolbar({ versions, onFloors, onAdd, onDetails }: VersionProps & { onFloors: () => void; onAdd: () => void; onDetails: () => void }) {
   const tool = useEditor((s) => s.tool);
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
@@ -501,11 +549,12 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
         )}
         {!readOnly && <Button surface="caption" type="button" disabled={!canUndo} onClick={() => ed.undo()} data-testid="button-undo"><Undo2 />Undo</Button>}
         <Button surface="caption" type="button" onClick={fitPlan} data-testid="button-fit"><Scan />Fit</Button>
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={versions?.onMenuChange}>
           <DropdownMenuTrigger asChild>
             <Button type="button" surface="caption" data-testid="button-phone-more"><MoreHorizontal />More</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="min-w-56">
+            {versions?.items}
             <DropdownMenuItem onSelect={onDetails}><Info /> Plan details</DropdownMenuItem>
             {!readOnly && <DropdownMenuItem disabled={!canRedo} onSelect={() => ed.redo()}><Redo2 /> Redo</DropdownMenuItem>}
             <DropdownMenuSeparator />

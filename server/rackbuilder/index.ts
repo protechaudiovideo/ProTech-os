@@ -5,6 +5,8 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { HttpError } from '../lib/http';
 import libraryRouter from './routes/library';
 import racksRouter from './routes/racks';
+import mediaBoxesRouter from './routes/media-boxes';
+import './media-box-tools';
 import { InputError } from './lib/proposal-common';
 import { logger } from './lib/logger';
 import { seedStarterDevices } from './lib/seed';
@@ -45,6 +47,7 @@ export function rackbuilderRoutes() {
     }
   });
   router.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
+  router.use('/media-boxes', mediaBoxesRouter);
   router.use(libraryRouter);
   router.use(racksRouter);
   router.use((req, res, next) => {

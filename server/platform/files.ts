@@ -254,6 +254,9 @@ async function loadAllowed(db: Db, req: import('express').Request, level: 'view'
   const [row] = await db.select().from(files).where(and(eq(files.id, id)));
   // Same answer for "missing" and "not yours", so file ids cannot be probed.
   if (!row || !atLeast(p.access[row.module] ?? 'none', level) || !hasScope(p, row.module, level)) throw notFound();
+  // Photos (including issued plan renders) require job and photo checks.
+  // A generic file URL must not bypass them or delete a pinned render.
+  if (row.module === 'photos' && row.entity === 'photo') throw notFound();
   // The same line-level boundary applies to a confirmation downloaded directly
   // by ID. A shared return label is a different record with its own visibility.
   if (!p.isAdmin && row.module === 'purchasing' && row.entity === 'purchase_order') {

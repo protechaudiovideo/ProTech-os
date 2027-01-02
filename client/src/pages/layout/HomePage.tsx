@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { DraftingCompass } from 'lucide-react';
-import { EmptyState, ListGroup } from '@/components/ds';
+import { EmptyState } from '@/components/ds';
 import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
 import { get } from '@/lib/api';
 import { API, useLayoutAccess, type LayoutHome } from './api';
-import { JobPicker, LayoutNav, PlanRow, useNewPlan } from './common';
+import { JobPicker, LayoutNav, PlanList, useNewPlan } from './common';
 
 function useDebounced<T>(value: T, ms = 250) {
   const [v, setV] = useState(value);
@@ -50,10 +50,8 @@ export default function HomePage() {
           description={query ? 'Try a job number, customer or street.' : canEdit ? 'Start one from a job: upload its floor-plan PDFs, then place the devices.' : 'Plans appear here once a project manager starts one for a job.'} />
       )}
       {data?.jobs.map(({ job, plans }) => (
-        <ListGroup key={job.id} testId={`group-job-${job.id}`}
-          title={<Link href={`/jobs/${job.id}`} className="hover:text-ink" data-testid={`link-job-${job.id}`}>{[job.name, job.customerName].filter(Boolean).join(' · ')}</Link>}>
-          {plans.map((p) => <PlanRow key={p.id} plan={p} />)}
-        </ListGroup>
+        <PlanList plans={plans} key={job.id} testId={`group-job-${job.id}`}
+          title={<Link href={`/jobs/${job.id}`} className="hover:text-ink" data-testid={`link-job-${job.id}`}>{[job.name, job.customerName].filter(Boolean).join(' · ')}</Link>} />
       ))}
       <JobPicker open={picking} onOpenChange={setPicking} busy={create.isPending} onPick={(job) => create.mutate(job)} />
     </div>

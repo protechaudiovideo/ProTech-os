@@ -3,7 +3,7 @@
 // on screen (SVG) and in exported PDFs (pdf-lib). Sizes are in "icon units":
 // 1 unit = the project's base icon size (a fraction of the page width).
 
-export type Shape = 'circle' | 'box' | 'wide' | 'hex' | 'camera' | 'bar' | 'half' | 'diamond' | 'portrait' | 'soundbar'
+export type Shape = 'circle' | 'box' | 'wide' | 'hex' | 'camera' | 'bar' | 'half' | 'diamond' | 'portrait' | 'soundbar' | 'outlet' | 'media_box'
 
 export interface DeviceDef {
   type: string
@@ -12,7 +12,7 @@ export interface DeviceDef {
   shape: Shape
   color: string // stroke + text color (hex)
   fill?: string // optional fill (defaults to white)
-  category: 'Audio' | 'Video' | 'Network' | 'Control' | 'Security' | 'Lighting & Shades' | 'Other'
+  category: 'Audio' | 'Video' | 'Network' | 'Control' | 'Security' | 'Lighting & Shades' | 'Electrical' | 'Other'
 }
 
 export const DEVICES: DeviceDef[] = [
@@ -56,11 +56,14 @@ export const DEVICES: DeviceDef[] = [
   { type: 'lighting_keypad', name: 'Lighting Keypad', code: 'LK', shape: 'portrait', color: '#b87a27', category: 'Lighting & Shades' },
   { type: 'dimmer', name: 'Smart Dimmer', code: 'DM', shape: 'portrait', color: '#b87a27', category: 'Lighting & Shades' },
   { type: 'lighting_processor', name: 'Lighting Processor', code: 'LP', shape: 'box', color: '#b87a27', category: 'Lighting & Shades' },
+  // Electrical
+  { type: 'outlet', name: 'Outlet / Wall Plate', code: '', shape: 'outlet', color: '#9c4c12', category: 'Electrical' },
+  { type: 'media_box', name: 'Wall Box', code: '', shape: 'media_box', color: '#376b96', category: 'Electrical' },
 ]
 
 export const DEVICE_MAP: Record<string, DeviceDef> = Object.fromEntries(DEVICES.map((d) => [d.type, d]))
 
-export const CATEGORIES = ['Audio', 'Video', 'Network', 'Control', 'Security', 'Lighting & Shades', 'Other'] as const
+export const CATEGORIES = ['Audio', 'Video', 'Network', 'Control', 'Security', 'Lighting & Shades', 'Electrical', 'Other'] as const
 
 // Illustrator template dimensions in points. The square's centerline is one icon unit.
 // Footprints include the stroke so previews, selection handles and exports agree.
@@ -70,6 +73,10 @@ export const ICON_STROKE = 2 / TEMPLATE_UNIT
 export function shapeSize(shape: Shape, code: string): [number, number] {
   const framed = (w: number, h: number): [number, number] => [w / TEMPLATE_UNIT + ICON_STROKE, h / TEMPLATE_UNIT + ICON_STROKE]
   switch (shape) {
+    case 'outlet':
+      return [1, 1]
+    case 'media_box':
+      return [1, 1.3]
     case 'circle': {
       const diameter = code.length > 2 ? 34 : 26.803
       return framed(diameter, diameter)
