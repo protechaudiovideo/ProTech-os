@@ -65,9 +65,9 @@ export function DevelopmentStatus({ job }: { job: Job }) {
 }
 
 const actions = {
-  create: { label: 'Create feature', title: 'Create feature', confirm: 'Save request',
-    description: 'Save first, then choose Plan or Approve & build.' },
-  plan: { label: 'Plan', title: 'Request a plan', confirm: 'Request plan',
+  create: { label: 'New request', title: 'New request', confirm: 'Save request',
+    description: 'Save an idea for review. This won’t start a build.' },
+  plan: { label: 'Request plan', title: 'Request a plan', confirm: 'Request plan',
     description: 'Codex will review this conversation and suggest a plan. You decide whether to build it.' },
   build: { label: 'Approve & build', title: 'Approve this build?', confirm: 'Approve & build',
     description: 'Codex will use this conversation to build and test the change. Passing changes can go live automatically.' },
@@ -152,9 +152,9 @@ function RequestDialog(props: FormProps) {
       <DialogTrigger asChild>
         <Button type="button" size="sm" inset="compact" data-testid={'development-' + action}
           disabled={props.action !== 'create' && props.disabled}
-          variant={action === 'decline' ? 'ghost' : action === 'plan' || preview ? 'secondary' : 'default'}
-          tone={action === 'decline' ? 'muted' : undefined}>
-          {action === 'create' && <Plus aria-hidden className="max-sm:hidden" />}{label}
+          variant={action === 'decline' ? 'destructive' : action === 'create' ? 'ghost' : action === 'plan' ? 'outline' : preview ? 'secondary' : 'default'}
+          tone={action === 'create' ? 'brand' : undefined}>
+          {action === 'create' && <Plus aria-hidden />}{label}
         </Button>
       </DialogTrigger>
       <DialogContent viewport="dynamic" inset="compact" className="gap-3" onOpenAutoFocus={event => {
@@ -299,8 +299,8 @@ export function DevelopmentPanel({ id, replyCount, refreshThread }: {
         <Button type="button" variant="link" size="inline" onClick={() => { refreshThread(); void refetch(); }}>Refresh</Button>
       </LayoutRow>}
       {!data.connected && eligible && <p className="text-small text-warn">Connect the owner’s Codex account to plan or build.</p>}
-      {eligible && <LayoutRow>
-        {(['plan', 'build', 'decline'] as const).map(action =>
+      {eligible && <LayoutRow space="tight">
+        {(['decline', 'plan', 'build'] as const).map(action =>
           <RequestDialog key={action} action={action} id={id} revision={revision} savedPlan={savedPlan}
             ready={ready} disabled={!ready || (action !== 'decline' && !data.connected)} />
         )}

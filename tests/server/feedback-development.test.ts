@@ -74,6 +74,36 @@ it('limits approval and private history to the signed-in owner, including for ot
   await session.post(url).send(await input(await submit())).expect(409);
 });
 
+it('returns plans and blocked requests to the owner inbox without revealing developer activity to others', async () => {
+  const { session, submit, mint, enqueue, view } = await setup();
+  const worker = await mint();
+  const admin = await loggedIn((await createUser({ email: 'peer@example.test', role: 'admin' })).email);
+  const inbox = '/api/admin/feedback';
+  const needsReview = async () => (await session.get(inbox + '?reviewed=false').expect(200)).body;
+  const feedbackId = await submit();
+  await enqueue(feedbackId, 'plan');
+  const other = await submit();
+  expect(await needsReview()).toMatchObject({ total: 2, unreviewed: 1, items: [{ id: other }] });
+  const plan = (await worker.claim())!;
+  const ready = { id: plan.id, lease: plan.lease, status: 'planned' as const, threadId: randomUUID(), summary: 'Plan details' };
+  await worker.report(ready);
+  expect(await needsReview()).toMatchObject({ total: 2, unreviewed: 2, items: [
+    { id: feedbackId, reviewed: false, activityAt: (await view(feedbackId)).latest.updatedAt }, { id: other },
+  ] });
+  expect((await session.get('/api/feedback/' + feedbackId)).body.reviewed).toBe(false);
+  const peer = (await admin.get(inbox + '?reviewed=true').expect(200)).body;
+  expect(peer).toMatchObject({ unreviewed: 1, items: [{ id: feedbackId, reviewed: true }] });
+  expect(peer.items[0].activityAt).toBe(peer.items[0].createdAt);
+  expect(JSON.stringify(peer)).not.toContain(ready.summary);
+  await session.patch(inbox + '/' + feedbackId).send({ reviewed: true }).expect(200);
+  await worker.report(ready);
+  expect(await needsReview()).toMatchObject({ unreviewed: 1, items: [{ id: other }] });
+  await enqueue(feedbackId, 'build');
+  const build = (await worker.claim())!;
+  await worker.report({ id: build.id, lease: build.lease, status: 'blocked', summary: 'Which screen?' });
+  expect(await needsReview()).toMatchObject({ unreviewed: 2, items: [{ id: feedbackId }, { id: other }] });
+});
+
 it('saves a feature once without scheduling it and a decline never starts a worker', async () => {
   const { session, mint, view, input } = await setup();
   const data = { ...body, clientId: randomUUID(), action: 'create' };
@@ -147,6 +177,7 @@ it('serializes distinct taps and competing Macs, expires leases safely and requi
   const next = (await worker.claim())!;
   expect(next.id).toEqual((await view(second)).latest.id);
   expect((await view(id)).latest).toMatchObject({ status: 'blocked', threadId });
+  expect((await session.get('/api/admin/feedback?reviewed=false').expect(200)).body.items).toMatchObject([{ id }]);
   await expect(worker.report(beat)).rejects.toMatchObject({ status: 409 });
   await worker.report({ id: next.id, lease: next.lease, status: 'blocked', summary: 'Missing a local resource.' });
   expect(await worker.claim()).toBeNull();

@@ -84,6 +84,8 @@ test('staff can submit feedback and only administrators can review it', async ({
   expect(result.ok()).toBe(true);
   expect(result.request().postDataJSON()).toEqual({ reviewed: true });
   await page.reload();
+  await expect(page.getByTestId('tab-pending')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('tab-reviewed').click();
   await expect(row).toBeVisible();
   const reopened = page.waitForResponse('**/api/admin/feedback/*');
   await toggle.click();
@@ -127,6 +129,8 @@ test('a private reply opens from the bell and a staff answer brings it back for 
   await page.goto('/admin/feedback');
   const review = row.getByTestId('button-review-feedback-' + id);
   await review.click();
+  await expect(row).toHaveCount(0);
+  await page.getByTestId('tab-reviewed').click();
   await expect(review).toHaveAccessibleName(/Reopen/);
   await row.getByTestId('feedback-open').click();
   await expect(submit).toBeDisabled();
@@ -144,6 +148,7 @@ test('a private reply opens from the bell and a staff answer brings it back for 
   await expect(input).toHaveValue('');
   await expect(page.getByText(question, {exact: true})).toHaveCount(1);
   await page.getByRole('link', { name: 'All feedback' }).click();
+  await page.getByTestId('tab-reviewed').click();
   await expect(review).toHaveAccessibleName(/Reopen/);
 
   await signIn('tech');
@@ -162,7 +167,7 @@ test('a private reply opens from the bell and a staff answer brings it back for 
   await openNotice();
   await expect(page.getByText('Basement Rack', {exact: true})).toBeVisible();
   await page.getByRole('link', { name: 'All feedback' }).click();
-  await expect(row.getByTestId('feedback-open')).toHaveText('2 replies');
+  await expect(row.getByTestId('feedback-open')).toContainText('2 replies');
   await expect(review).toHaveAccessibleName(/Mark reviewed/);
 });
 
@@ -182,7 +187,44 @@ test('admin feedback keeps the author and timestamp readable on narrow phones', 
   await expect(name).toBeVisible();
   expect(await name.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThanOrEqual(1);
   const time = await row.locator('time').boundingBox();
-  const reply = await row.getByTestId('feedback-open').boundingBox();
+  const reply = await row.getByRole('button', { name: /Mark reviewed/ }).boundingBox();
   expect(reply!.y).toBeGreaterThanOrEqual(time!.y + time!.height);
   await expect(row.getByRole('button', { name: /Mark reviewed/ })).toBeInViewport({ ratio: 0.99 });
+});
+
+test('review tabs search matching requests and group by activity rather than submission', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const items = [
+    { id: 'recent', reviewed: false, app: 'Projects', message: 'Remember this room', replyCount: 2,
+      authorName: 'Lee', latestReplyByAuthor: true, createdAt: yesterday.toISOString(), activityAt: today.toISOString() },
+    { id: 'older', reviewed: false, app: 'Photos', message: 'Sort by room', replyCount: 0,
+      authorName: 'Sam', createdAt: yesterday.toISOString(), activityAt: yesterday.toISOString() },
+    { id: 'done', reviewed: true, app: 'Projects', message: 'Add room list', replyCount: 0,
+      authorName: 'Lee', createdAt: yesterday.toISOString(), activityAt: yesterday.toISOString() },
+  ];
+  await page.route('**/api/admin/feedback?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const matches = items.filter(item => item.app.includes(params.get('search') || ''));
+    return route.fulfill({ json: { total: matches.length, unreviewed: matches.filter(i => !i.reviewed).length,
+      items: matches.filter(i => String(i.reviewed) === params.get('reviewed')) } });
+  });
+  await page.goto('/admin/feedback');
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Yesterday' })).toBeVisible();
+  await expect(page.getByTestId('row-feedback-recent')).toContainText('New reply');
+  const search = page.getByRole('searchbox', { name: 'Search feedback' });
+  await search.fill('Projects');
+  await expect(page.getByTestId('tab-pending')).toContainText('1');
+  await expect(page.getByTestId('row-feedback-older')).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await page.getByTestId('tab-reviewed').click();
+  await expect(page.getByTestId('row-feedback-done')).toBeVisible();
+  await expect(search).toHaveValue('Projects');
+  await search.fill('missing');
+  await expect(page.getByText('No matches in this tab')).toBeVisible();
+  await search.clear();
+  await expect(page.getByTestId('row-feedback-done')).toBeVisible();
 });

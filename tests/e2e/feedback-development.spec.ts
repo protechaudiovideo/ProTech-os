@@ -41,6 +41,7 @@ test('owner creates one feature, reviews the plan and explicitly authorizes a bu
     const confirm = page.getByTestId('development-confirm');
     const dialog = page.getByRole('dialog');
     const status = page.getByTestId('development-panel').getByTestId('development-status').first();
+    await expect(create).toHaveAccessibleName('New request');
     await expect(create).toBeInViewport();
     await create.focus();
     await create.press('Enter');
@@ -115,6 +116,8 @@ test('owner creates one feature, reviews the plan and explicitly authorizes a bu
     await quick.click();
     await dialog.getByLabel('Instructions for Codex').fill('Keep this per project.');
     await confirm.click();
+    await expect(row).toHaveCount(0);
+    await page.getByTestId('tab-reviewed').click();
     await expect(row.getByTestId('development-status')).toHaveText('Queued');
     await expect(quick).toHaveCount(0);
     await expect(page).toHaveURL(/\/admin\/feedback$/);
@@ -131,10 +134,15 @@ test('owner creates one feature, reviews the plan and explicitly authorizes a bu
     await expect(status).toHaveText('Needs input');
     await page.getByText('Previous decisions (1)').click();
     await expect(page.getByText(summary, { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'All feedback' }).click();
+    await expect(row.getByTestId('development-status')).toHaveText('Needs input');
+    await row.getByTestId('feedback-open').click();
     await page.getByTestId('development-decline').click();
     await confirm.click();
     await expect(status).toHaveText('Declined');
     await page.getByRole('link', { name: 'All feedback' }).click();
+    await expect(row).toHaveCount(0);
+    await page.getByTestId('tab-reviewed').click();
     await expect(row.getByTestId('development-status')).toHaveText('Declined');
     await expect(quick).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
@@ -182,6 +190,8 @@ test('only the owner sees decisions and a new reply stops an outdated approval',
     await row.getByTestId('development-build').click();
     await expect(dialog).toContainText('Check the new reply.');
     await confirm.click();
+    await expect(row).toHaveCount(0);
+    await page.getByTestId('tab-reviewed').click();
     await expect(row.getByTestId('development-status')).toHaveText('Queued');
     const job = await worker.claim();
     expect(job.replies).toEqual(['Check the new reply.']);

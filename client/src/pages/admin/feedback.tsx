@@ -1,15 +1,17 @@
 import { Link } from 'wouter';
 import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CircleCheck, ChevronLeft, ChevronRight, Inbox as InboxIcon, MessageSquarePlus, Reply } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, MessageSquarePlus, Reply } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { GroupSection } from '@/components/ds/list';
 import { EmptyState } from '@/components/ds/empty-state';
+import { SearchField } from '@/components/ui/search-field';
+import { Segmented } from '@/components/ds/segmented';
 import { StatusBadge } from '@/components/ds/status-badge';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
-import { rowPad } from '@/components/ui/collection-styles';
+import { groupedRows, rowPad } from '@/components/ui/collection-styles';
 import { useToast } from '@/hooks/use-toast';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
@@ -18,7 +20,7 @@ import { get, patch, post, ApiError } from '@/lib/api';
 import { AdminNav } from './nav';
 import { canDecide, InboxBuild, CreateFeature, DevelopmentPanel, DevelopmentStatus, developmentEndpoint, useDevelopment } from './feedback-development';
 
-type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number };
+type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number; activityAt?: string; latestReplyByAuthor?: boolean };
 type Inbox = { items: Note[]; total: number; unreviewed: number };
 const size = 30;
 const adminInbox = '/api/admin/feedback';
@@ -34,18 +36,58 @@ function SentTime({ iso }: { iso: string }) {
   return <time dateTime={iso} title={date.toLocaleString()}>{day}{year} · <span className="whitespace-nowrap">{hourMinute.format(date)}</span></time>;
 }
 
+function activityDay(iso: string) {
+  const date = new Date(iso);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return monthDay.format(date) + (date.getFullYear() === today.getFullYear() ? '' : ', ' + date.getFullYear());
+}
+
+function groupNotes(items: Note[], mine: boolean) {
+  const days = new Map<string, Note[]>();
+  for (const note of items) {
+    const day = mine ? '' : activityDay(note.activityAt ?? note.createdAt);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day)!.push(note);
+  }
+  return Array.from(days);
+}
+
 export function FeedbackPage({ mine = false }: { mine?: boolean }) {
   const endpoint = mine ? mineInbox : adminInbox;
+  const [tab, setTab] = useState<'pending' | 'reviewed'>('pending');
+  const [input, setInput] = useState('');
+  const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const cache = useQueryClient();
   const { toast } = useToast();
+  const reviewed = tab === 'reviewed';
+  useEffect(() => {
+    if (input.trim() === search) return;
+    const timer = setTimeout(() => { setSearch(input.trim()); setOffset(0); }, 240);
+    return () => clearTimeout(timer);
+  }, [input, search]);
   const { data, error, refetch } = useQuery({
-    queryKey: [endpoint, offset],
-    queryFn: () => get<Inbox>(endpoint + '?offset=' + offset + '&limit=' + size),
+    queryKey: [endpoint, offset, tab, search],
+    queryFn: () => {
+      const params = new URLSearchParams({ offset: String(offset), limit: String(size) });
+      if (!mine) params.set('reviewed', String(reviewed));
+      if (search) params.set('search', search);
+      return get<Inbox>(endpoint + '?' + params);
+    },
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: 60_000,
+    refetchInterval: mine ? 60_000 : 30_000,
   });
+  const done = data && data.total - data.unreviewed;
+  const total = mine ? data?.total : reviewed ? done : data?.unreviewed;
+  // The last item on a page can leave the tab after an action or a worker update.
+  useEffect(() => {
+    if (total !== undefined && offset && offset >= total) setOffset(Math.max(0, Math.ceil(total / size) - 1) * size);
+  }, [total, offset]);
   const development = useDevelopment(!mine && data ? data.items.map(note => note.id) : undefined);
   const owner = !mine && !development.error && development.data?.owner;
   const review = useMutation({
@@ -58,63 +100,91 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
   return (
     <LayoutStack className="mx-auto max-w-4xl">
       {!mine && <AdminNav />}
-      <PageHeader title={mine ? "My feedback" : "Feedback"} actions={!mine && data && <>
-        {data.total > 0 && <StatusBadge tone={data.unreviewed ? 'info' : 'ok'} dot={!owner}
-          density={owner ? 'compact' : undefined} className={owner ? 'max-[350px]:sr-only' : undefined}
-          title={data.unreviewed ? data.unreviewed + ' to review' : 'All reviewed'}>
-          {owner && (data.unreviewed ? <InboxIcon aria-hidden className="min-[430px]:hidden" /> : <Check aria-hidden className="min-[430px]:hidden" />)}
-          {data.unreviewed || null}<span className={owner ? 'max-[430px]:sr-only' : undefined}>{data.unreviewed ? ' to review' : 'All reviewed'}</span>
-        </StatusBadge>}
-        {owner && <CreateFeature />}
-      </>} />
+      <PageHeader title={mine ? 'My feedback' : 'Feedback'} actions={owner && <CreateFeature />} />
+      {!mine && <LayoutRow className="justify-between">
+        <Segmented<'pending' | 'reviewed'> aria-label="Feedback review status" value={tab} size="compact"
+          onChange={value => { setTab(value); setOffset(0); }}
+          options={[
+            { value: 'pending', label: 'Needs review', count: data?.unreviewed, testId: 'tab-pending' },
+            { value: 'reviewed', label: 'Reviewed', count: done, testId: 'tab-reviewed' },
+          ]} />
+        <SearchField className="w-full md:w-64" label="Search feedback" value={input} maxLength={200}
+          onChange={e => setInput(e.target.value)} />
+      </LayoutRow>}
       {!mine && development.error && <LoadError label="development status" error={development.error} retry={development.refetch} />}
       {error ? <LoadError label="feedback" error={error} retry={refetch} />
-        : !data ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
-        : !data.total ? <EmptyState icon={MessageSquarePlus} title="No feedback yet"
-            description={mine ? "Use Give feedback in the top bar to send a suggestion or report a problem." : "Team suggestions and bug reports sent from the top bar will appear here."} />
+        : !data || total === undefined ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
+        : !total ? <EmptyState icon={MessageSquarePlus}
+            title={mine ? 'No feedback yet' : search ? 'No matches in this tab' : reviewed ? 'No reviewed requests' : 'Nothing needs review'}
+            description={mine ? 'Use Give feedback in the top bar to send a suggestion or report a problem.'
+              : search ? 'Try another search or switch tabs.' : reviewed ? 'Reviewed requests will appear here.'
+              : 'New requests and follow-ups will appear here.'} />
         : <>
-          <GroupSection bodyAs="ul" divided>
-            {data.items.map(note => {
-              const entry = owner ? development.data?.items[note.id] : undefined;
-              const job = entry?.latest;
-              const build = entry && canDecide(job) && job?.status !== 'declined';
-              return <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
-                <LayoutStack space="related">
-                  <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere] ${mine ? '' : 'max-[360px]:grid-cols-1'}`}>
-                    <LayoutRow space="tight">
-                      <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
-                      {job && <DevelopmentStatus job={job} />}
-                    </LayoutRow>
-                    <LayoutRow space="tight" wrap={false} className={`${build ? 'sm:row-span-2' : 'row-span-2'} self-center ${mine ? '' : 'max-[360px]:order-last max-[360px]:row-span-1 max-[360px]:justify-between'}`}>
+          {groupNotes(data.items, mine).map(([day, notes]) => <section key={day}>
+            {day && <h2 className="pb-1 text-small font-semibold text-ink-muted">{day}</h2>}
+            <ul className={groupedRows}>
+              {notes.map(note => {
+                const entry = owner ? development.data?.items[note.id] : undefined;
+                const job = entry?.latest;
+                const build = !reviewed && entry && canDecide(job) && job?.status !== 'declined';
+                const replies = note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : '';
+                const iso = note.activityAt ?? note.createdAt;
+                const when = new Date(iso);
+                const newReply = !reviewed && note.latestReplyByAuthor && !!replies;
+                const href = '/feedback/' + note.id;
+                if (mine) return <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
+                  <LayoutStack space="related">
+                    <LayoutRow className="justify-between" wrap={false}>
+                      <LayoutStack space="tight" className="[overflow-wrap:anywhere]">
+                        <span className="text-row font-semibold">{note.app}</span>
+                        <span className="text-small text-ink-muted"><SentTime iso={note.createdAt} /></span>
+                      </LayoutStack>
                       <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
-                        <Link href={'/feedback/' + note.id} data-testid="feedback-open">
-                          <Reply aria-hidden className="max-sm:hidden" />
-                          {note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : owner ? 'Open' : mine ? 'View' : 'Reply'}
-                        </Link>
+                        <Link href={href} data-testid="feedback-open"><Reply aria-hidden className="max-sm:hidden" />{replies || 'View'}</Link>
                       </Button>
-                      {!mine && <Button size="sm" iconOnly={build ? 'below-sm' : undefined}
-                        variant={note.reviewed ? 'ghost' : 'secondary'} inset="compact"
+                    </LayoutRow>
+                    <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{note.message}</p>
+                  </LayoutStack>
+                </li>;
+                return <li key={note.id} data-testid={'row-feedback-' + note.id} className="px-3 py-1 sm:py-2">
+                  <div className="grid items-center gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
+                    <Link href={href} data-testid="feedback-open"
+                      className="group min-w-0 rounded-sm focus-visible:outline-brand [overflow-wrap:anywhere]">
+                      <span className="flex flex-col gap-0.5">
+                        <span className="line-clamp-2 text-row font-semibold group-hover:text-brand">{note.message}</span>
+                        <span className="flex flex-wrap items-center gap-1 text-small text-ink-muted">
+                          {job ? <DevelopmentStatus job={job} /> : newReply && <StatusBadge tone="warn" density="compact">New reply</StatusBadge>}
+                          <span>{note.app} · <span>{note.authorName}</span> · <time className="whitespace-nowrap" dateTime={iso}
+                            title={when.toLocaleString()}>{hourMinute.format(when)}</time></span>
+                          {replies && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={replies}>
+                            {job && newReply && 'New reply'}<MessageSquare aria-hidden className="size-3" />
+                            <span aria-hidden>{note.replyCount}</span><span className="sr-only">{replies}</span>
+                          </span>}
+                          {activityDay(note.createdAt) !== day && <span className="hidden whitespace-nowrap sm:inline">· Submitted {monthDay.format(new Date(note.createdAt))}</span>}
+                        </span>
+                      </span>
+                    </Link>
+                    <LayoutRow className="justify-end">
+                      {reviewed && job && !canDecide(job) ? <Button asChild size="sm" variant="outline" inset="compact">
+                        <Link href={href}>View</Link>
+                      </Button> : <Button size="sm" variant="outline" inset="compact"
                         data-testid={'button-review-feedback-' + note.id}
-                        aria-label={(note.reviewed ? 'Reopen feedback from ' : 'Mark reviewed for ') + note.authorName}
-                        title={note.reviewed ? 'Reopen feedback' : 'Mark reviewed'}
+                        aria-label={(reviewed ? 'Reopen feedback from ' : 'Mark reviewed for ') + note.authorName}
                         disabled={review.isPending} onClick={() => review.mutate(note)}>
-                        {note.reviewed ? <Check aria-hidden /> : build && <CircleCheck aria-hidden className="sm:hidden" />}
-                        <span className={build ? 'max-sm:hidden' : undefined}>{note.reviewed ? 'Reviewed' : 'Mark reviewed'}</span>
+                        {reviewed ? 'Reopen' : 'Mark reviewed'}
                       </Button>}
                       {build && <InboxBuild note={note} entry={entry} connected={!!development.data?.connected} />}
                     </LayoutRow>
-                    <span className={`text-small text-ink-muted ${build ? 'max-sm:col-span-full' : ''}`}>{!mine && note.app + ' · '}<SentTime iso={note.createdAt} /></span>
                   </div>
-                  <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{note.message}</p>
-                </LayoutStack>
-              </li>;
-            })}
-          </GroupSection>
-          {data.total > size && <LayoutRow className="justify-center">
+                </li>;
+              })}
+            </ul>
+          </section>)}
+          {total > size && <LayoutRow className="justify-center">
             <Button variant="outline" size="sm" iconOnly="always" aria-label="Newer feedback" disabled={!offset}
               onClick={() => setOffset(offset - size)}><ChevronLeft /></Button>
-            <span className="text-small tabular-nums text-ink-muted">{offset + 1}–{offset + data.items.length} of {data.total}</span>
-            <Button variant="outline" size="sm" iconOnly="always" aria-label="Older feedback" disabled={offset + size >= data.total}
+            <span className="text-small tabular-nums text-ink-muted">{offset + 1}–{offset + data.items.length} of {total}</span>
+            <Button variant="outline" size="sm" iconOnly="always" aria-label="Older feedback" disabled={offset + size >= total}
               onClick={() => setOffset(offset + size)}><ChevronRight /></Button>
           </LayoutRow>}
         </>}
